@@ -1,0 +1,87 @@
+"""Generación, detección de identificadores, descarga y guardado de portadas."""
+from __future__ import annotations
+
+import hashlib
+import urllib.request
+from pathlib import Path
+
+import pymupdf as fitz
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPixmap
+
+from lumen_core import USER_AGENT, find_identifier_in_text
+from paths import COVERS
+
+
+MAX_COVER_BYTES = 5_000_000
+
+def make_cover(path: str, title: str, custom_cover: str = "") -> QPixmap:
+    if custom_cover and Path(custom_cover).exists():
+        pm = QPixmap(custom_cover)
+        if not pm.isNull():
+            return pm
+    f = COVERS / (hashlib.md5(path.encode()).hexdigest() + ".png")
+    if not f.exists():
+        try:
+            doc = fitz.open(path)
+            page = doc.load_page(0)
+            s = 320 / max(page.rect.width, 1)
+            page.get_pixmap(matrix=fitz.Matrix(s, s), alpha=False).save(str(f))
+            doc.close()
+        except Exception:
+            pass
+    if f.exists():
+        pm = QPixmap(str(f))
+        if not pm.isNull():
+            return pm
+    pm = QPixmap(300, 420)
+    hue = int(hashlib.md5(path.encode()).hexdigest()[:2], 16) * 360 // 255
+    pm.fill(QColor.fromHsl(hue, 90, 70))
+    p = QPainter(pm)
+    p.setPen(QColor("white"))
+    p.setFont(QFont("sans", 22, QFont.Bold))
+    p.drawText(pm.rect().adjusted(20, 20, -20, -20),
+               Qt.AlignCenter | Qt.TextWordWrap, title)
+    p.end()
+    return pm
+
+def detect_identifier_in_doc(path: str, max_pages: int = 4) -> str:
+    """Busca el primer DOI, o ISBN con dígito de control válido, en las primeras páginas."""
+    try:
+        doc = fitz.open(path)
+    except Exception:
+        return ""
+    try:
+        text = ""
+        for i in range(min(max_pages, doc.page_count)):
+            try:
+                text += "\n" + doc.load_page(i).get_text("text")
+            except Exception:
+                continue
+    finally:
+        doc.close()
+    return find_identifier_in_text(text)
+
+def download_cover_online(book_path: str, url: str, timeout: float = 8.0) -> str:
+    """Descarga una portada desde una URL (máx. 5 MB) y la guarda en COVERS."""
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        data = resp.read(MAX_COVER_BYTES + 1)
+    if len(data) > MAX_COVER_BYTES:
+        return ""
+    img = QImage()
+    if not img.loadFromData(data) or img.isNull():
+        return ""
+    dest = COVERS / (hashlib.md5((book_path + "custom").encode()).hexdigest() + ".png")
+    img.save(str(dest), "PNG")
+    return str(dest)
+
+def store_custom_cover(book_path: str, image_path: str) -> str:
+    """Copia la imagen elegida por el usuario a la carpeta de portadas y devuelve su ruta."""
+    ext = Path(image_path).suffix.lower() or ".png"
+    dest = COVERS / (hashlib.md5((book_path + "custom").encode()).hexdigest() + ext)
+    pm = QPixmap(image_path)
+    if pm.isNull():
+        raise ValueError("No se pudo leer la imagen seleccionada.")
+    pm.save(str(dest))
+    return str(dest)
