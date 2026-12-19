@@ -56,53 +56,19 @@ from PySide6.QtGui import QFontDatabase
 APP = "Lumen"
 # Tamaño base de la interfaz en el tema nocturno (px). Se puede cambiar sin tocar el
 # código:  LUMEN_FONT_PX=15 python3 Lumen_a0_001_0a.py
-UI_FONT_PX = int(os.environ.get("LUMEN_FONT_PX", "13"))
+from theme import (
+    UI_FONT_PX, THEMES, BACKGROUNDS, THEME_NAMES, THEME_ORDER, load_icon, LUMEN_QSS_TEMPLATE, build_qss, apply_palette,
+)
 EXTS = {".pdf", ".epub", ".mobi", ".fb2", ".xps", ".cbz", ".txt"}
 
 from paths import BASE_DIR, COVERS, DATA, ICONS_DIR
 
 # Paleta centralizada (regla 60-30-10; sin #FFFFFF ni #000000)
-THEMES = {
-    "night": {
-        "bg": "#111214",
-        "surface": "#181A1D",
-        "surface_hover": "#22252A",
-        "border": "#2A2D32",
-        "text": "#F4F1EA",
-        "text_muted": "#A8A39B",
-        "accent": "#6E1423",
-        "accent_hover": "#84192B",
-        "accent_pressed": "#570F1B",
-        "on_accent": "#F4F1EA",
-    },
-    "day": {
-        "bg": "#F4F1EA",
-        "surface": "#EAE5DA",
-        "surface_hover": "#E0D9CB",
-        "border": "#D3CBB9",
-        "text": "#111214",
-        "text_muted": "#57534E",
-        "accent": "#6E1423",
-        "accent_hover": "#84192B",
-        "accent_pressed": "#570F1B",
-        "on_accent": "#F4F1EA",
-    },
-}
 
 # Color del fondo alrededor de las páginas según el tema
 # (sepia se conserva para reactivarlo después, pero queda desactivado en THEME_ORDER)
-BACKGROUNDS = {"day": THEMES["day"]["bg"], "sepia": "#85755a", "night": THEMES["night"]["bg"]}
-THEME_NAMES = {"night": "Noche", "day": "Día", "sepia": "Sepia"}
-THEME_ORDER = ["night", "day"]  # "sepia" desactivado temporalmente
 
 
-def load_icon(name: str, theme: str = "day") -> QIcon:
-    """Carga un SVG desde night/ (tema Noche) o day/ (Día/Sepia) junto al script."""
-    folder = "night" if theme == "night" else "day"
-    candidate = BASE_DIR / folder / name
-    if candidate.exists():
-        return QIcon(str(candidate))
-    return QIcon()
 
 def compute_file_hash(path: str, chunk_size: int = 1024 * 1024) -> str:
     h = hashlib.sha256()
@@ -620,72 +586,9 @@ def store_custom_cover(book_path: str, image_path: str) -> str:
 
 
 # ─────────────────────────────────── OCR ───────────────────────────────────
-def has_tesseract() -> bool:
-    return shutil.which("tesseract") is not None
+from ocr import has_tesseract, ocr_pdf_to_file, find_tessdata
 
-def ocr_pdf_to_file(src_path: str, dst_path: str, lang: str = "spa+eng",
-                    dpi: int = 200, progress_cb=None) -> int:
-    """
-    Aplica OCR a un PDF escaneado usando Tesseract a través de PyMuPDF y guarda
-    un nuevo PDF con capa de texto buscable y seleccionable en `dst_path`.
-    Devuelve el número de páginas procesadas.
-    """
-    if not has_tesseract():
-        raise RuntimeError(
-            "No se encontró 'tesseract' en el sistema.\n"
-            "Instálalo en Linux con:\n"
-            "  sudo apt install tesseract-ocr tesseract-ocr-spa tesseract-ocr-eng"
-        )
-    src = fitz.open(src_path)
-    out = fitz.open()
-    n = src.page_count
-    try:
-        for i in range(n):
-            page = src.load_page(i)
-            pix = page.get_pixmap(dpi=dpi, alpha=False)
-            pdf_bytes = pix.pdfocr_tobytes(language=lang)
-            part = fitz.open("pdf", pdf_bytes)
-            out.insert_pdf(part)
-            part.close()
-            if progress_cb:
-                progress_cb(i + 1, n)
-        out.save(dst_path, garbage=3, deflate=True)
-    finally:
-        out.close()
-        src.close()
-    return n
 
-def find_tessdata() -> tuple[str | None, list[str]]:
-    candidates = []
-    try:
-        td = fitz.get_tessdata()
-        if td:
-            candidates.append(td)
-    except Exception:
-        pass
-    if os.environ.get("TESSDATA_PREFIX"):
-        candidates.append(os.environ["TESSDATA_PREFIX"])
-    candidates += [
-        "/usr/share/tesseract-ocr/5/tessdata",
-        "/usr/share/tesseract-ocr/4.00/tessdata",
-        "/usr/share/tessdata",
-        "/usr/local/share/tessdata",
-        "/opt/homebrew/share/tessdata",
-        r"C:\Program Files\Tesseract-OCR\tessdata",
-        r"C:\Program Files (x86)\Tesseract-OCR\tessdata",
-    ]
-    exe = shutil.which("tesseract")
-    if exe:
-        candidates.append(str(Path(exe).resolve().parent / "tessdata"))
-    for base in candidates:
-        for p in (Path(base), Path(base) / "tessdata"):
-            if p.is_dir():
-                langs = sorted(
-                    f.stem for f in p.glob("*.traineddata") if f.stem != "osd"
-                )
-                if langs:
-                    return str(p), langs
-    return None, []
 
 
 # ─────────────────────── Tareas en segundo plano ───────────────────────────
@@ -804,159 +707,23 @@ def spans_from_json(text):
         return {int(p): [fitz.Rect(*t) for t in rs] for p, rs in json.loads(text or "{}").items()}
     except Exception:
         return {}
-_LATEX_CACHE_MAX = 256
-_LATEX_CACHE: OrderedDict[str, str] = OrderedDict()
-_LATEX_LOCK = threading.Lock()
-_LATEX_ENGINE_CHECKED = False
-_LATEX_ENGINE: str | None = None
+from latex import (
+    _LATEX_CACHE_MAX, _LATEX_CACHE, _LATEX_LOCK, _LATEX_ENGINE_CHECKED, _LATEX_ENGINE, _normalize_hex_color, _latex_env, _find_latex_engine, _render_latex_via_engine, _render_latex_mathtext, _latex_to_data_uri, render_note_html,
+)
 
 
-def _normalize_hex_color(color: str | None, default: str = "111111") -> str:
-    c = (color or "").strip().lstrip("#")
-    if len(c) == 6 and all(ch in "0123456789abcdefABCDEF" for ch in c):
-        return c.upper()
-    return default
 
 
-def _latex_env() -> dict:
-    env = dict(os.environ)
-    env.update(openin_any="p", openout_any="p")
-    return env
 
 
-def _find_latex_engine() -> str | None:
-    global _LATEX_ENGINE_CHECKED, _LATEX_ENGINE
-    with _LATEX_LOCK:
-        if _LATEX_ENGINE_CHECKED:
-            return _LATEX_ENGINE
-        for engine in ("xelatex", "pdflatex"):
-            found = shutil.which(engine)
-            if found:
-                _LATEX_ENGINE = found
-                break
-        _LATEX_ENGINE_CHECKED = True
-        return _LATEX_ENGINE
 
 
-def _render_latex_via_engine(expr: str, display: bool, engine: str, fg_color: str = "#111111") -> str | None:
-    hex_fg = _normalize_hex_color(fg_color)
-    if expr.lstrip().startswith("\\begin{"):
-        body = expr
-    else:
-        body = f"\\[{expr}\\]" if display else f"${expr}$"
-    tex_src = (
-        "\\documentclass[preview,border=2pt]{standalone}\n"
-        "\\usepackage{amsmath,amssymb,amsfonts,xcolor}\n"
-        "\\begin{document}\n"
-        f"\\color[HTML]{{{hex_fg}}}\n"
-        f"{body}\n"
-        "\\end{document}\n"
-    )
-    try:
-        with tempfile.TemporaryDirectory(prefix="lumen_tex_") as tmp:
-            workdir = Path(tmp)
-            texfile = workdir / "formula.tex"
-            texfile.write_text(tex_src, encoding="utf-8")
-            extra_kw = (
-                {"creationflags": subprocess.CREATE_NO_WINDOW}
-                if sys.platform == "win32" else {}
-            )
-            res = subprocess.run(
-                [engine, "-interaction=nonstopmode", "-halt-on-error", "-no-shell-escape",
-                 texfile.name],
-                cwd=workdir,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                timeout=15,
-                env=_latex_env(),
-                **extra_kw,
-            )
-            pdf_path = workdir / "formula.pdf"
-            if res.returncode != 0 or not pdf_path.exists():
-                return None
-            doc = fitz.open(str(pdf_path))
-            try:
-                pix = doc.load_page(0).get_pixmap(matrix=fitz.Matrix(3, 3), alpha=True)
-                png_bytes = pix.tobytes("png")
-            finally:
-                doc.close()
-    except (subprocess.TimeoutExpired, OSError, RuntimeError):
-        return None
-    return f"data:image/png;base64,{base64.b64encode(png_bytes).decode('ascii')}"
 
 
-def _render_latex_mathtext(expr: str, display: bool, fg_color: str = "#111111") -> str | None:
-    """API orientada a objetos (segura fuera del hilo principal de Qt)."""
-    try:
-        from matplotlib.figure import Figure
-        from matplotlib.backends.backend_agg import FigureCanvasAgg
-
-        hex_fg = f"#{_normalize_hex_color(fg_color)}"
-        fig = Figure(figsize=(0.01, 0.01))
-        FigureCanvasAgg(fig)
-        fig.patch.set_alpha(0.0)
-        fontsize = 14 if display else 11
-        fig.text(0, 0, f"${expr}$", fontsize=fontsize, color=hex_fg)
-        buf = io.BytesIO()
-        fig.savefig(buf, format="png", dpi=150, bbox_inches="tight", pad_inches=0.04, transparent=True)
-        return f"data:image/png;base64,{base64.b64encode(buf.getvalue()).decode('ascii')}"
-    except Exception:
-        return None
 
 
-def _latex_to_data_uri(expr: str, display: bool = False, fg_color: str = "#111111") -> str | None:
-    expr = expr.strip()
-    if not expr:
-        return None
-    hex_fg = _normalize_hex_color(fg_color)
-    key = f"{int(display)}:{hex_fg}:{expr}"
-    with _LATEX_LOCK:
-        cached = _LATEX_CACHE.get(key)
-        if cached:
-            _LATEX_CACHE.move_to_end(key)
-            return cached
-
-    engine = _find_latex_engine()
-    uri = _render_latex_via_engine(expr, display, engine, f"#{hex_fg}") if engine else None
-    if not uri:
-        uri = _render_latex_mathtext(expr, display, f"#{hex_fg}")
-    if uri:
-        with _LATEX_LOCK:
-            _LATEX_CACHE[key] = uri
-            _LATEX_CACHE.move_to_end(key)
-            while len(_LATEX_CACHE) > _LATEX_CACHE_MAX:
-                _LATEX_CACHE.popitem(last=False)
-    return uri
 
 
-def render_note_html(text: str, theme: str | None = None,
-                     fg_color: str | None = None, muted_bg: str | None = None) -> str:
-    if not text:
-        return ""
-    pal = THEMES.get(theme, THEMES["night"]) if theme else THEMES["day"]
-    fg = fg_color or pal["text"]
-    code_bg = muted_bg or pal["surface_hover"]
-    out = []
-    for kind, content in split_math(text):
-        if kind == "text":
-            out.append(html.escape(content.replace("\\$", "$")).replace("\n", "<br>"))
-        elif kind == "block":
-            uri = _latex_to_data_uri(content, display=True, fg_color=fg)
-            if uri:
-                out.append(f"<div style='margin:6px 0; text-align:center;'><img src='{uri}'/></div>")
-            else:
-                out.append(
-                    f"<code style='background:{code_bg};color:{fg};"
-                    f"padding:1px 3px;border-radius:3px;'>"
-                    f"{html.escape('$' + content + '$')}</code>"
-                )
-        else:
-            uri = _latex_to_data_uri(content, display=False, fg_color=fg)
-            if uri:
-                out.append(f"<img src='{uri}' style='vertical-align:middle;'/>")
-            else:
-                out.append(f"<code>{html.escape('$' + content + '$')}</code>")
-    return "".join(out)
 
 
 class _NoteRenderSignals(QObject):
@@ -2815,284 +2582,11 @@ class StudyReviewDialog(QDialog):
         QMessageBox.information(self, APP, f"Anotaciones exportadas en:\n{dest}")
 
 
-LUMEN_QSS_TEMPLATE = """
-/* Base (60% fondo, 30% texto) */
-QMainWindow, QDialog, QWidget {{
-    background-color: {bg};
-    color: {text};
-    font-family: "Plus Jakarta Sans", "Space Grotesk", "JetBrains Mono", sans-serif;
-    font-size: {font_px}px;
-}}
-
-/* Barra superior de lectura */
-QToolBar {{
-    background-color: {surface};
-    border: none;
-    border-bottom: 1px solid {border};
-    spacing: 6px;
-    padding: 5px 10px;
-}}
-QToolBar QToolButton {{
-    background: transparent;
-    color: {text};
-    border: none;
-    border-radius: 6px;
-    padding: 5px 9px;
-}}
-QToolBar QToolButton:hover {{
-    background-color: {surface_hover};
-}}
-QToolBar QToolButton:checked {{
-    background-color: {accent};
-    color: {on_accent};
-}}
-QToolBar QToolButton:checked:hover {{
-    background-color: {accent_hover};
-}}
-QToolBar QToolButton:pressed {{
-    background-color: {accent_pressed};
-    color: {on_accent};
-}}
-
-/* Menús desplegables y tooltips */
-QMenu {{
-    background-color: {surface};
-    color: {text};
-    border: 1px solid {border};
-    padding: 4px;
-}}
-QMenu::item {{
-    padding: 5px 18px;
-    border-radius: 5px;
-}}
-QMenu::item:selected {{
-    background-color: {surface_hover};
-    color: {text};
-}}
-QMenu::separator {{
-    height: 1px;
-    background: {border};
-    margin: 4px 8px;
-}}
-QToolTip {{
-    background-color: {surface};
-    color: {text};
-    border: 1px solid {border};
-    padding: 4px 6px;
-}}
-
-/* Panel lateral (Dock) */
-QDockWidget {{
-    color: {text};
-    font-weight: 600;
-}}
-QDockWidget::title {{
-    background-color: {surface};
-    padding: 6px 10px;
-    border-bottom: 1px solid {border};
-}}
-
-/* Pestañas del panel (acento 10% en pestaña seleccionada) */
-QTabWidget::pane {{
-    border: none;
-    border-right: 1px solid {border};
-    background-color: {surface};
-}}
-QTabBar::tab {{
-    background-color: transparent;
-    color: {text_muted};
-    padding: 7px 10px;
-    border: none;
-    border-bottom: 2px solid transparent;
-    font-size: 12px;
-}}
-QTabBar::tab:selected {{
-    color: {text};
-    border-bottom: 2px solid {accent};
-    font-weight: 600;
-}}
-QTabBar::tab:hover:!selected {{
-    color: {text};
-}}
-
-/* Listas, árbol de contenido y filtros */
-QTreeWidget, QListWidget {{
-    background-color: {surface};
-    color: {text};
-    border: none;
-    outline: none;
-    padding: 4px;
-}}
-QTreeWidget::item, QListWidget::item {{
-    padding: 5px 6px;
-    border-radius: 6px;
-}}
-QTreeWidget::item:hover, QListWidget::item:hover {{
-    background-color: {surface_hover};
-}}
-QTreeWidget::item:selected, QListWidget::item:selected {{
-    background-color: {accent};
-    color: {on_accent};
-}}
-
-/* Campos de texto, selectores y spinbox */
-QLineEdit, QPlainTextEdit, QTextBrowser, QComboBox, QSpinBox, QDateEdit {{
-    background-color: {surface};
-    color: {text};
-    border: 1px solid {border};
-    border-radius: 6px;
-    padding: 5px 8px;
-    selection-background-color: {accent};
-    selection-color: {on_accent};
-}}
-QLineEdit:focus, QPlainTextEdit:focus, QComboBox:focus, QSpinBox:focus, QDateEdit:focus {{
-    border: 1px solid {accent};
-}}
-QLineEdit:disabled, QComboBox:disabled, QSpinBox:disabled, QDateEdit:disabled {{
-    color: {text_muted};
-}}
-QComboBox QAbstractItemView {{
-    background-color: {surface};
-    color: {text};
-    border: 1px solid {border};
-    selection-background-color: {accent};
-    selection-color: {on_accent};
-}}
-
-/* Botones (acento reservado al botón principal :default) */
-QPushButton {{
-    background-color: {surface};
-    color: {text};
-    border: 1px solid {border};
-    border-radius: 6px;
-    padding: 6px 12px;
-    font-weight: 500;
-}}
-QPushButton:hover {{
-    background-color: {surface_hover};
-}}
-QPushButton:pressed {{
-    background-color: {border};
-}}
-QPushButton:disabled {{
-    color: {text_muted};
-}}
-QPushButton:default {{
-    background-color: {accent};
-    border: 1px solid {accent};
-    color: {on_accent};
-}}
-QPushButton:default:hover {{
-    background-color: {accent_hover};
-    border-color: {accent_hover};
-}}
-QPushButton:default:pressed {{
-    background-color: {accent_pressed};
-    border-color: {accent_pressed};
-}}
-
-/* Etiquetas auxiliares y marcos centralizados */
-#noteQuote {{
-    color: {text_muted};
-    font-style: italic;
-}}
-#mutedSmall {{
-    color: {text_muted};
-    font-size: 11px;
-}}
-#mutedInfo {{
-    color: {text_muted};
-}}
-#latexPreview {{
-    background-color: {surface};
-    border: 1px solid {border};
-    padding: 4px;
-}}
-#coverFrame {{
-    border: 1px solid {border};
-}}
-
-/* Barra flotante de anotaciones */
-#annotbar {{
-    background-color: {surface};
-    border: 1px solid {border};
-    border-radius: 10px;
-}}
-#annotbar QToolButton[swatch="true"] {{
-    border: 1px solid {border};
-    border-radius: 11px;
-}}
-
-/* Barra de estado */
-QStatusBar {{
-    background-color: {surface};
-    color: {text_muted};
-    border-top: 1px solid {border};
-    font-size: 12px;
-}}
-
-/* Splitters y scrollbars minimalistas */
-QSplitter::handle {{
-    background-color: {border};
-    width: 1px;
-    height: 1px;
-}}
-QScrollBar:vertical {{
-    background: transparent;
-    width: 8px;
-    margin: 0;
-}}
-QScrollBar::handle:vertical {{
-    background: {border};
-    border-radius: 4px;
-    min-height: 24px;
-}}
-QScrollBar::handle:vertical:hover {{
-    background: {accent};
-}}
-QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{
-    height: 0;
-}}
-QScrollBar:horizontal {{
-    background: transparent;
-    height: 8px;
-}}
-QScrollBar::handle:horizontal {{
-    background: {border};
-    border-radius: 4px;
-    min-width: 24px;
-}}
-QScrollBar::handle:horizontal:hover {{
-    background: {accent};
-}}
-QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{
-    width: 0;
-}}
-"""
 
 
 # ───────────────────────────── Ventana principal ───────────────────────────
-def build_qss(theme: str) -> str:
-    pal = THEMES.get(theme, THEMES["night"])
-    return LUMEN_QSS_TEMPLATE.format(font_px=UI_FONT_PX, **pal)
 
 
-def apply_palette(app: QApplication, theme: str):
-    pal = THEMES.get(theme, THEMES["night"])
-    qpal = QPalette()
-    qpal.setColor(QPalette.Window, QColor(pal["bg"]))
-    qpal.setColor(QPalette.WindowText, QColor(pal["text"]))
-    qpal.setColor(QPalette.Base, QColor(pal["surface"]))
-    qpal.setColor(QPalette.AlternateBase, QColor(pal["surface_hover"]))
-    qpal.setColor(QPalette.Text, QColor(pal["text"]))
-    qpal.setColor(QPalette.Button, QColor(pal["surface"]))
-    qpal.setColor(QPalette.ButtonText, QColor(pal["text"]))
-    qpal.setColor(QPalette.Highlight, QColor(pal["accent"]))
-    qpal.setColor(QPalette.HighlightedText, QColor(pal["on_accent"]))
-    qpal.setColor(QPalette.Link, QColor(pal["accent"]))
-    qpal.setColor(QPalette.PlaceholderText, QColor(pal["text_muted"]))
-    app.setPalette(qpal)
-    app.setStyleSheet(build_qss(theme))
 
 
 class MainWindow(QMainWindow):
