@@ -58,20 +58,8 @@ APP = "Lumen"
 # código:  LUMEN_FONT_PX=15 python3 Lumen_a0_001_0a.py
 UI_FONT_PX = int(os.environ.get("LUMEN_FONT_PX", "13"))
 EXTS = {".pdf", ".epub", ".mobi", ".fb2", ".xps", ".cbz", ".txt"}
-def _app_data_dir(name: str = "lumen") -> Path:
-    if sys.platform == "win32":
-        base = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
-    elif sys.platform == "darwin":
-        base = Path.home() / "Library" / "Application Support"
-    else:
-        base = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share")
-    d = base / name
-    d.mkdir(parents=True, exist_ok=True)
-    return d
 
-DATA = _app_data_dir()
-COVERS = DATA / "covers"
-COVERS.mkdir(parents=True, exist_ok=True)
+from paths import BASE_DIR, COVERS, DATA, ICONS_DIR
 
 # Paleta centralizada (regla 60-30-10; sin #FFFFFF ni #000000)
 THEMES = {
@@ -107,8 +95,6 @@ BACKGROUNDS = {"day": THEMES["day"]["bg"], "sepia": "#85755a", "night": THEMES["
 THEME_NAMES = {"night": "Noche", "day": "Día", "sepia": "Sepia"}
 THEME_ORDER = ["night", "day"]  # "sepia" desactivado temporalmente
 
-BASE_DIR = Path(__file__).resolve().parent
-
 
 def load_icon(name: str, theme: str = "day") -> QIcon:
     """Carga un SVG desde night/ (tema Noche) o day/ (Día/Sepia) junto al script."""
@@ -119,7 +105,6 @@ def load_icon(name: str, theme: str = "day") -> QIcon:
     return QIcon()
 
 def compute_file_hash(path: str, chunk_size: int = 1024 * 1024) -> str:
-    """Calcula el SHA-256 de un archivo por bloques ("" si no se puede leer)."""
     h = hashlib.sha256()
     try:
         with open(path, "rb") as fh:
