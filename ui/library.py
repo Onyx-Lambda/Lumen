@@ -1,0 +1,496 @@
+"""Vista de biblioteca (cuadrícula/lista, categorías, etiquetas y búsqueda)."""
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+from PySide6.QtCore import QSize, QTimer, QUrl, Qt, Signal
+from PySide6.QtGui import QColor, QDesktopServices, QIcon, QPainter, QPixmap
+from PySide6.QtWidgets import (
+    QApplication, QComboBox, QFileDialog, QHBoxLayout, QInputDialog, QLabel,
+    QLineEdit, QListWidget, QListWidgetItem, QMenu, QMessageBox, QPushButton,
+    QSplitter, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
+)
+
+from config import APP, EXTS
+from covers import make_cover
+from lumen_core import format_bibtex, is_overdue
+from store import Store, compute_file_hash
+from theme import THEME_NAMES, load_icon
+
+
+class Library(QWidget):
+    openRequested = Signal(str)      # abrir el lector directamente
+    detailRequested = Signal(str)    # entrar al submenú de detalle/edición
+    addFilesRequested = Signal()
+    addFolderRequested = Signal()
+    globalSearchRequested = Signal()
+    reindexRequested = Signal()
+    exportBibRequested = Signal()
+    studyReviewRequested = Signal()
+    themeRequested = Signal()
+
+    FILTER_ALL = ("all", None)
+    FILTER_PENDING = ("pending", None)
+
+    def __init__(self, store: Store):
+        super().__init__()
+        self.store = store
+        self._scaled_covers: dict[tuple, QPixmap] = {}
+        self._search_timer = QTimer(self)
+        self._search_timer.setSingleShot(True)
+        self._search_timer.setInterval(150)
+        self._search_timer.timeout.connect(self.refresh)
+        self.current_filter = self.FILTER_ALL
+
+        # --- panel de filtros (categorías, materias, semestres, etiquetas, pendientes) ---
+        self.filters = QTreeWidget()
+        self.filters.setHeaderHidden(True)
+        self.filters.setMinimumWidth(160)
+        self.filters.setMaximumWidth(190)
+        self.filters.itemClicked.connect(self._select_filter)
+        self.filters.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.filters.customContextMenuRequested.connect(self._filters_menu)
+
+        # --- barra superior ---
+        self.search = QLineEdit(placeholderText="Buscar en la biblioteca…")
+        self.search.setClearButtonEnabled(True)
+        self.sort = QComboBox()
+        self.sort.addItems(["Recientes", "Título", "Autor", "Añadidos"])
+        b1, b2 = QPushButton("Agregar archivos"), QPushButton("Agregar carpeta")
+        b3 = QPushButton("Buscar en biblioteca…")
+        b4 = QPushButton("Reindexar")
+        b4.setToolTip("Reindexa el texto de los libros nuevos o modificados para la búsqueda global")
+        b_bib = QPushButton("Exportar .bib")
+        b_bib.setToolTip("Exporta los libros visibles (según el filtro actual) a un archivo BibTeX")
+        b_study = QPushButton("Repasar notas")
+        b_study.setToolTip("Abrir modo de estudio con todas tus anotaciones por materia o semestre")
+        self.theme_btn = QPushButton("Tema: Noche")
+        self.theme_btn.setToolTip("Cambiar tema: Noche / Día (T)")
+        self._theme = "night"
+        self._icon_btns = [
+            (b1, "add_files.svg"),
+            (b2, "add_folder.svg"),
+            (b3, "search_library.svg"),
+            (b4, "reindex.svg"),
+            (b_bib, "export_bib.svg"),
+            (b_study, "study_review.svg"),
+        ]
+
+        top = QHBoxLayout()
+        top.addWidget(self.search, 1)
+        top.addWidget(self.sort)
+        top.addWidget(b3)
+        top.addWidget(b4)
+        top.addWidget(b1)
+        top.addWidget(b2)
+        top.addWidget(b_bib)
+        top.addWidget(b_study)
+        top.addWidget(self.theme_btn)
+
+        self.filter_lbl = QLabel("Todos los libros")
+        self.filter_lbl.setStyleSheet("font-weight: bold;")
+
+        self.list = QListWidget()
+        self.list.setViewMode(QListWidget.IconMode)
+        self.list.setIconSize(QSize(150, 210))
+        self.list.setGridSize(QSize(178, 300))
+        self.list.setResizeMode(QListWidget.Adjust)
+        self.list.setMovement(QListWidget.Static)
+        self.list.setWordWrap(True)
+        self.list.setUniformItemSizes(True)
+        self.list.setContextMenuPolicy(Qt.CustomContextMenu)
+
+        self.empty = QLabel("Tu biblioteca está vacía.\n\n"
+                            "Arrastra libros aquí o usa «Agregar archivos».")
+        self.empty.setAlignment(Qt.AlignCenter)
+
+        right = QWidget()
+        rlay = QVBoxLayout(right)
+        rlay.setContentsMargins(0, 0, 0, 0)
+        rlay.addLayout(top)
+        rlay.addWidget(self.filter_lbl)
+        rlay.addWidget(self.list, 1)
+        rlay.addWidget(self.empty, 1)
+
+        split = QSplitter()
+        split.addWidget(self.filters)
+        split.addWidget(right)
+        split.setStretchFactor(1, 1)
+
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.addWidget(split)
+
+        b1.clicked.connect(self.addFilesRequested)
+        b2.clicked.connect(self.addFolderRequested)
+        b3.clicked.connect(self.globalSearchRequested)
+        b4.clicked.connect(self.reindexRequested)
+        b_bib.clicked.connect(self.exportBibRequested)
+        b_study.clicked.connect(self.studyReviewRequested)
+        self.theme_btn.clicked.connect(self.themeRequested)
+        self.search.textChanged.connect(lambda _t: self._search_timer.start())
+        self.sort.currentIndexChanged.connect(self.refresh)
+        self.list.itemActivated.connect(lambda it: self.detailRequested.emit(it.data(Qt.UserRole)))
+        self.list.customContextMenuRequested.connect(self._menu)
+        self.rebuild_filters()
+        self.refresh()
+
+        self.split = split
+        self.split.setObjectName("librarySplitter")
+
+    def _relocate_book(self, old_path: str):
+        pattern = " ".join(f"*{ext}" for ext in sorted(EXTS))
+        start_dir = str(Path(old_path).parent) if Path(old_path).parent.exists() else str(Path.home())
+        new_file, _ = QFileDialog.getOpenFileName(
+            self, "Reubicar archivo del libro", start_dir, f"Documentos ({pattern})"
+        )
+        if not new_file:
+            return
+        resolved = str(Path(new_file).resolve())
+        if resolved != old_path and self.store.get(resolved):
+            QMessageBox.warning(self, APP, "Ese archivo ya está registrado como otro libro en la biblioteca.")
+            return
+        row = self.store.get(old_path)
+        old_hash = (row["content_hash"] or "") if row else ""
+        new_hash = compute_file_hash(resolved)
+        if old_hash and new_hash and old_hash != new_hash:
+            resp = QMessageBox.question(
+                self, APP,
+                "El contenido del archivo seleccionado (SHA-256) no coincide con el libro registrado.\n\n"
+                "¿Reubicarlo de todos modos? Se conservarán progreso, marcadores y anotaciones.",
+                QMessageBox.Yes | QMessageBox.No,
+                QMessageBox.No,
+            )
+            if resp != QMessageBox.Yes:
+                return
+        try:
+            self.store.relocate_book(old_path, resolved, new_hash)
+        except ValueError as ex:
+            QMessageBox.warning(self, APP, str(ex))
+            return
+        # Si aplicaste el paso 5 usa self._scaled_covers; en la base sin paso 5 usa self._covers:
+        self._scaled_covers = {k: v for k, v in self._scaled_covers.items() if k[0] != old_path}
+        self.rebuild_filters()
+        self.refresh()
+        win = self.window()
+        if hasattr(win, "statusBar"):
+            win.statusBar().showMessage(f"Libro reubicado: {Path(resolved).name}", 4500)
+
+
+
+    def set_theme(self, theme: str):
+        self._theme = theme
+        for btn, svg in self._icon_btns:
+            btn.setIcon(load_icon(svg, theme))
+        theme_svg = {"day": "theme_day.svg", "sepia": "theme_sepia.svg", "night": "theme_night.svg"}[theme]
+        self.theme_btn.setIcon(load_icon(theme_svg, theme))
+        self.theme_btn.setText(f"Tema: {THEME_NAMES[theme]}")
+        self.rebuild_filters()
+
+    # --- filtros ---
+    def rebuild_filters(self):
+        self.filters.clear()
+        it_all = QTreeWidgetItem(["Todos los libros"])
+        it_all.setData(0, Qt.UserRole, self.FILTER_ALL)
+        self.filters.addTopLevelItem(it_all)
+
+        it_pending = QTreeWidgetItem(["Pendientes de tarea"])
+        it_pending.setData(0, Qt.UserRole, self.FILTER_PENDING)
+        it_pending.setIcon(0, load_icon("pending_task.svg", self._theme))
+        self.filters.addTopLevelItem(it_pending)
+
+        # --- Categorías / subcarpetas personalizadas ---
+        root_col = QTreeWidgetItem(["Categorías"])
+        root_col.setData(0, Qt.UserRole, ("col_root", None))
+        root_col.setIcon(0, load_icon("category_folder.svg", self._theme))
+        all_cols = self.store.collections()
+        by_parent: dict[int | None, list] = {}
+        for c in all_cols:
+            by_parent.setdefault(c["parent_id"], []).append(c)
+
+        selected_item = it_all
+
+        def add_nodes(parent_item: QTreeWidgetItem, parent_id: int | None):
+            nonlocal selected_item
+            for c in by_parent.get(parent_id, []):
+                n = len(self.store.books_in_collection_tree(c["id"]))
+                node = QTreeWidgetItem([f"{c['name']} ({n})" if n else c["name"]])
+                node.setData(0, Qt.UserRole, ("collection", c["id"]))
+                parent_item.addChild(node)
+                if self.current_filter == ("collection", c["id"]):
+                    selected_item = node
+                add_nodes(node, c["id"])
+
+        add_nodes(root_col, None)
+        self.filters.addTopLevelItem(root_col)
+        root_col.setExpanded(True)
+
+        def group(label, kind, values):
+            nonlocal selected_item
+            parent = QTreeWidgetItem([label])
+            parent.setData(0, Qt.UserRole, None)
+            for v in values:
+                child = QTreeWidgetItem([v])
+                child.setData(0, Qt.UserRole, (kind, v))
+                parent.addChild(child)
+                if self.current_filter == (kind, v):
+                    selected_item = child
+            self.filters.addTopLevelItem(parent)
+            parent.setExpanded(True)
+
+        group("Materias", "subject", self.store.distinct_values("subject"))
+        group("Semestres", "semester", self.store.distinct_values("semester"))
+        group("Etiquetas", "tag", self.store.distinct_tags())
+        self.filters.setCurrentItem(selected_item)
+
+    def _filters_menu(self, pos):
+        it = self.filters.itemAt(pos)
+        if not it:
+            return
+        data = it.data(0, Qt.UserRole)
+        kind = data[0] if data else None
+        val = data[1] if data else None
+
+        m = QMenu(self)
+        a_new_root = a_new_sub = a_ren = a_del = None
+
+        # --- Categorías / subcarpetas personalizadas ---
+        if kind == "col_root":
+            a_new_root = m.addAction("Añadir elemento (categoría)…")
+        elif kind == "collection":
+            label = re.sub(r"\s*\(\d+\)$", "", it.text(0))
+            a_new_sub = m.addAction(f"Añadir subcarpeta en «{label}»…")
+            a_ren = m.addAction("Renombrar…")
+            a_del = m.addAction("Eliminar carpeta")
+        else:
+            # Los grupos "Materias" / "Semestres" / "Etiquetas" no tienen menú
+            # propio: esos valores solo se crean asignándolos a un libro desde
+            # «Editar / detalles…», así que aquí no hay nada útil que ofrecer.
+            return
+
+        if m.isEmpty():
+            return
+        chosen = m.exec(self.filters.viewport().mapToGlobal(pos))
+        if not chosen:
+            return
+
+        if chosen is a_new_root:
+            name, ok = QInputDialog.getText(self, "Añadir elemento", "Nombre (ej. Novelas):")
+            if ok and name.strip():
+                self.store.add_collection(name, None)
+                self.rebuild_filters()
+                self.refresh()
+        elif a_new_sub and chosen is a_new_sub:
+            name, ok = QInputDialog.getText(self, "Añadir subcarpeta", "Nombre (ej. Clásicos, Ligeras):")
+            if ok and name.strip():
+                self.store.add_collection(name, val)
+                self.rebuild_filters()
+                self.refresh()
+        elif a_ren and chosen is a_ren:
+            name, ok = QInputDialog.getText(self, "Renombrar", "Nuevo nombre:")
+            if ok and name.strip():
+                self.store.rename_collection(val, name)
+                if self.current_filter == ("collection", val):
+                    self.filter_lbl.setText(f"Categoría: {name.strip()}")
+                self.rebuild_filters()
+                self.refresh()
+        elif a_del and chosen is a_del:
+            if QMessageBox.question(
+                self, "Eliminar carpeta",
+                "¿Eliminar esta carpeta y sus subcarpetas? Los libros no se borrarán.",
+            ) == QMessageBox.Yes:
+                subtree = set(self.store.collection_subtree_ids(val))
+                self.store.delete_collection(val)
+                if self.current_filter[0] == "collection" and self.current_filter[1] in subtree:
+                    self.current_filter = self.FILTER_ALL
+                    self.filter_lbl.setText("Todos los libros")
+                self.rebuild_filters()
+                self.refresh()
+
+    def _select_filter(self, it, _col=0):
+        data = it.data(0, Qt.UserRole)
+        if data is None or data[0] == "col_root":
+            return
+        self.current_filter = data
+        names = {"all": "Todos los libros", "pending": "Pendientes de tarea",
+                 "subject": "Materia", "semester": "Semestre", "tag": "Etiqueta",
+                 "collection": "Categoría"}
+        kind, value = data
+        if kind in ("all", "pending"):
+            self.filter_lbl.setText(it.text(0))
+        elif kind == "collection":
+            label = re.sub(r"\s*\(\d+\)$", "", it.text(0))
+            self.filter_lbl.setText(f"Categoría: {label}")
+        else:
+            self.filter_lbl.setText(f"{names[kind]}: {value}")
+        self.refresh()
+
+    def _matches_filter(self, r) -> bool:
+        kind, value = self.current_filter
+        if kind == "all":
+            return True
+        if kind == "pending":
+            return bool(r["task_desc"]) and not r["task_done"]
+        if kind == "subject":
+            return r["subject"] == value
+        if kind == "semester":
+            return r["semester"] == value
+        if kind == "tag":
+            return value in [t.strip() for t in (r["tags"] or "").split(",") if t.strip()]
+        if kind == "collection" and value is not None:
+            return r["path"] in self._collection_paths_cache
+        return True
+
+    def visible_rows(self, all_rows=None):
+        if all_rows is None:
+            all_rows = self.store.all()
+        kind, value = self.current_filter
+        if kind == "collection" and value is not None:
+            self._collection_paths_cache = self.store.books_in_collection_tree(value)
+        else:
+            self._collection_paths_cache = set()
+        rows = [r for r in all_rows if self._matches_filter(r)]
+        q = self.search.text().lower().strip()
+        if q:
+            rows = [r for r in rows if q in f"{r['title']} {r['author']} {r['subject']} "
+                                            f"{r['semester']} {r['tags']}".lower()]
+        return rows
+
+    def refresh(self, *_):
+        all_rows = self.store.all()
+        rows = self.visible_rows(all_rows)
+        keys = {
+            0: lambda r: (-r["last_opened"], -r["added"]),
+            1: lambda r: r["title"].lower(),
+            2: lambda r: (r["author"] or "~").lower(),
+            3: lambda r: -r["added"],
+        }
+        rows.sort(key=keys[self.sort.currentIndex()])
+        self.list.clear()
+        for r in rows:
+            path = r["path"]
+            custom = r["custom_cover"] or ""
+            try:
+                cover_mtime = Path(custom).stat().st_mtime_ns if custom else 0
+            except OSError:
+                cover_mtime = 0
+            cache_key = (path, custom, cover_mtime, r["title"])
+            if cache_key not in self._scaled_covers:
+                raw = make_cover(path, r["title"], custom)
+                scaled = raw.scaled(150, 210, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+                bp = QPainter(scaled)
+                bp.setPen(QColor(128, 128, 128))
+                bp.drawRect(0, 0, scaled.width() - 1, scaled.height() - 1)
+                bp.end()
+                self._scaled_covers[cache_key] = scaled
+            pm = self._scaled_covers[cache_key]
+            if r["task_desc"] and not r["task_done"]:
+                pm = pm.copy()
+                bp = QPainter(pm)
+                overdue = is_overdue(r["due_date"])
+                bp.setBrush(QColor(220, 60, 60) if overdue else QColor(255, 170, 40))
+                bp.setPen(Qt.NoPen)
+                bp.drawEllipse(pm.width() - 20, 6, 14, 14)
+                bp.end()
+            pct = int(round(r["progress"] * 100))
+            meta_bits = [b for b in (r["subject"], r["semester"]) if b]
+            second = f"{pct} % leído" if pct else "Sin empezar"
+            if meta_bits:
+                second += "\n" + " · ".join(meta_bits)
+            text = r["title"] + "\n" + second
+            it = QListWidgetItem(QIcon(pm), text)
+            it.setData(Qt.UserRole, path)
+            it.setToolTip(path)
+            if not Path(path).exists():
+                it.setText(r["title"] + "\n(archivo no encontrado)")
+                it.setFlags(Qt.ItemIsEnabled | Qt.ItemIsSelectable)
+                it.setForeground(QColor("#888888"))
+                it.setToolTip(f"{path}\nNo encontrado — clic derecho: Reubicar archivo…")
+            self.list.addItem(it)
+        has = bool(all_rows)
+        empty_here = not rows
+        self.empty.setText(
+            "Tu biblioteca está vacía.\n\nArrastra libros aquí o usa «Agregar archivos»."
+            if not has else "Ningún libro coincide con este filtro o búsqueda."
+        )
+        self.empty.setVisible(empty_here)
+        self.list.setVisible(not empty_here)
+
+    def _refresh_after_collection_toggle(self):
+        self.rebuild_filters()
+        self.refresh()
+
+    def _menu(self, pos):
+        it = self.list.itemAt(pos)
+        if not it:
+            return
+        path = it.data(Qt.UserRole)
+        m = QMenu(self)
+        exists = Path(path).exists()
+        a_open = a_relocate = None
+        if not exists:
+            a_relocate = m.addAction("Reubicar archivo…")
+            m.addSeparator()
+        else:
+            a_open = m.addAction("Leer")
+        a_detail = m.addAction("Editar / detalles…")
+        a_bib = m.addAction("Copiar cita BibTeX")
+
+        cols = self.store.collections()
+        if cols:
+            sub = m.addMenu("Categorías")
+            assigned = self.store.book_collection_ids(path)
+            by_parent: dict[int | None, list] = {}
+            for c in cols:
+                by_parent.setdefault(c["parent_id"], []).append(c)
+
+            def add_checks(menu: QMenu, parent_id: int | None, indent: str = ""):
+                for c in by_parent.get(parent_id, []):
+                    act_c = menu.addAction(f"{indent}{c['name']}")
+                    act_c.setCheckable(True)
+                    act_c.setChecked(c["id"] in assigned)
+                    act_c.toggled.connect(
+                        lambda on, cid=c["id"], p=path: (
+                            self.store.set_book_collection(p, cid, on),
+                            # Diferido: el QMenu todavía está en exec() aquí;
+                            # tocar la biblioteca hasta que vuelva al event loop.
+                            QTimer.singleShot(0, self._refresh_after_collection_toggle),
+                        )
+                    )
+                    add_checks(menu, c["id"], indent + "  ")
+
+            add_checks(sub, None)
+        if exists:
+            a_relocate = m.addAction("Reubicar archivo…")
+            a_dir = m.addAction("Mostrar carpeta")
+        else:
+            a_dir = None
+
+        a_rm = m.addAction("Quitar de la biblioteca")
+        act = m.exec(self.list.mapToGlobal(pos))
+        if act is None:
+            return
+        if act == a_relocate:
+            self._relocate_book(path)
+        elif act == a_open:
+            self.openRequested.emit(path)
+        elif act == a_detail:
+            self.detailRequested.emit(path)
+        elif act == a_bib:
+            r = self.store.get(path)
+            bib = format_bibtex(
+                r["title"], r["author"] or "", r["year"] or "",
+                r["identifier"] or "", r["bibkey"] or "", venue=r["venue"] or "",
+            )
+            QApplication.clipboard().setText(bib)
+            win = self.window()
+            if hasattr(win, "statusBar"):
+                win.statusBar().showMessage("Cita BibTeX copiada al portapapeles", 3500)
+        elif act == a_dir:
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(Path(path).parent)))
+        elif act == a_rm:
+            self.store.remove(path)
+            self._scaled_covers = {k: v for k, v in self._scaled_covers.items() if k[0] != path}
+            self.rebuild_filters()
+            self.refresh()

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass
 
 import pymupdf as fitz
 
@@ -34,3 +35,15 @@ def spans_from_json(text):
         return {int(p): [fitz.Rect(*t) for t in rs] for p, rs in json.loads(text or "{}").items()}
     except Exception:
         return {}
+
+
+@dataclass
+class Ann:
+    id: int
+    kind: str          # highlight | underline | strike
+    color: str
+    text: str
+    note: str
+    frac: float        # posición relativa en el documento (0–1)
+    fontsize: float    # tamaño de letra con el que se creó (EPUB/MOBI/…)
+    spans: dict        # página -> [Rect] en la maquetación actual
