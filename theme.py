@@ -8,7 +8,15 @@ from PySide6.QtWidgets import QApplication
 import icon_loader
 
 
-UI_FONT_PX = int(os.environ.get("LUMEN_FONT_PX", "13"))
+def _parse_font_px(raw: str | None, default: int = 13, lo: int = 9, hi: int = 24) -> int:
+    try:
+        val = int((raw or "").strip())
+    except (TypeError, ValueError):
+        return default
+    return max(lo, min(hi, val))
+
+
+UI_FONT_PX = _parse_font_px(os.environ.get("LUMEN_FONT_PX"))
 
 # Paleta centralizada (regla 60-30-10; sin #FFFFFF ni #000000).
 # accent_fg se usa en trazos finos y enlaces (borde :focus, pestaña activa, QPalette.Link)
@@ -26,7 +34,7 @@ THEMES = {
         "accent_pressed": "#570F1B",
         "accent_fg": "#D06073",
         "on_accent": "#F4F1EA",
-        "highlight_bg": "rgba(110, 20, 35, 56)",
+        "highlight_bg": "rgba(110, 20, 35, 31)",
     },
     "day": {
         "bg": "#F4F1EA",
@@ -93,18 +101,20 @@ def load_icon(name: str, theme: str = "day") -> QIcon:
     """Recolorea en tiempo real un SVG de assets/icons/ para el tema dado
     (ver icon_loader.py). Sigue aceptando los nombres semánticos históricos
     de Lumen (p. ej. "add_files.svg") vía _SEMANTIC_ICON_MAP."""
-    stem = name.removesuffix(".svg")
+    stem = name.strip().removesuffix(".svg")
     mapped = _SEMANTIC_ICON_MAP.get(stem, stem.replace("_", "-"))
     return icon_loader.get_icon(mapped, theme)
 
 
 LUMEN_QSS_TEMPLATE = """
 /* Base (60% fondo, 30% texto) */
-QMainWindow, QDialog, QMessageBox, QWidget {{
-    background-color: {bg};
+QWidget {{
     color: {text};
     font-family: "Plus Jakarta Sans", "Inter", "Noto Sans", sans-serif;
     font-size: {font_px}px;
+}}
+QMainWindow, QDialog, QMessageBox, QStackedWidget {{
+    background-color: {bg};
 }}
 QLabel, QCheckBox, QRadioButton {{
     background-color: transparent;
@@ -187,6 +197,18 @@ QMenu::item:selected {{
 }}
 QMenu::item:disabled {{
     color: {text_muted};
+}}
+QMenu::indicator {{
+    width: 14px;
+    height: 14px;
+    margin-left: 6px;
+    border: 1px solid {border};
+    border-radius: 3px;
+    background-color: {bg};
+}}
+QMenu::indicator:checked {{
+    background-color: {accent};
+    border-color: {accent_fg};
 }}
 QMenu::separator {{
     height: 1px;
@@ -532,6 +554,26 @@ QFrame#slideStage {{
     border: 1px solid {border};
     border-radius: 10px;
 }}
+#annotbar QToolButton {{
+    background: transparent;
+    color: {text};
+    border: 1px solid transparent;
+    border-radius: 6px;
+    padding: 2px;
+}}
+#annotbar QToolButton:hover {{
+    background-color: {surface_hover};
+}}
+#annotbar QToolButton:checked {{
+    background-color: {accent};
+    border-color: {accent_fg};
+    color: {on_accent};
+}}
+#annotbar QToolButton:checked:hover {{
+    background-color: {accent_hover};
+    border-color: {accent_fg};
+    color: {on_accent};
+}}
 #annotbar QToolButton[swatch="true"] {{
     border: 1px solid {border};
     border-radius: 11px;
@@ -636,6 +678,9 @@ QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal {{
     padding: 4px;
     font-size: {font_px}px;
 }}
+#sidebarFooter QToolButton#sidebarTextBtn {{
+    padding: 5px 8px;
+}}
 #libraryTopBar {{
     background: transparent;
     border: none;
@@ -650,6 +695,9 @@ QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal {{
 #iconToolBtn:hover {{
     background-color: {surface_hover};
 }}
+#iconToolBtn:disabled {{
+    color: {text_muted};
+}}
 #primaryToolBtn {{
     background-color: {accent};
     color: {on_accent};
@@ -661,6 +709,11 @@ QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal {{
 #primaryToolBtn:hover {{
     background-color: {accent_hover};
     border-color: {accent_hover};
+}}
+#primaryToolBtn:disabled {{
+    background-color: {surface_hover};
+    border-color: {border};
+    color: {text_muted};
 }}
 #primaryToolBtn::menu-indicator {{
     subcontrol-position: right center;
@@ -695,31 +748,18 @@ QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal {{
 
 /* Barra superior de lectura sin encimamiento */
 QToolBar#readerToolbar {{
-    background-color: {surface};
-    border: none;
-    border-bottom: 1px solid {border};
     spacing: 3px;
     padding: 4px 8px;
 }}
 QToolBar#readerToolbar::separator {{
-    background-color: {border};
-    width: 1px;
     margin: 5px 5px;
 }}
 QToolBar#readerToolbar QToolButton {{
-    background: transparent;
-    color: {text};
-    border: 1px solid transparent;
-    border-radius: 6px;
     padding: 4px 6px;
     min-height: 24px;
 }}
-QToolBar#readerToolbar QToolButton:hover {{
-    background-color: {surface_hover};
-}}
-QToolBar#readerToolbar QToolButton:checked {{
-    background-color: {accent};
-    color: {on_accent};
+QToolBar#readerToolbar QToolButton:checked:hover {{
+    background-color: {accent_hover};
 }}
 QToolBar#readerToolbar QToolButton#toolbarMenuBtn {{
     padding: 4px 20px 4px 8px;
@@ -759,9 +799,6 @@ QToolBar#readerToolbar QToolButton#toolbarMoreBtn::menu-indicator {{
 #readerSpacer {{
     background: transparent;
 }}
-#sidebarFooter QToolButton#sidebarTextBtn {{
-    padding: 5px 8px;
-}}
 
 /* Chips de filtro por tipo de archivo */
 #typeFilterBar {{
@@ -784,6 +821,88 @@ QToolButton#typeChip:checked {{
     color: {on_accent};
     border-color: {accent};
 }}
+QToolButton#typeChip:checked:hover {{
+    background-color: {accent_hover};
+    border-color: {accent_hover};
+}}
+/* Barra superior de pestañas (híbrido Opción 1) */
+#topNavBar {{
+    background-color: {surface};
+    border-bottom: 1px solid {border};
+}}
+#navBrand {{
+    background: transparent;
+    color: {text};
+    font-family: "Space Grotesk", "Plus Jakarta Sans", "Inter", "Noto Sans", sans-serif;
+    font-size: {font_px}px;
+    font-weight: 600;
+}}
+QToolButton#sidebarToggleBtn {{
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    padding: 4px;
+}}
+QToolButton#sidebarToggleBtn:hover {{
+    background-color: {surface_hover};
+    border-color: {border};
+}}
+QToolButton#navTabBtn {{
+    background: transparent;
+    color: {text_muted};
+    border: none;
+    border-bottom: 2px solid transparent;
+    border-radius: 0;
+    padding: 10px 10px 8px 10px;
+    font-size: {font_sm}px;
+    font-weight: 500;
+}}
+QToolButton#navTabBtn:hover {{
+    color: {text};
+}}
+QToolButton#navTabBtn:checked {{
+    color: {text};
+    font-weight: 600;
+    border-bottom: 2px solid {accent_fg};
+}}
+
+/* Subtítulo y toggle Tarjetas / Portadas */
+#librarySubtitle {{
+    background: transparent;
+    color: {text_muted};
+    font-size: {font_sm}px;
+}}
+#viewModeToggle {{
+    background-color: {surface};
+    border: 1px solid {border};
+    border-radius: 7px;
+}}
+QToolButton#viewModeBtn {{
+    background: transparent;
+    color: {text_muted};
+    border: none;
+    border-radius: 5px;
+    padding: 4px 10px;
+    font-size: {font_sm}px;
+    font-weight: 500;
+}}
+QToolButton#viewModeBtn:hover {{
+    color: {text};
+}}
+QToolButton#viewModeBtn:checked {{
+    background-color: {surface_hover};
+    color: {text};
+    font-weight: 600;
+}}
+
+/* En modo tarjetas el delegate pinta fondo/borde/hover */
+#libraryGrid[viewMode="cards"]::item,
+#libraryGrid[viewMode="cards"]::item:hover,
+#libraryGrid[viewMode="cards"]::item:selected {{
+    background: transparent;
+    border: none;
+    padding: 0;
+}}
 """
 
 
@@ -800,7 +919,9 @@ def build_qss(theme: str) -> str:
     )
 
 
-def apply_palette(app: QApplication, theme: str):
+def apply_palette(app: QApplication | None, theme: str):
+    if app is None:
+        return
     pal = THEMES.get(theme, THEMES["night"])
     qpal = QPalette()
     qpal.setColor(QPalette.Window, QColor(pal["bg"]))

@@ -1,13 +1,13 @@
 """Ventana principal de Lumen: coordina biblioteca, lector, paneles y acciones."""
 from __future__ import annotations
-import pathlib
 
-import re
-import sys
-import shutil
-import os
 import csv
 import json
+import math
+import os
+import re
+import shutil
+import sys
 import time
 from pathlib import Path
 
@@ -50,6 +50,8 @@ from ui.library import Library
 from ui.page_view import AnnotBar, PageView
 from workers import TaskWorker, hash_and_dedupe_bg, index_books_bg
 
+_VALID_ANN_KINDS = ("highlight", "underline", "strike")
+
 
 class MainWindow(QMainWindow):
     def __init__(self):
@@ -76,17 +78,28 @@ class MainWindow(QMainWindow):
         self._nav_fwd: list[int] = []
         self._nav_jumping = False
         self._hit_idx = -1
+        self._search_seq = 0
 
         self._active_worker = None
         self._bg_queue: list[tuple] = []
         self._presentation_win = None
+        self._quant_ide_win = None
 
         self.view = PageView()
         self.library = Library(self.store)
         self.stack = QStackedWidget()
         self.stack.addWidget(self.library)
         self.stack.addWidget(self.view)
-        self.setCentralWidget(self.stack)
+        self._last_book_path: str | None = None
+        self._top_nav = self._build_top_nav()
+
+        central = QWidget()
+        c_lay = QVBoxLayout(central)
+        c_lay.setContentsMargins(0, 0, 0, 0)
+        c_lay.setSpacing(0)
+        c_lay.addWidget(self._top_nav)
+        c_lay.addWidget(self.stack, 1)
+        self.setCentralWidget(central)
 
         self._themed_icons: list[tuple[object, str]] = []
 
@@ -113,6 +126,7 @@ class MainWindow(QMainWindow):
         self.library.compileTexRequested.connect(self.compile_tex_dialog)
         self.library.openTexRequested.connect(self.open_in_editor)
         self.library.importBibRequested.connect(self.import_library_bib)
+        self.library.openIdeRequested.connect(self.open_quant_ide)
         self.view.pageChanged.connect(self._on_page)
         self.view.linkActivated.connect(self._on_link_activated)
 
@@ -147,11 +161,80 @@ class MainWindow(QMainWindow):
         if state is not None:
             self.restoreState(state)
         lib_split = self.settings.value("library/splitter")
-        if lib_split is not None:
-            self.library.split.restoreState(lib_split)
-
+        sb_vis = self.settings.value("library/sidebar_visible", True, type=bool)
+        self.library.set_sidebar_visible(sb_vis)
         self.show_library()
         self._setup_editor_action()
+
+    def _build_top_nav(self) -> QFrame:
+        bar = QFrame()
+        bar.setObjectName("topNavBar")
+        lay = QHBoxLayout(bar)
+        lay.setContentsMargins(14, 0, 18, 0)
+        lay.setSpacing(6)
+
+        self._btn_sb_toggle = QToolButton()
+        self._btn_sb_toggle.setObjectName("sidebarToggleBtn")
+        self._btn_sb_toggle.setFixedSize(28, 28)
+        self._btn_sb_toggle.setToolTip("Mostrar u ocultar barra lateral")
+        self._btn_sb_toggle.clicked.connect(
+            lambda: self.settings.setValue("library/sidebar_visible", self.library.toggle_sidebar())
+        )
+        self._bind_icon(self._btn_sb_toggle, "sidebar_panel.svg")
+
+        brand = QLabel(f"{APP} — Estudio de lectura")
+        brand.setObjectName("navBrand")
+
+        lay.addWidget(self._btn_sb_toggle)
+        lay.addWidget(brand)
+        lay.addStretch(1)
+
+        self._nav_group = QButtonGroup(bar)
+        self._nav_group.setExclusive(True)
+
+        def _tab(label: str, slot, checkable: bool = False) -> QToolButton:
+            b = QToolButton()
+            b.setObjectName("navTabBtn")
+            b.setText(label)
+            b.setCheckable(checkable)
+            b.clicked.connect(slot)
+            if checkable:
+                self._nav_group.addButton(b)
+            lay.addWidget(b)
+            return b
+
+        self._nav_reader = _tab("Lector y notas", self._open_reader_tab, checkable=True)
+        self._nav_editor = _tab("Editor LaTeX", lambda: self.open_in_editor())
+        self._nav_ide = _tab("IDE", lambda: self.open_quant_ide())
+        self._nav_library = _tab("Biblioteca", self.show_library, checkable=True)
+        self._nav_present = _tab("Presentación", self.present_current_pdf)
+        self._nav_library.setChecked(True)
+        return bar
+
+    def _open_reader_tab(self):
+        if self.doc and self.path:
+            self._last_book_path = path
+            self._nav_reader.setChecked(True)
+            self._btn_sb_toggle.setVisible(False)
+            self.stack.setCurrentWidget(self.view)
+            self._nav_reader.setChecked(True)
+            if not self.isFullScreen():
+                self.tb.show()
+                self.dock.setVisible(self._dock_pref)
+            return
+        target = self._last_book_path
+        if not target or not Path(target).exists():
+            rows = sorted(self.store.all(), key=lambda r: (-r["last_opened"], -r["added"]))
+            for r in rows:
+                if Path(r["path"]).suffix.lower() not in TEXT_EXTS and Path(r["path"]).exists():
+                    target = r["path"]
+                    break
+        if target:
+            self.open_book(target)
+        else:
+            self._nav_library.setChecked(True)
+            self.statusBar().showMessage("Selecciona un documento de la biblioteca para abrir el lector", 3500)
+
 
     def _bind_icon(self, target, filename: str):
         self._themed_icons.append((target, filename))
@@ -160,7 +243,11 @@ class MainWindow(QMainWindow):
     def _refresh_icons(self, theme: str):
         for target, filename in self._themed_icons:
             target.setIcon(load_icon(filename, theme))
-        doc_svg = {"day": "theme_day.svg", "sepia": "theme_sepia.svg", "night": "theme_night.svg"}[self.doc_theme]
+        doc_svg = {
+            "day": "theme_day.svg",
+            "sepia": "theme_sepia.svg",
+            "night": "theme_night.svg",
+        }.get(self.doc_theme, "theme_night.svg")
         self.theme_act.setIcon(load_icon(doc_svg, theme))
         self.library.set_theme(theme)
         self.bar.set_theme(theme)
@@ -294,10 +381,12 @@ class MainWindow(QMainWindow):
                     pix = page.get_pixmap(dpi=dpi, alpha=False)
                     pdf_bytes = pix.pdfocr_tobytes(language=lang, tessdata=tessdata)
                     part = fitz.open("pdf", pdf_bytes)
-                    out.insert_pdf(part)
-                    part.close()
+                    try:
+                        out.insert_pdf(part)
+                    finally:
+                        part.close()
                     emit_cb(i + 1, n, f"Aplicando OCR: página {i + 1} de {n}…")
-                if cancel_cb():
+                if cancel_cb() or out.page_count == 0:
                     return 0
                 out.save(dest, garbage=3, deflate=True)
             finally:
@@ -471,6 +560,18 @@ class MainWindow(QMainWindow):
         tb.addWidget(self.editor_btn)
         self._refresh_editor_tooltips()
 
+        self.act_open_ide = add_hidden(
+            "IDE cuantitativo…", lambda: self.open_quant_ide(), "Ctrl+Shift+I",
+            "Abrir IDE Python / SymPy / Gráficas de Lumen",
+        )
+
+        self.ide_btn = QToolButton()
+        self.ide_btn.setObjectName("toolbarTextBtn")
+        self.ide_btn.setText("IDE")
+        self.ide_btn.setToolTip("Abrir IDE cuantitativo de Lumen (Ctrl+Shift+I)")
+        self.ide_btn.clicked.connect(lambda: self.open_quant_ide())
+        tb.addWidget(self.ide_btn)
+
         more_btn = QToolButton()
         more_btn.setObjectName("toolbarMoreBtn")
         more_btn.setText("⋮")
@@ -481,6 +582,7 @@ class MainWindow(QMainWindow):
         more_menu.addAction(act_ocr)
         more_menu.addSeparator()
         more_menu.addAction(self.act_open_editor)
+        more_menu.addAction(self.act_open_ide)
         more_menu.addAction(self.act_ext_editor)
         more_menu.addAction(act_tex)
         more_menu.addAction(act_export_tex)
@@ -512,6 +614,7 @@ class MainWindow(QMainWindow):
             self.act_open_editor.setToolTip(int_tip)
         if hasattr(self, "library") and hasattr(self.library, "editor_btn"):
             self.library.editor_btn.setToolTip(int_tip)
+
     @staticmethod
     def _start_detached(program: str, args: list[str]) -> bool:
         res = QProcess.startDetached(program, args)
@@ -519,13 +622,15 @@ class MainWindow(QMainWindow):
 
     def open_in_editor(self, path=None, *args, **kwargs):
         """Abre archivos de texto/.tex con el editor ligero integrado."""
-        if not isinstance(path, (str, pathlib.Path)):
+        if not isinstance(path, (str, Path)):
             path = None
         return self.open_text_editor(path)
 
-    def open_in_external_editor(self, initial_path: str | None = None):
+    def open_in_external_editor(self, initial_path: str | Path | None = None):
         """Abre un archivo .tex en el editor configurado o en el del sistema (Linux/Windows/macOS)."""
-        if not isinstance(initial_path, str) or not initial_path:
+        if isinstance(initial_path, Path):
+            initial_path = str(initial_path)
+        elif not isinstance(initial_path, str) or not initial_path:
             initial_path = None
         if not initial_path:
             start_dir = str(Path.home())
@@ -754,18 +859,6 @@ class MainWindow(QMainWindow):
         form = QFormLayout(dlg)
         form.setContentsMargins(16, 16, 16, 16)
         form.setSpacing(8)
-        # ...
-        btns = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
-        save_btn = btns.button(QDialogButtonBox.Save)
-        if save_btn is not None:
-            save_btn.setText("Guardar")
-            save_btn.setDefault(True)
-        cancel_btn = btns.button(QDialogButtonBox.Cancel)
-        if cancel_btn is not None:
-            cancel_btn.setText("Cancelar")
-        btns.accepted.connect(dlg.accept)
-        btns.rejected.connect(dlg.reject)
-        form.addRow(btns)
 
         ed_row = QHBoxLayout()
         ed_edit = QLineEdit(str(self.settings.value("editor/command", "") or ""))
@@ -852,6 +945,13 @@ class MainWindow(QMainWindow):
         form.addRow("", tex_info)
 
         btns = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
+        save_btn = btns.button(QDialogButtonBox.Save)
+        if save_btn is not None:
+            save_btn.setText("Guardar")
+            save_btn.setDefault(True)
+        cancel_btn = btns.button(QDialogButtonBox.Cancel)
+        if cancel_btn is not None:
+            cancel_btn.setText("Cancelar")
         btns.accepted.connect(dlg.accept)
         btns.rejected.connect(dlg.reject)
         form.addRow(btns)
@@ -994,6 +1094,10 @@ class MainWindow(QMainWindow):
         self.dock.hide()
         self.status.setText("")
         self.setWindowTitle(APP)
+        self._nav_library.setChecked(True)
+        self._btn_sb_toggle.setVisible(True)
+        if not self.isFullScreen():
+            self._top_nav.show()
 
     def toggle_dock(self):
         if self.doc:
@@ -1102,10 +1206,14 @@ class MainWindow(QMainWindow):
         QApplication.setOverrideCursor(Qt.WaitCursor)
         candidates: list[tuple[str, str, str]] = []  # resuelta, título, autor
         backfill_paths: list[str] = []  # ya registrados, sin content_hash todavía
+        seen_resolved: set[str] = set()
         try:
             for f in files:
                 try:
                     resolved = str(f.resolve())
+                    if resolved in seen_resolved:
+                        continue
+                    seen_resolved.add(resolved)
                     existing = self.store.get(resolved)
                     if existing:
                         if not (existing["content_hash"] or ""):
@@ -1115,10 +1223,12 @@ class MainWindow(QMainWindow):
                         title, author = self._extract_text_meta(f)
                     else:
                         d = fitz.open(str(f))
-                        meta = d.metadata or {}
-                        title = (meta.get("title") or "").strip() or f.stem
-                        author = (meta.get("author") or "").strip()
-                        d.close()
+                        try:
+                            meta = d.metadata or {}
+                            title = (meta.get("title") or "").strip() or f.stem
+                            author = (meta.get("author") or "").strip()
+                        finally:
+                            d.close()
                     candidates.append((resolved, title, author))
                 except Exception:
                     continue
@@ -1179,7 +1289,7 @@ class MainWindow(QMainWindow):
             self._index_paths_in_background(new_paths)
         if on_done:
             on_done()
-    
+
     def _index_paths_in_background(self, paths: list[str]):
         db_path = str(DATA / "library.db")
         use_fts = self.store.fts
@@ -1215,9 +1325,20 @@ class MainWindow(QMainWindow):
         if self.store.get(path):
             self.open_book(path)
             return
-        # add_paths agrega en segundo plano; abrir el libro debe esperar a
-        # que termine (open_book asume que ya existe una fila en self.store).
-        self.add_paths([path], on_done=lambda: self.open_book(path))
+
+        def after_add():
+            if self.store.get(path):
+                self.open_book(path)
+                return
+            digest = compute_file_hash(path)
+            matches = self.store.find_by_hash(digest) if digest else []
+            alive = [m["path"] for m in matches if Path(m["path"]).exists()]
+            if alive:
+                self.open_book(alive[0])
+            else:
+                QMessageBox.warning(self, APP, f"No se pudo registrar ni abrir el archivo:\n{path}")
+
+        self.add_paths([path], on_done=after_add)
 
     def show_global_search(self):
         dlg = GlobalSearchDialog(self, self.store)
@@ -1249,6 +1370,7 @@ class MainWindow(QMainWindow):
 
         worker = TaskWorker(fn, self)
         self._active_worker = worker
+        cleaned = {"done": False}
 
         def _on_progress(cur, tot, msg):
             if tot > 0:
@@ -1257,6 +1379,10 @@ class MainWindow(QMainWindow):
             dlg.setLabelText(msg)
 
         def _cleanup():
+            if cleaned["done"]:
+                return
+            cleaned["done"] = True
+            dlg.blockSignals(True)
             dlg.close()
             dlg.deleteLater()
             worker.deleteLater()
@@ -1304,7 +1430,11 @@ class MainWindow(QMainWindow):
             )
             for r in rows
         ]
-        Path(dest).write_text("\n\n".join(entries) + "\n", encoding="utf-8")
+        try:
+            Path(dest).write_text("\n\n".join(entries) + "\n", encoding="utf-8")
+        except OSError as ex:
+            QMessageBox.warning(self, APP, f"No se pudo guardar el archivo .bib:\n{ex}")
+            return
         self.statusBar().showMessage(f"{len(entries)} referencia(s) exportada(s) a {dest}", 6000)
 
     def _open_from_detail(self, target_path: str):
@@ -1318,8 +1448,6 @@ class MainWindow(QMainWindow):
             return
 
         def after_add():
-            # add_paths ahora agrega en segundo plano: recién aquí, cuando
-            # termina, es seguro volver a consultar self.store.
             if self.store.get(resolved):
                 self.open_book(resolved)
                 return
@@ -1364,7 +1492,8 @@ class MainWindow(QMainWindow):
         dlg.readRequested.connect(lambda _p: None)
         dlg.exec()
         row = self.store.get(self.path)
-        self.setWindowTitle(f"{row['title']} — {APP}")
+        if row:
+            self.setWindowTitle(f"{row['title']} — {APP}")
         self.library.rebuild_filters()
 
     def dragEnterEvent(self, e):
@@ -1380,6 +1509,7 @@ class MainWindow(QMainWindow):
             self.show_detail(path)
             return
         pw = ""
+        doc = None
         try:
             doc = fitz.open(path)
             if doc.needs_pass:
@@ -1390,10 +1520,16 @@ class MainWindow(QMainWindow):
             if doc.page_count == 0:
                 raise ValueError("El documento no tiene páginas.")
         except Exception as ex:
+            if doc is not None:
+                doc.close()
             QMessageBox.warning(self, APP, f"No se pudo abrir el archivo:\n{ex}")
             return
-        self.close_book()
         row = self.store.get(path)
+        if row is None:
+            doc.close()
+            QMessageBox.warning(self, APP, f"No se encontró el libro en la biblioteca:\n{path}")
+            return
+        self.close_book()
         self.doc, self.path = doc, path
         self._pw = pw
         self.store.touch(path)
@@ -1405,18 +1541,18 @@ class MainWindow(QMainWindow):
             self.dock.setVisible(self._dock_pref)
         self.results.clear()
         self.hit_list = []
-        QTimer.singleShot(0, lambda: self._finish_open(row["progress"]))
+        self._hit_idx = -1
+        expected_doc = doc
+        QTimer.singleShot(0, lambda p=row["progress"], d=expected_doc: self._finish_open(p, d))
         self.view.setFocus()
 
-    def _finish_open(self, progress: float):
-        if not self.doc:
+    def _finish_open(self, progress: float, expected_doc=None):
+        if not self.doc or (expected_doc is not None and self.doc is not expected_doc):
             return
         self.view.set_document(self.doc)
         n = self.view.n
         self.spin.setMaximum(n)
-        self.total_lbl.setText(f" / {n} ")
         self.total_lbl.setText(f"/ {n}")
-        self.status.setText(f"Página {p + 1} de {n}  ·  {int(self._frac() * 100)} %")
         if self._pending_page is not None:
             self.view.go_to(self._pending_page)
             self._pending_page = None
@@ -1468,6 +1604,8 @@ class MainWindow(QMainWindow):
             self.view.setFocus()
 
     def close_book(self):
+        self._search_seq += 1
+        self.save_timer.stop()
         pres = self._presentation_win
         if pres is not None:
             self._presentation_win = None
@@ -1476,8 +1614,18 @@ class MainWindow(QMainWindow):
             self._save_progress()
             self.doc.close()
         self.doc, self.path = None, None
+        self._pw = ""
         self._ann_undo.clear()
         self._ann_redo.clear()
+        self._nav_back.clear()
+        self._nav_fwd.clear()
+        self._hit_idx = -1
+        self.hit_list = []
+        self.anns = []
+        self._bar_ann = None
+        if hasattr(self, "bar"):
+            self.bar.hide()
+        self.view.hits.clear()
         self.view.clear()
 
     def closeEvent(self, e):
@@ -1495,10 +1643,17 @@ class MainWindow(QMainWindow):
         self.settings.setValue("reader/double_page", self.view.double_page)
         self.settings.setValue("reader/cover_offset", self.view.cover_offset)
         self.settings.setValue("reader/fit_mode", self.view.fit_mode)
+        self.settings.setValue("library/sidebar_visible", self.library.is_sidebar_visible())
         self.settings.sync()
+        self._bg_queue.clear()
+        if self._active_worker is not None and self._active_worker.isRunning():
+            self._active_worker.cancel()
+            self._active_worker.wait(2000)
         self.close_book()
         super().closeEvent(e)
-
+        ide_win = getattr(self, "_quant_ide_win", None)
+        if ide_win is not None and hasattr(ide_win, "set_theme"):
+            ide_win.set_theme(theme != "day")
     # --- progreso ---
     def _frac(self) -> float:
         n = self.view.n
@@ -1506,6 +1661,8 @@ class MainWindow(QMainWindow):
 
     def _on_page(self, p: int):
         n = self.view.n
+        if n <= 0:
+            return
         self.spin.blockSignals(True)
         self.spin.setValue(p + 1)
         self.spin.blockSignals(False)
@@ -1590,21 +1747,29 @@ class MainWindow(QMainWindow):
         self.q.selectAll()
 
     def do_search(self):
+        self._search_seq += 1
+        seq = self._search_seq
+        doc = self.doc
         text = self.q.text().strip()
         self.results.clear()
         self.view.hits.clear()
         self.view.current_hit = None
         self.hit_list = []
-        if not self.doc or len(text) < 2:
+        self._hit_idx = -1
+        if not doc or len(text) < 2:
             self.view.viewport().update()
             return
         QApplication.setOverrideCursor(Qt.WaitCursor)
+        aborted = False
         try:
             for i in range(self.view.n):
-                rects = self.doc.load_page(i).search_for(text)
+                if self.doc is not doc or self._search_seq != seq:
+                    aborted = True
+                    return
+                page = doc.load_page(i)
+                rects = page.search_for(text)
                 if rects:
                     self.view.hits[i] = rects
-                    page = self.doc.load_page(i)
                     for k, r in enumerate(rects):
                         try:
                             ctx = page.get_textbox(fitz.Rect(r.x0 - 90, r.y0 - 2, r.x1 + 90, r.y1 + 2))
@@ -1615,12 +1780,19 @@ class MainWindow(QMainWindow):
                         it.setData(Qt.UserRole, (i, k))
                         self.results.addItem(it)
                         self.hit_list.append((i, k))
+                        if len(self.hit_list) >= 800:
+                            break
                 if i % 25 == 0:
                     QApplication.processEvents()
+                    if self.doc is not doc or self._search_seq != seq:
+                        aborted = True
+                        return
                 if len(self.hit_list) >= 800:
                     break
         finally:
             QApplication.restoreOverrideCursor()
+        if aborted or self.doc is not doc or self._search_seq != seq:
+            return
         n = len(self.hit_list)
         self.statusBar().showMessage(f"{n} resultado(s)" if n else "Sin resultados", 4000)
         self.view.viewport().update()
@@ -1962,6 +2134,9 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage("No hay anotaciones para exportar", 4000)
             return
         row = self.store.get(self.path)
+        if not row:
+            self.statusBar().showMessage("No se encontró el libro en la biblioteca", 4000)
+            return
         if not dest:
             suggested = str(Path(self.path).with_name(Path(self.path).stem + "_anotaciones.tex"))
             dest, _ = QFileDialog.getSaveFileName(
@@ -1986,7 +2161,11 @@ class MainWindow(QMainWindow):
             bibkey=row["bibkey"] or "",
             items=items,
         )
-        Path(dest).write_text(tex, encoding="utf-8")
+        try:
+            Path(dest).write_text(tex, encoding="utf-8")
+        except OSError as ex:
+            QMessageBox.warning(self, APP, f"No se pudo guardar el reporte LaTeX:\n{ex}")
+            return
         self.statusBar().showMessage(f"Reporte LaTeX exportado: {dest}", 6000)
 
     def export_markdown(self, dest=None):
@@ -1994,6 +2173,9 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage("No hay anotaciones para exportar", 4000)
             return
         row = self.store.get(self.path)
+        if not row:
+            self.statusBar().showMessage("No se encontró el libro en la biblioteca", 4000)
+            return
         if not dest:
             suggested = str(Path(self.path).with_name(Path(self.path).stem + "_anotaciones.md"))
             dest, _ = QFileDialog.getSaveFileName(self, "Exportar anotaciones", suggested,
@@ -2012,7 +2194,11 @@ class MainWindow(QMainWindow):
             if a.note:
                 lines += ["", f"**Nota:** {a.note}"]
             lines.append("")
-        Path(dest).write_text("\n".join(lines), encoding="utf-8")
+        try:
+            Path(dest).write_text("\n".join(lines), encoding="utf-8")
+        except OSError as ex:
+            QMessageBox.warning(self, APP, f"No se pudo guardar el archivo Markdown:\n{ex}")
+            return
         self.statusBar().showMessage(f"Anotaciones exportadas: {dest}", 6000)
 
     def export_json(self, dest=None):
@@ -2020,6 +2206,9 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage("No hay anotaciones para exportar", 4000)
             return
         row = self.store.get(self.path)
+        if not row:
+            self.statusBar().showMessage("No se encontró el libro en la biblioteca", 4000)
+            return
         if not dest:
             suggested = str(Path(self.path).with_name(Path(self.path).stem + "_anotaciones.json"))
             dest, _ = QFileDialog.getSaveFileName(self, "Exportar anotaciones a JSON", suggested,
@@ -2056,7 +2245,11 @@ class MainWindow(QMainWindow):
                 for a in self.anns
             ],
         }
-        Path(dest).write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        try:
+            Path(dest).write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        except OSError as ex:
+            QMessageBox.warning(self, APP, f"No se pudo guardar el archivo JSON:\n{ex}")
+            return
         self.statusBar().showMessage(f"Anotaciones exportadas a JSON: {dest}", 6000)
 
     def import_json(self):
@@ -2069,7 +2262,11 @@ class MainWindow(QMainWindow):
             return
         try:
             data = json.loads(Path(src).read_text(encoding="utf-8"))
+            if not isinstance(data, dict):
+                raise ValueError("El archivo JSON debe contener un objeto raíz.")
             items = data.get("annotations", [])
+            if not isinstance(items, list):
+                raise ValueError("El campo 'annotations' debe ser una lista.")
         except Exception as ex:
             QMessageBox.warning(self, APP, f"No se pudo leer el archivo JSON:\n{ex}")
             return
@@ -2079,17 +2276,46 @@ class MainWindow(QMainWindow):
         }
         imported = 0
         for item in items:
-            kind = item.get("kind", "highlight")
-            color = item.get("color", "yellow")
-            text = (item.get("text") or "").strip()
-            note = item.get("note") or ""
-            frac = float(item.get("frac") or 0.0)
-            fontsize = float(item.get("fontsize") or self.view.fontsize)
-            if (kind, round(frac, 4), text) in existing:
+            if not isinstance(item, dict):
                 continue
-            raw_rects = item.get("rects") or {}
-            spans = {int(p): [fitz.Rect(*r) for r in rs] for p, rs in raw_rects.items()}
+            try:
+                kind = str(item.get("kind") or "highlight")
+                if kind not in _VALID_ANN_KINDS:
+                    kind = "highlight"
+                color = str(item.get("color") or "yellow")
+                if color not in COLORS:
+                    color = "yellow"
+                text = str(item.get("text") or "").strip()
+                note = str(item.get("note") or "")
+                frac = float(item.get("frac") or 0.0)
+                if not math.isfinite(frac):
+                    frac = 0.0
+                fontsize = float(item.get("fontsize") or self.view.fontsize)
+                if not math.isfinite(fontsize):
+                    fontsize = float(self.view.fontsize)
+                if (kind, round(frac, 4), text) in existing:
+                    continue
+                raw_rects = item.get("rects") or {}
+                if not isinstance(raw_rects, dict):
+                    raw_rects = {}
+                spans = {}
+                for p, rs in raw_rects.items():
+                    pi = int(p)
+                    if self.view.n > 0 and not (0 <= pi < self.view.n):
+                        continue
+                    if not isinstance(rs, list):
+                        continue
+                    valid_rs = [
+                        fitz.Rect(*r)
+                        for r in rs
+                        if isinstance(r, list) and len(r) == 4
+                    ]
+                    if valid_rs:
+                        spans[pi] = valid_rs
+            except (TypeError, ValueError):
+                continue
             self.store.add_ann(self.path, kind, color, text, note, frac, fontsize, spans)
+            existing.add((kind, round(frac, 4), text))
             imported += 1
 
         self._reload_annots()
@@ -2100,24 +2326,31 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage("No hay anotaciones para exportar", 4000)
             return
         row = self.store.get(self.path)
+        if not row:
+            self.statusBar().showMessage("No se encontró el libro en la biblioteca", 4000)
+            return
         if not dest:
             suggested = str(Path(self.path).with_name(Path(self.path).stem + "_anotaciones.csv"))
             dest, _ = QFileDialog.getSaveFileName(self, "Exportar anotaciones a CSV", suggested,
                                                   "CSV (*.csv)")
             if not dest:
                 return
-        with open(dest, "w", encoding="utf-8-sig", newline="") as f:
-            writer = csv.writer(f)
-            writer.writerow([
-                "book_title", "author", "year", "bibkey",
-                "page", "kind", "color", "text", "note", "frac",
-            ])
-            for a in self.anns:
-                pg = min(a.spans) + 1 if a.spans else ""
+        try:
+            with open(dest, "w", encoding="utf-8-sig", newline="") as f:
+                writer = csv.writer(f)
                 writer.writerow([
-                    row["title"], row["author"] or "", row["year"] or "", row["bibkey"] or "",
-                    pg, a.kind, a.color, a.text, a.note, f"{a.frac:.6f}",
+                    "book_title", "author", "year", "bibkey",
+                    "page", "kind", "color", "text", "note", "frac",
                 ])
+                for a in self.anns:
+                    pg = min(a.spans) + 1 if a.spans else ""
+                    writer.writerow([
+                        row["title"], row["author"] or "", row["year"] or "", row["bibkey"] or "",
+                        pg, a.kind, a.color, a.text, a.note, f"{a.frac:.6f}",
+                    ])
+        except OSError as ex:
+            QMessageBox.warning(self, APP, f"No se pudo guardar el archivo CSV:\n{ex}")
+            return
         self.statusBar().showMessage(f"Anotaciones exportadas a CSV: {dest}", 6000)
 
     def export_pdf(self, dest=None):
@@ -2138,16 +2371,25 @@ class MainWindow(QMainWindow):
         if Path(dest).resolve() == Path(self.path).resolve():
             QMessageBox.warning(self, APP, "Elige un nombre distinto para no sobrescribir el original.")
             return
+        add_map = {
+            "highlight": "add_highlight_annot",
+            "underline": "add_underline_annot",
+            "strike": "add_strikeout_annot",
+        }
+        d = None
         try:
             d = fitz.open(self.path)
-            if d.needs_pass:
-                d.authenticate(self._pw)
+            if d.needs_pass and not d.authenticate(self._pw):
+                raise ValueError("No se pudo autenticar el PDF.")
             for a in self.anns:
+                add = add_map.get(a.kind)
+                if not add or not a.spans:
+                    continue
                 rgb = tuple(c / 255 for c in COLORS.get(a.color, COLORS["yellow"]))
-                add = {"highlight": "add_highlight_annot", "underline": "add_underline_annot",
-                       "strike": "add_strikeout_annot"}[a.kind]
-                last = max(a.spans) if a.spans else None
+                last = max(a.spans)
                 for p, rects in a.spans.items():
+                    if not rects or not (0 <= p < d.page_count):
+                        continue
                     page = d[p]
                     an = getattr(page, add)(quads=rects)
                     an.set_colors(stroke=rgb)
@@ -2155,10 +2397,12 @@ class MainWindow(QMainWindow):
                         an.set_info(content=a.note)
                     an.update()
             d.save(dest, garbage=3, deflate=True)
-            d.close()
         except Exception as ex:
             QMessageBox.warning(self, APP, f"No se pudo guardar el PDF:\n{ex}")
             return
+        finally:
+            if d is not None:
+                d.close()
         self.statusBar().showMessage(f"PDF guardado: {dest}", 6000)
 
     # --- ajustes de lectura ---
@@ -2172,7 +2416,10 @@ class MainWindow(QMainWindow):
         txt = txt.strip()
         try:
             if txt.endswith("%"):
-                self.view.go_to(round(float(txt[:-1]) / 100 * (self.view.n - 1)))
+                pct = float(txt[:-1])
+                if not math.isfinite(pct):
+                    return
+                self.view.go_to(round(pct / 100 * (self.view.n - 1)))
             else:
                 self.view.go_to(int(txt) - 1)
         except ValueError:
@@ -2194,7 +2441,7 @@ class MainWindow(QMainWindow):
         n = self.view.n
         self.view.go_to(round(frac * (n - 1)))
         self.spin.setMaximum(n)
-        self.total_lbl.setText(f" / {n} ")
+        self.total_lbl.setText(f"/ {n}")
         self._rebuild_toc()
         self.store.set_font(self.path, size)
         self._reload_annots()
@@ -2215,8 +2462,9 @@ class MainWindow(QMainWindow):
                 ed_win.set_theme(dark)
             elif hasattr(ed_win, "editor") and hasattr(ed_win.editor, "set_theme"):
                 ed_win.editor.set_theme(dark)
-
-
+        ide_win = getattr(self, "_quant_ide_win", None)
+        if ide_win is not None and hasattr(ide_win, "set_theme"):
+            ide_win.set_theme(theme != "day")
 
     def cycle_app_theme(self):
         cur = self.app_theme if self.app_theme in THEME_ORDER else "night"
@@ -2229,7 +2477,11 @@ class MainWindow(QMainWindow):
         self.doc_theme = theme
         self.view.set_theme(theme)
         self.theme_act.setText(f"PDF: {THEME_NAMES[theme]}")
-        doc_svg = {"day": "theme_day.svg", "sepia": "theme_sepia.svg", "night": "theme_night.svg"}[theme]
+        doc_svg = {
+            "day": "theme_day.svg",
+            "sepia": "theme_sepia.svg",
+            "night": "theme_night.svg",
+        }.get(theme, "theme_night.svg")
         self.theme_act.setIcon(load_icon(doc_svg, self.app_theme))
         self.settings.setValue("doc_theme", theme)
         if notify and self.doc is not None:
@@ -2247,6 +2499,8 @@ class MainWindow(QMainWindow):
         attr = getattr(self, "_dark", None)
         if isinstance(attr, bool):
             return attr
+        if getattr(self, "app_theme", None) in THEME_ORDER:
+            return self.app_theme != "day"
         return self.palette().window().color().lightness() < 128
 
     def _setup_editor_action(self):
@@ -2321,3 +2575,56 @@ class MainWindow(QMainWindow):
             win.editor.editor.setFocus(Qt.FocusReason.ActiveWindowFocusReason)
 
         QTimer.singleShot(0, _present)
+
+        def _insert_tex_from_ide(self, snippet: str):
+            self.open_text_editor()
+            win = getattr(self, "_editor_win", None)
+            if win is not None:
+                win.editor.editor.insertPlainText(snippet + "\n")
+                self.statusBar().showMessage("Resultado LaTeX insertado en el editor", 3000)
+
+        def open_quant_ide(self, path: str | Path | None = None):
+            """Abre ui/quant_ide.py como ventana independiente sincronizada con el libro activo."""
+            if path is not None and not isinstance(path, (str, Path)):
+                path = None
+            try:
+                from ui.quant_ide import QuantIdeWindow
+            except Exception as ex:
+                QMessageBox.warning(self, APP, f"No se pudo cargar ui/quant_ide.py:\n{ex}")
+                return
+
+            popup = QApplication.activePopupWidget()
+            if popup is not None:
+                popup.close()
+
+            win = getattr(self, "_quant_ide_win", None)
+            if win is None:
+                win = QuantIdeWindow(
+                    path=path,
+                    dark=self._editor_is_dark(),
+                    parent=None,
+                    on_insert_tex=self._insert_tex_from_ide,
+                )
+                self._quant_ide_win = win
+            elif path:
+                win.load_path(path)
+
+            if self.path:
+                row = self.store.get(self.path)
+                title = (row["title"] or "") if row else ""
+                bibkey = (row["bibkey"] or "") if row else ""
+                pg = self.view.current_page() + 1 if self.doc else None
+                win.set_document_context(title=title, bibkey=bibkey, page=pg)
+            else:
+                win.set_document_context()
+
+            def _present():
+                if win.isMinimized():
+                    win.showNormal()
+                else:
+                    win.show()
+                win.raise_()
+                win.activateWindow()
+                win.editor.setFocus(Qt.FocusReason.ActiveWindowFocusReason)
+
+            QTimer.singleShot(0, _present)
