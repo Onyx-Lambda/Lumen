@@ -1,4 +1,4 @@
-"""Editor de texto ligero para Lumen (PySide6, sin dependencias externas).
+"""Editor de texto y LaTeX ligero para Lumen (PySide6).
 
 Uso independiente:
     python ui/editor.py
@@ -64,6 +64,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPlainTextEdit,
     QPushButton,
+    QSizePolicy,
     QSplitter,
     QStackedWidget,
     QTextBrowser,
@@ -80,7 +81,7 @@ if _PROJECT_ROOT not in sys.path:
     sys.path.insert(0, _PROJECT_ROOT)
 
 # ---------------------------------------------------------------------------
-# Paletas de color (claro / oscuro)
+# Paletas de color (claro / oscuro) alineadas con theme.py y la landing web
 # ---------------------------------------------------------------------------
 try:
     from theme import THEMES as _LUMEN_THEMES
@@ -94,6 +95,8 @@ except Exception:
             "text": "#F4F1EA",
             "text_muted": "#A8A39B",
             "accent": "#6E1423",
+            "accent_hover": "#84192B",
+            "accent_pressed": "#570F1B",
             "accent_fg": "#D06073",
             "on_accent": "#F4F1EA",
         },
@@ -105,6 +108,8 @@ except Exception:
             "text": "#111214",
             "text_muted": "#57534E",
             "accent": "#6E1423",
+            "accent_hover": "#84192B",
+            "accent_pressed": "#570F1B",
             "accent_fg": "#6E1423",
             "on_accent": "#F4F1EA",
         },
@@ -117,6 +122,8 @@ except Exception:
 
 
 def _derive_editor_theme(pal: dict[str, str], syntax: dict[str, str]) -> dict[str, str]:
+    on_accent = pal.get("on_accent", "#F4F1EA")
+    accent_bg = pal.get("accent", "#6E1423")
     return {
         "bg": pal["bg"],
         "fg": pal["text"],
@@ -124,13 +131,17 @@ def _derive_editor_theme(pal: dict[str, str], syntax: dict[str, str]) -> dict[st
         "gutter_fg": pal["text_muted"],
         "gutter_active": pal["text"],
         "current_line": pal["surface_hover"],
-        "selection_bg": pal["accent"],
-        "selection_fg": pal["on_accent"],
+        "selection_bg": accent_bg,
+        "selection_fg": on_accent,
         "preview_bg": pal["surface"],
         "preview_fg": pal["text"],
         "border": pal["border"],
         "muted": pal["text_muted"],
-        "accent": pal["accent_fg"],
+        "accent_bg": accent_bg,
+        "accent_hover": pal.get("accent_hover", "#84192B"),
+        "accent_pressed": pal.get("accent_pressed", "#570F1B"),
+        "accent": pal.get("accent_fg", accent_bg),
+        "on_accent": on_accent,
         **syntax,
     }
 
@@ -143,6 +154,7 @@ THEMES: dict[str, dict[str, str]] = {
             "bold": "#E6C48C",
             "italic": "#C9B3D6",
             "code": "#9FC9A2",
+            "success": "#9FC9A2",
             "comment": "#7D7872",
             "link": "#D06073",
             "command": "#E09AA6",
@@ -157,6 +169,7 @@ THEMES: dict[str, dict[str, str]] = {
             "bold": "#6E4715",
             "italic": "#5D3B6E",
             "code": "#1F5E3B",
+            "success": "#1F5E3B",
             "comment": "#6E6962",
             "link": "#6E1423",
             "command": "#84192B",
@@ -165,6 +178,80 @@ THEMES: dict[str, dict[str, str]] = {
         },
     ),
 }
+
+# ---------------------------------------------------------------------------
+# Tipografías oficiales de Lumen (carga opcional desde assets/fonts o fonts/)
+# ---------------------------------------------------------------------------
+
+_FONTS_LOADED = False
+
+
+def _load_lumen_fonts() -> None:
+    global _FONTS_LOADED
+    if _FONTS_LOADED:
+        return
+    _FONTS_LOADED = True
+    root = Path(__file__).resolve().parent.parent
+    for folder in (root / "assets" / "fonts", root / "fonts"):
+        if not folder.is_dir():
+            continue
+        for pattern in ("*.ttf", "*.otf"):
+            for font_path in folder.glob(pattern):
+                try:
+                    QFontDatabase.addApplicationFont(str(font_path))
+                except Exception:
+                    pass
+
+
+def _pick_font_family(candidates: tuple[str, ...], fallback: str = "") -> str:
+    available = set(QFontDatabase.families())
+    for name in candidates:
+        if name in available:
+            return name
+    return fallback
+
+
+def _ui_font_family() -> str:
+    return _pick_font_family(
+        ("Plus Jakarta Sans", "Inter", "Segoe UI", "Ubuntu", "Noto Sans"),
+        QApplication.font().family(),
+    )
+
+
+def _display_font_family() -> str:
+    return _pick_font_family(
+        ("Space Grotesk", "Plus Jakarta Sans", "Inter", "Segoe UI"),
+        _ui_font_family(),
+    )
+
+
+def _serif_font_family() -> str:
+    return _pick_font_family(
+        ("Literata", "Georgia", "Noto Serif", "Liberation Serif"),
+        "serif",
+    )
+
+
+def _mono_font_family() -> str:
+    sys_fixed = QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont).family()
+    return _pick_font_family(
+        ("JetBrains Mono", "Fira Code", "Cascadia Mono", "DejaVu Sans Mono"),
+        sys_fixed,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Constantes de editor y LaTeX
+# ---------------------------------------------------------------------------
+
+TEX_ENGINES: list[tuple[str, str]] = [
+    ("Automático (auto)", "auto"),
+    ("pdflatex", "pdflatex"),
+    ("xelatex", "xelatex"),
+    ("lualatex", "lualatex"),
+    ("latexmk", "latexmk"),
+    ("tectonic", "tectonic"),
+]
 
 MARKDOWN_SUFFIXES = {".md", ".markdown", ".mdown", ".mkd", ".mdx"}
 LATEX_SUFFIXES = {".tex", ".sty", ".cls", ".bib", ".ltx"}
@@ -175,15 +262,6 @@ FILE_FILTER = (
     "Texto plano (*.txt);;"
     "Todos los archivos (*)"
 )
-
-TEX_ENGINES: list[tuple[str, str]] = [
-    ("Automático (auto)", "auto"),
-    ("pdflatex", "pdflatex"),
-    ("xelatex", "xelatex"),
-    ("lualatex", "lualatex"),
-    ("latexmk", "latexmk"),
-    ("tectonic", "tectonic"),
-]
 
 LATEX_COMPLETIONS: list[str] = [
     r"\documentclass{}",
@@ -315,7 +393,343 @@ except ImportError:
 
 
 # ---------------------------------------------------------------------------
-# Panel lateral de vista previa PDF (QtPdf)
+# Estilos QSS unificados (estética plana editorial de Lumen)
+# ---------------------------------------------------------------------------
+
+def _build_editor_qss(
+    p: dict[str, str],
+    *,
+    ui_font: str,
+    mono_font: str,
+) -> str:
+    return f"""
+        QWidget#lumenEditorRoot {{
+            background-color: {p['bg']};
+            color: {p['fg']};
+            font-family: "{ui_font}", sans-serif;
+        }}
+
+        QToolBar#editorToolbar {{
+            background-color: {p['gutter_bg']};
+            border: none;
+            border-bottom: 1px solid {p['border']};
+            padding: 4px 8px;
+            spacing: 4px;
+        }}
+        QToolBar#editorToolbar::separator {{
+            background-color: {p['border']};
+            width: 1px;
+            margin: 5px 5px;
+        }}
+        QToolBar#editorToolbar QToolButton {{
+            background-color: transparent;
+            color: {p['muted']};
+            border: 1px solid transparent;
+            border-radius: 6px;
+            padding: 4px 8px;
+            font-size: 12px;
+            font-weight: 500;
+        }}
+        QToolBar#editorToolbar QToolButton:hover {{
+            background-color: {p['current_line']};
+            color: {p['fg']};
+        }}
+        QToolBar#editorToolbar QToolButton:pressed {{
+            background-color: {p['border']};
+            color: {p['fg']};
+        }}
+        QToolBar#editorToolbar QToolButton:checked {{
+            background-color: {p['current_line']};
+            border: 1px solid {p['border']};
+            color: {p['accent']};
+        }}
+        QToolBar#editorToolbar QToolButton:disabled {{
+            color: {p['comment']};
+        }}
+
+        QPushButton#primaryBtn {{
+            background-color: {p['accent_bg']};
+            color: {p['on_accent']};
+            border: 1px solid {p['accent_bg']};
+            border-radius: 6px;
+            padding: 4px 11px;
+            font-size: 12px;
+            font-weight: 600;
+        }}
+        QPushButton#primaryBtn:hover {{
+            background-color: {p['accent_hover']};
+            border-color: {p['accent_hover']};
+        }}
+        QPushButton#primaryBtn:pressed {{
+            background-color: {p['accent_pressed']};
+            border-color: {p['accent_pressed']};
+        }}
+        QPushButton#primaryBtn:disabled {{
+            background-color: {p['current_line']};
+            border-color: {p['border']};
+            color: {p['comment']};
+        }}
+
+        QPushButton#secondaryBtn {{
+            background-color: transparent;
+            color: {p['fg']};
+            border: 1px solid {p['border']};
+            border-radius: 6px;
+            padding: 3px 9px;
+            font-size: 11px;
+            font-weight: 500;
+        }}
+        QPushButton#secondaryBtn:hover {{
+            background-color: {p['current_line']};
+            border-color: {p['muted']};
+        }}
+        QPushButton#secondaryBtn:pressed {{
+            background-color: {p['border']};
+        }}
+        QPushButton#secondaryBtn:disabled {{
+            color: {p['comment']};
+            border-color: {p['border']};
+        }}
+
+        QPushButton#pillBtn {{
+            background-color: transparent;
+            color: {p['muted']};
+            border: 1px solid {p['border']};
+            border-radius: 6px;
+            padding: 4px 9px;
+            font-size: 11px;
+            font-weight: 500;
+        }}
+        QPushButton#pillBtn:hover {{
+            background-color: {p['current_line']};
+            color: {p['fg']};
+        }}
+        QPushButton#pillBtn:checked {{
+            background-color: {p['accent_bg']};
+            border-color: {p['accent_bg']};
+            color: {p['on_accent']};
+        }}
+        QPushButton#pillBtn:checked:hover {{
+            background-color: {p['accent_hover']};
+            border-color: {p['accent_hover']};
+        }}
+
+        QPushButton#ghostBtn {{
+            background-color: transparent;
+            color: {p['muted']};
+            border: none;
+            border-radius: 5px;
+            padding: 2px 7px;
+            font-size: 11px;
+            font-weight: 500;
+        }}
+        QPushButton#ghostBtn:hover {{
+            background-color: {p['current_line']};
+            color: {p['fg']};
+        }}
+        QPushButton#ghostBtn:disabled {{
+            color: {p['comment']};
+        }}
+
+        QComboBox {{
+            background-color: {p['bg']};
+            color: {p['fg']};
+            border: 1px solid {p['border']};
+            border-radius: 6px;
+            padding: 3px 8px;
+            font-size: 11px;
+            min-height: 18px;
+        }}
+        QComboBox:hover {{
+            border-color: {p['muted']};
+        }}
+        QComboBox::drop-down {{
+            border: none;
+            width: 18px;
+        }}
+        QComboBox QAbstractItemView {{
+            background-color: {p['gutter_bg']};
+            color: {p['fg']};
+            border: 1px solid {p['border']};
+            selection-background-color: {p['selection_bg']};
+            selection-color: {p['selection_fg']};
+            outline: 0;
+        }}
+
+        QSplitter#editorSplitter::handle {{
+            background-color: {p['border']};
+            width: 1px;
+        }}
+        QSplitter#editorSplitter::handle:hover {{
+            background-color: {p['accent']};
+        }}
+
+        QWidget#sidePanel {{
+            background-color: {p['gutter_bg']};
+        }}
+        QWidget#paneHeader {{
+            background-color: {p['gutter_bg']};
+            border: none;
+            border-bottom: 1px solid {p['border']};
+        }}
+        QWidget#paneHeader QLabel {{
+            color: {p['muted']};
+            font-size: 11px;
+            background: transparent;
+            border: none;
+        }}
+
+        QTextBrowser#mdPreview {{
+            background-color: {p['preview_bg']};
+            color: {p['preview_fg']};
+            border: none;
+            padding: 14px 18px;
+        }}
+
+        QWidget#findBar {{
+            background-color: {p['gutter_bg']};
+            border: none;
+            border-top: 1px solid {p['border']};
+        }}
+        QWidget#findBar QLabel {{
+            color: {p['muted']};
+            font-size: 11px;
+            background: transparent;
+            border: none;
+        }}
+        QWidget#findBar QLineEdit {{
+            background-color: {p['bg']};
+            color: {p['fg']};
+            border: 1px solid {p['border']};
+            border-radius: 6px;
+            padding: 3px 8px;
+            font-size: 12px;
+        }}
+        QWidget#findBar QLineEdit:focus {{
+            border-color: {p['accent']};
+        }}
+        QWidget#findBar QCheckBox {{
+            color: {p['muted']};
+            font-size: 11px;
+            spacing: 4px;
+            background: transparent;
+            border: none;
+        }}
+
+        QWidget#logPanel {{
+            background-color: {p['gutter_bg']};
+            border: none;
+            border-top: 1px solid {p['border']};
+        }}
+        QWidget#logPanel QLabel {{
+            color: {p['fg']};
+            font-size: 11px;
+            background: transparent;
+            border: none;
+        }}
+        QPlainTextEdit#logView {{
+            background-color: {p['bg']};
+            color: {p['muted']};
+            border: 1px solid {p['border']};
+            border-radius: 6px;
+            padding: 6px 8px;
+            font-family: "{mono_font}", monospace;
+            font-size: 11px;
+        }}
+
+        QWidget#statusBar {{
+            background-color: {p['gutter_bg']};
+            border: none;
+            border-top: 1px solid {p['border']};
+        }}
+        QWidget#statusBar QLabel {{
+            color: {p['muted']};
+            font-family: "{mono_font}", monospace;
+            font-size: 11px;
+            background: transparent;
+            border: none;
+        }}
+        QWidget#statusBar QComboBox {{
+            font-family: "{ui_font}", sans-serif;
+            font-size: 11px;
+            padding: 1px 6px;
+            min-height: 16px;
+        }}
+
+        QScrollBar:vertical {{
+            background-color: transparent;
+            width: 8px;
+            margin: 0;
+        }}
+        QScrollBar::handle:vertical {{
+            background-color: {p['border']};
+            border-radius: 4px;
+            min-height: 24px;
+        }}
+        QScrollBar::handle:vertical:hover {{
+            background-color: {p['muted']};
+        }}
+        QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical,
+        QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{
+            background: transparent;
+            height: 0;
+        }}
+
+        QScrollBar:horizontal {{
+            background-color: transparent;
+            height: 8px;
+            margin: 0;
+        }}
+        QScrollBar::handle:horizontal {{
+            background-color: {p['border']};
+            border-radius: 4px;
+            min-width: 24px;
+        }}
+        QScrollBar::handle:horizontal:hover {{
+            background-color: {p['muted']};
+        }}
+        QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal,
+        QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal {{
+            background: transparent;
+            width: 0;
+        }}
+
+        QToolTip {{
+            background-color: {p['gutter_bg']};
+            color: {p['fg']};
+            border: 1px solid {p['border']};
+            padding: 4px 8px;
+            font-size: 11px;
+        }}
+    """
+
+
+def _build_menu_qss(p: dict[str, str]) -> str:
+    return f"""
+        QMenu {{
+            background-color: {p['gutter_bg']};
+            color: {p['fg']};
+            border: 1px solid {p['border']};
+            padding: 4px;
+        }}
+        QMenu::item {{
+            padding: 5px 22px 5px 10px;
+            border-radius: 4px;
+        }}
+        QMenu::item:selected {{
+            background-color: {p['selection_bg']};
+            color: {p['selection_fg']};
+        }}
+        QMenu::separator {{
+            height: 1px;
+            background-color: {p['border']};
+            margin: 4px 6px;
+        }}
+    """
+
+
+# ---------------------------------------------------------------------------
+# Panel de vista previa PDF integrado (PySide6.QtPdfWidgets)
 # ---------------------------------------------------------------------------
 
 class PdfPreviewPane(QWidget):
@@ -327,32 +741,46 @@ class PdfPreviewPane(QWidget):
         self._pending_scroll: int | None = None
         self._pdf_bytes = QByteArray()
         self._buffer: QBuffer | None = None
+        self._custom_zoom_pct: int | None = None
 
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(0)
 
-        self._head_widget = QWidget(self)
-        head = QHBoxLayout(self._head_widget)
-        head.setContentsMargins(6, 3, 6, 3)
-        head.setSpacing(4)
+        self._header = QWidget(self)
+        self._header.setObjectName("paneHeader")
+        head = QHBoxLayout(self._header)
+        head.setContentsMargins(10, 5, 8, 5)
+        head.setSpacing(5)
 
-        self.lbl_info = QLabel("Vista previa PDF", self._head_widget)
-        self.btn_out = QPushButton("−", self._head_widget)
-        self.btn_in = QPushButton("+", self._head_widget)
-        self.btn_fit = QPushButton("Ajustar", self._head_widget)
-        self.btn_fit.setToolTip("Ajustar página al ancho del panel")
-        self.btn_ext = QPushButton("Abrir", self._head_widget)
-        self.btn_ext.setToolTip("Abrir PDF en el visor del sistema")
-        for b in (self.btn_out, self.btn_in):
-            b.setFixedWidth(26)
+        self.lbl_info = QLabel("Vista previa PDF", self._header)
+        self.lbl_info.setMinimumWidth(40)
+
+        self.btn_out = QPushButton("−", self._header)
+        self.btn_out.setObjectName("secondaryBtn")
+        self.btn_out.setFixedWidth(26)
+        self.btn_out.setToolTip("Reducir zoom")
+
+        self.btn_in = QPushButton("+", self._header)
+        self.btn_in.setObjectName("secondaryBtn")
+        self.btn_in.setFixedWidth(26)
+        self.btn_in.setToolTip("Aumentar zoom")
+
+        self.btn_fit = QPushButton("Ajustar", self._header)
+        self.btn_fit.setObjectName("secondaryBtn")
+        self.btn_fit.setToolTip("Ajustar al ancho del panel")
+
+        self.btn_ext = QPushButton("Abrir", self._header)
+        self.btn_ext.setObjectName("secondaryBtn")
+        self.btn_ext.setEnabled(False)
+        self.btn_ext.setToolTip("Abrir PDF con el visor del sistema")
 
         head.addWidget(self.lbl_info, 1)
         head.addWidget(self.btn_out)
         head.addWidget(self.btn_in)
         head.addWidget(self.btn_fit)
         head.addWidget(self.btn_ext)
-        lay.addWidget(self._head_widget)
+        lay.addWidget(self._header)
 
         if HAS_QT_PDF:
             self.doc = QPdfDocument(self)
@@ -364,56 +792,52 @@ class PdfPreviewPane(QWidget):
             lay.addWidget(self.view, 1)
             self.btn_out.clicked.connect(lambda: self._scale_zoom(1 / 1.15))
             self.btn_in.clicked.connect(lambda: self._scale_zoom(1.15))
-            self.btn_fit.clicked.connect(
-                lambda: self.view.setZoomMode(QPdfView.ZoomMode.FitToWidth)
-            )
-            self._placeholder: QLabel | None = None
+            self.btn_fit.clicked.connect(self._fit_width)
         else:
             self.doc = None
             self.view = None
-            self._placeholder = QLabel(
+            self._fallback_lbl = QLabel(
                 "PySide6.QtPdfWidgets no está disponible en este entorno.", self
             )
-            self._placeholder.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            self._placeholder.setWordWrap(True)
-            lay.addWidget(self._placeholder, 1)
+            self._fallback_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            self._fallback_lbl.setWordWrap(True)
+            lay.addWidget(self._fallback_lbl, 1)
             for b in (self.btn_out, self.btn_in, self.btn_fit):
                 b.setEnabled(False)
 
-        self.btn_ext.setEnabled(False)
         self.btn_ext.clicked.connect(
             lambda: self._pdf_path and self.openExternalRequested.emit(self._pdf_path)
         )
 
-    def set_theme(self, dark: bool) -> None:
-        p = THEMES["dark" if dark else "light"]
-        self._head_widget.setStyleSheet(
-            f"QWidget {{ background-color: {p['gutter_bg']}; color: {p['fg']};"
-            f"  border-bottom: 1px solid {p['border']}; }}"
-            f"QLabel {{ border: none; color: {p['muted']}; }}"
-            f"QPushButton {{ background-color: {p['bg']}; color: {p['fg']};"
-            f"  border: 1px solid {p['border']}; padding: 2px 8px; }}"
-            f"QPushButton:disabled {{ color: {p['muted']}; }}"
-        )
-        if self._placeholder is not None:
-            self._placeholder.setStyleSheet(
-                f"QLabel {{ background-color: {p['preview_bg']}; color: {p['muted']}; padding: 16px; }}"
+    def set_theme(self, p: dict[str, str]) -> None:
+        if self.view is not None:
+            self.view.setStyleSheet(
+                f"QPdfView {{ background-color: {p['bg']}; border: none; }}"
+            )
+        else:
+            self._fallback_lbl.setStyleSheet(
+                f"QLabel {{ background-color: {p['bg']}; color: {p['muted']}; padding: 16px; }}"
             )
 
     def load_pdf(self, path: str | Path, *, keep_scroll: bool = True) -> None:
+        if not HAS_QT_PDF or self.doc is None or self.view is None:
+            return
         target = Path(path)
         if not target.is_file():
             return
-        self._pdf_path = str(target)
-        self.btn_ext.setEnabled(True)
-        if not HAS_QT_PDF or self.doc is None or self.view is None:
-            self.lbl_info.setText(f"{target.name} (vista integrada no disponible)")
+        try:
+            raw = target.read_bytes()
+        except OSError:
+            self.lbl_info.setText("Error al leer PDF")
             return
 
+        self._pdf_path = str(target)
+        self.btn_ext.setEnabled(True)
         self._pending_scroll = self.view.verticalScrollBar().value() if keep_scroll else 0
 
-        new_bytes = QByteArray(target.read_bytes())
-        new_buf = QBuffer(new_bytes, self)
+        new_bytes = QByteArray(raw)
+        new_buf = QBuffer(self)
+        new_buf.setData(new_bytes)
         new_buf.open(QIODevice.OpenModeFlag.ReadOnly)
         old_buf = self._buffer
         self._pdf_bytes = new_bytes
@@ -421,51 +845,69 @@ class PdfPreviewPane(QWidget):
         self.doc.load(self._buffer)
         if old_buf is not None:
             old_buf.close()
-            old_buf.deleteLater()
 
-    def clear_document(self) -> None:
-        self._pdf_path = ""
-        self._pending_scroll = None
-        self.btn_ext.setEnabled(False)
-        self.lbl_info.setText("Vista previa PDF")
-        self.close_document()
+    def _update_info_label(self) -> None:
+        if not self._pdf_path or self.doc is None:
+            self.lbl_info.setText("Vista previa PDF")
+            return
+        base = f"{Path(self._pdf_path).name} · {self.doc.pageCount()} pág."
+        if self._custom_zoom_pct is not None:
+            self.lbl_info.setText(f"{base} · {self._custom_zoom_pct} %")
+        else:
+            self.lbl_info.setText(base)
 
     def _on_status_changed(self, status) -> None:
-        if not HAS_QT_PDF or self.doc is None or self.view is None:
-            return
         if status == QPdfDocument.Status.Ready:
-            name = Path(self._pdf_path).name if self._pdf_path else "PDF"
-            self.lbl_info.setText(f"{name} · {self.doc.pageCount()} pág.")
+            self._update_info_label()
             if self._pending_scroll is not None:
                 val = self._pending_scroll
                 self._pending_scroll = None
-                QTimer.singleShot(
-                    0, lambda v=val: self.view.verticalScrollBar().setValue(v)
-                )
+                QTimer.singleShot(0, lambda v=val: self.view.verticalScrollBar().setValue(v))
         elif status == QPdfDocument.Status.Error:
             self.lbl_info.setText("Error al cargar PDF")
+
+    def _fit_width(self) -> None:
+        if self.view is None:
+            return
+        self._custom_zoom_pct = None
+        self.view.setZoomMode(QPdfView.ZoomMode.FitToWidth)
+        self._update_info_label()
 
     def _scale_zoom(self, factor: float) -> None:
         if self.view is None:
             return
         cur = self.view.zoomFactor()
-        if cur <= 0:
-            cur = 1.0
+        new_zoom = max(0.25, min(5.0, cur * factor))
+        self._custom_zoom_pct = round(new_zoom * 100)
         self.view.setZoomMode(QPdfView.ZoomMode.Custom)
-        self.view.setZoomFactor(max(0.25, min(5.0, cur * factor)))
+        self.view.setZoomFactor(new_zoom)
+        self._update_info_label()
 
     def close_document(self) -> None:
+        self._pdf_path = ""
+        self._custom_zoom_pct = None
+        self._pending_scroll = None
+        self.btn_ext.setEnabled(False)
         if self.doc is not None:
             self.doc.close()
         if self._buffer is not None:
             self._buffer.close()
-            self._buffer.deleteLater()
             self._buffer = None
+        self._pdf_bytes = QByteArray()
+        self.lbl_info.setText("Vista previa PDF")
 
 
 # ---------------------------------------------------------------------------
 # Utilidades puras (codificación, saltos de línea e índices UTF-16 para Qt)
 # ---------------------------------------------------------------------------
+
+def _as_bool(value: object, default: bool = False) -> bool:
+    if isinstance(value, bool):
+        return value
+    if value is None:
+        return default
+    return str(value).strip().lower() in {"1", "true", "yes", "on"}
+
 
 def detect_language(path: Path | None) -> str:
     if path is None:
@@ -539,22 +981,40 @@ def _make_format(
     return fmt
 
 
-def _build_preview_css(theme: dict[str, str]) -> str:
+def _build_preview_css(
+    theme: dict[str, str],
+    *,
+    display_font: str,
+    serif_font: str,
+    mono_font: str,
+) -> str:
     return f"""
         body {{
             background-color: {theme['preview_bg']};
             color: {theme['preview_fg']};
-            font-family: sans-serif;
-            line-height: 1.5;
+            font-family: "{serif_font}", Georgia, serif;
+            font-size: 14px;
+            line-height: 1.65;
         }}
-        h1, h2, h3, h4 {{ color: {theme['heading']}; }}
+        h1, h2, h3, h4 {{
+            color: {theme['heading']};
+            font-family: "{display_font}", sans-serif;
+            font-weight: 600;
+            margin-top: 18px;
+            margin-bottom: 8px;
+        }}
         a {{ color: {theme['link']}; }}
         code, pre {{
             background-color: {theme['current_line']};
             color: {theme['code']};
-            font-family: monospace;
+            font-family: "{mono_font}", monospace;
+            font-size: 12px;
         }}
-        blockquote {{ color: {theme['muted']}; }}
+        blockquote {{
+            color: {theme['muted']};
+            margin-left: 14px;
+        }}
+        strong {{ color: {theme['bold']}; }}
     """
 
 
@@ -651,7 +1111,10 @@ class LightHighlighter(QSyntaxHighlighter):
         elif self._lang == "latex":
             self._rules = [
                 (re.compile(r"\\[A-Za-z@]+\*?"), _make_format(p["command"])),
-                (re.compile(r"(?<!\\)\$(?!\$)[^$\n]+(?<!\\)\$|\\\([^\n]+\\\)"), _make_format(p["math"])),
+                (
+                    re.compile(r"(?<!\\)\$(?!\$)[^$\n]+(?<!\\)\$|\\\([^\n]+\\\)|\\\[[^\n]+\\\]"),
+                    _make_format(p["math"]),
+                ),
                 (re.compile(r"\\(?:begin|end)\s*\{[^}]+\}"), _make_format(p["keyword"], bold=True)),
                 (re.compile(r"(?<!\\)%.*$"), _make_format(p["comment"], italic=True)),
             ]
@@ -680,7 +1143,7 @@ class LightHighlighter(QSyntaxHighlighter):
 
 
 # ---------------------------------------------------------------------------
-# Hilo de compilación LaTeX y panel inferior de registro
+# Hilo de compilación LaTeX y barra/panel plegable de registro
 # ---------------------------------------------------------------------------
 
 class _TexCompileWorker(QThread):
@@ -703,7 +1166,7 @@ class _TexCompileWorker(QThread):
                     "ok": False,
                     "cancelled": False,
                     "pdf": "",
-                    "engine": "",
+                    "engine": self._engine,
                     "log": "No se pudo importar compile_tex_file desde latex.py.",
                 }
             )
@@ -720,55 +1183,98 @@ class _TexCompileWorker(QThread):
                 "ok": False,
                 "cancelled": False,
                 "pdf": "",
-                "engine": "",
+                "engine": self._engine,
                 "log": f"Error durante la compilación: {ex}",
             }
         self.finishedResult.emit(res)
 
 
 class TexLogPanel(QWidget):
-    """Panel plegable para salida y estado de compilación LaTeX."""
+    """Barra de estado plegable (estilo web) con salida detallada de LaTeX."""
 
     cancelRequested = Signal()
     openPdfRequested = Signal(str)
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
+        self.setObjectName("logPanel")
         self._last_pdf = ""
+        self._state = "idle"
+        self._theme: dict[str, str] = THEMES["dark"]
 
         outer = QVBoxLayout(self)
-        outer.setContentsMargins(6, 4, 6, 4)
-        outer.setSpacing(4)
+        outer.setContentsMargins(10, 4, 10, 4)
+        outer.setSpacing(6)
 
         head = QHBoxLayout()
-        self.status_lbl = QLabel("Registro LaTeX")
-        self.btn_open_pdf = QPushButton("Abrir PDF")
-        self.btn_open_pdf.setEnabled(False)
-        self.btn_cancel = QPushButton("Cancelar")
-        self.btn_cancel.setEnabled(False)
-        self.btn_close = QPushButton("✕")
-        self.btn_close.setFixedWidth(28)
-        self.btn_close.setToolTip("Ocultar registro")
+        head.setContentsMargins(0, 0, 0, 0)
+        head.setSpacing(8)
 
+        self.status_dot = QLabel("●", self)
+        self.status_dot.setFixedWidth(10)
+        self.status_lbl = QLabel("Registro LaTeX", self)
+        self.status_lbl.setMinimumWidth(60)
+
+        self.btn_toggle_log = QPushButton("Ver registro", self)
+        self.btn_toggle_log.setObjectName("ghostBtn")
+        self.btn_open_pdf = QPushButton("Abrir PDF", self)
+        self.btn_open_pdf.setObjectName("secondaryBtn")
+        self.btn_open_pdf.setEnabled(False)
+        self.btn_cancel = QPushButton("Cancelar", self)
+        self.btn_cancel.setObjectName("secondaryBtn")
+        self.btn_cancel.setEnabled(False)
+        self.btn_close = QPushButton("✕", self)
+        self.btn_close.setObjectName("ghostBtn")
+        self.btn_close.setFixedWidth(24)
+        self.btn_close.setToolTip("Ocultar barra de compilación")
+
+        head.addWidget(self.status_dot)
         head.addWidget(self.status_lbl, 1)
+        head.addWidget(self.btn_toggle_log)
         head.addWidget(self.btn_open_pdf)
         head.addWidget(self.btn_cancel)
         head.addWidget(self.btn_close)
 
-        self.log_view = QPlainTextEdit()
+        self.log_view = QPlainTextEdit(self)
+        self.log_view.setObjectName("logView")
         self.log_view.setReadOnly(True)
         self.log_view.setMaximumHeight(160)
-        font = QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont)
-        font.setPointSize(9)
+        font = QFont(_mono_font_family(), 9)
         self.log_view.setFont(font)
+        self.log_view.setVisible(False)
 
         outer.addLayout(head)
         outer.addWidget(self.log_view)
 
+        self.btn_toggle_log.clicked.connect(self._toggle_log_view)
         self.btn_cancel.clicked.connect(self.cancelRequested.emit)
         self.btn_open_pdf.clicked.connect(self._emit_open_pdf)
         self.btn_close.clicked.connect(lambda: self.setVisible(False))
         self.setVisible(False)
+        self._apply_dot_color()
+
+    def set_theme(self, p: dict[str, str]) -> None:
+        self._theme = p
+        self._apply_dot_color()
+
+    def _apply_dot_color(self) -> None:
+        color_map = {
+            "ok": self._theme["success"],
+            "error": self._theme["accent"],
+            "running": self._theme["accent"],
+            "idle": self._theme["muted"],
+        }
+        color = color_map.get(self._state, self._theme["muted"])
+        self.status_dot.setStyleSheet(
+            f"color: {color}; font-size: 9px; background: transparent; border: none;"
+        )
+
+    def _set_log_expanded(self, expanded: bool) -> None:
+        self.log_view.setVisible(expanded)
+        self.btn_toggle_log.setText("Ocultar registro" if expanded else "Ver registro")
+
+    def _toggle_log_view(self) -> None:
+        self._set_log_expanded(not self.log_view.isVisible())
 
     def _emit_open_pdf(self) -> None:
         if self._last_pdf:
@@ -776,21 +1282,35 @@ class TexLogPanel(QWidget):
 
     def set_running(self, message: str) -> None:
         self.setVisible(True)
+        self._state = "running"
         self.status_lbl.setText(message)
         self.btn_cancel.setEnabled(True)
         self.btn_open_pdf.setEnabled(False)
+        self._apply_dot_color()
 
     def append_line(self, text: str) -> None:
         self.log_view.appendPlainText(text)
 
-    def set_result(self, *, ok: bool, status: str, log: str, pdf_path: str = "") -> None:
+    def set_result(
+        self,
+        *,
+        ok: bool,
+        status: str,
+        log: str,
+        pdf_path: str = "",
+        expand_log: bool | None = None,
+    ) -> None:
         self.setVisible(True)
+        self._state = "ok" if ok else "error"
         self.status_lbl.setText(status)
         self.btn_cancel.setEnabled(False)
         self._last_pdf = pdf_path if ok and pdf_path else ""
         self.btn_open_pdf.setEnabled(bool(self._last_pdf))
         if log:
             self.log_view.setPlainText(log)
+        show_log = (not ok) if expand_log is None else expand_log
+        self._set_log_expanded(show_log)
+        self._apply_dot_color()
 
 
 # ---------------------------------------------------------------------------
@@ -823,8 +1343,7 @@ class CodeEditor(QPlainTextEdit):
         self._base_point_size = 11
         self._language = "plain"
 
-        font = QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont)
-        font.setPointSize(self._base_point_size)
+        font = QFont(_mono_font_family(), self._base_point_size)
         self.setFont(font)
         self._update_tab_stop()
         self.setLineWrapMode(QPlainTextEdit.LineWrapMode.WidgetWidth)
@@ -865,6 +1384,7 @@ class CodeEditor(QPlainTextEdit):
             f"  selection-background-color: {p['selection_bg']};"
             f"  selection-color: {p['selection_fg']};"
             f"  border: none;"
+            f"  padding: 6px 8px;"
             f"}}"
         )
         self._completer.popup().setStyleSheet(
@@ -874,6 +1394,7 @@ class CodeEditor(QPlainTextEdit):
             f"  border: 1px solid {p['border']};"
             f"  selection-background-color: {p['selection_bg']};"
             f"  selection-color: {p['selection_fg']};"
+            f"  outline: 0;"
             f"}}"
         )
         self.highlighter.set_config(self.highlighter._lang, dark)
@@ -882,7 +1403,7 @@ class CodeEditor(QPlainTextEdit):
 
     def line_number_area_width(self) -> int:
         digits = max(2, len(str(max(1, self.blockCount()))))
-        return 14 + self.fontMetrics().horizontalAdvance("9") * digits
+        return 22 + self.fontMetrics().horizontalAdvance("9") * digits
 
     def _update_gutter_width(self, _block_count: int) -> None:
         self.setViewportMargins(self.line_number_area_width(), 0, 0, 0)
@@ -907,6 +1428,11 @@ class CodeEditor(QPlainTextEdit):
         painter = QPainter(self._gutter)
         painter.fillRect(event.rect(), QColor(p["gutter_bg"]))
 
+        # Borde derecho fino (1px) entre números de línea y código
+        painter.setPen(QColor(p["border"]))
+        edge_x = self._gutter.width() - 1
+        painter.drawLine(edge_x, event.rect().top(), edge_x, event.rect().bottom())
+
         block = self.firstVisibleBlock()
         block_num = block.blockNumber()
         top = round(
@@ -923,7 +1449,7 @@ class CodeEditor(QPlainTextEdit):
                 painter.drawText(
                     0,
                     top,
-                    self._gutter.width() - 6,
+                    self._gutter.width() - 10,
                     line_h,
                     Qt.AlignmentFlag.AlignRight,
                     str(block_num + 1),
@@ -999,13 +1525,13 @@ class CodeEditor(QPlainTextEdit):
             cur.movePosition(
                 QTextCursor.MoveOperation.Left,
                 QTextCursor.MoveMode.KeepAnchor,
-                len(prefix),
+                utf16_len(prefix),
             )
             cur.removeSelectedText()
         cur.insertText(text)
         brace_idx = text.find("{}")
         if brace_idx != -1:
-            back = len(text) - (brace_idx + 1)
+            back = utf16_len(text[brace_idx + 1 :])
             cur.movePosition(
                 QTextCursor.MoveOperation.Left,
                 QTextCursor.MoveMode.MoveAnchor,
@@ -1087,19 +1613,22 @@ class CodeEditor(QPlainTextEdit):
                 start_pos = cur.selectionStart()
                 cur.insertText(inner)
                 cur.setPosition(start_pos)
-                cur.setPosition(start_pos + len(inner), QTextCursor.MoveMode.KeepAnchor)
+                cur.setPosition(
+                    start_pos + utf16_len(inner), QTextCursor.MoveMode.KeepAnchor
+                )
             else:
                 start_pos = cur.selectionStart()
                 cur.insertText(f"{prefix}{selected}{suffix}")
-                cur.setPosition(start_pos + len(prefix))
+                p_len = utf16_len(prefix)
+                cur.setPosition(start_pos + p_len)
                 cur.setPosition(
-                    start_pos + len(prefix) + len(selected),
+                    start_pos + p_len + utf16_len(selected),
                     QTextCursor.MoveMode.KeepAnchor,
                 )
         else:
             pos = cur.position()
             cur.insertText(f"{prefix}{suffix}")
-            cur.setPosition(pos + len(prefix))
+            cur.setPosition(pos + utf16_len(prefix))
         cur.endEditBlock()
         self.setTextCursor(cur)
         self.setFocus()
@@ -1202,7 +1731,9 @@ class CodeEditor(QPlainTextEdit):
         if self._language == "latex" and not (ctrl or alt or meta):
             cur = self.textCursor()
             doc = self.document()
-            next_char = doc.characterAt(cur.position()) if cur.position() < doc.characterCount() else ""
+            next_char = (
+                doc.characterAt(cur.position()) if cur.position() < doc.characterCount() else ""
+            )
             if key == Qt.Key.Key_Backspace and not cur.hasSelection():
                 pos = cur.position()
                 if pos > 0:
@@ -1282,26 +1813,31 @@ class CodeEditor(QPlainTextEdit):
 class FindReplaceBar(QWidget):
     def __init__(self, editor: CodeEditor, parent: QWidget | None = None):
         super().__init__(parent)
+        self.setObjectName("findBar")
         self._editor = editor
 
         outer = QVBoxLayout(self)
-        outer.setContentsMargins(6, 4, 6, 4)
-        outer.setSpacing(4)
+        outer.setContentsMargins(10, 6, 10, 6)
+        outer.setSpacing(6)
 
         row_find = QHBoxLayout()
-        self.find_input = QLineEdit()
+        row_find.setSpacing(6)
+        self.find_input = QLineEdit(self)
         self.find_input.setPlaceholderText("Buscar…")
-        self.case_box = QCheckBox("Aa")
+        self.case_box = QCheckBox("Aa", self)
         self.case_box.setToolTip("Distinguir mayúsculas y minúsculas")
-        self.btn_prev = QPushButton("↑")
+        self.btn_prev = QPushButton("↑", self)
+        self.btn_prev.setObjectName("secondaryBtn")
         self.btn_prev.setFixedWidth(28)
         self.btn_prev.setToolTip("Anterior (Shift+Enter)")
-        self.btn_next = QPushButton("↓")
+        self.btn_next = QPushButton("↓", self)
+        self.btn_next.setObjectName("secondaryBtn")
         self.btn_next.setFixedWidth(28)
         self.btn_next.setToolTip("Siguiente (Enter)")
-        self.status_lbl = QLabel("")
-        self.btn_close = QPushButton("✕")
-        self.btn_close.setFixedWidth(28)
+        self.status_lbl = QLabel("", self)
+        self.btn_close = QPushButton("✕", self)
+        self.btn_close.setObjectName("ghostBtn")
+        self.btn_close.setFixedWidth(24)
         self.btn_close.setToolTip("Cerrar (Esc)")
 
         row_find.addWidget(self.find_input, 1)
@@ -1311,13 +1847,16 @@ class FindReplaceBar(QWidget):
         row_find.addWidget(self.status_lbl)
         row_find.addWidget(self.btn_close)
 
-        self._replace_row = QWidget()
+        self._replace_row = QWidget(self)
         row_rep = QHBoxLayout(self._replace_row)
         row_rep.setContentsMargins(0, 0, 0, 0)
-        self.replace_input = QLineEdit()
+        row_rep.setSpacing(6)
+        self.replace_input = QLineEdit(self._replace_row)
         self.replace_input.setPlaceholderText("Reemplazar con…")
-        self.btn_replace = QPushButton("Reemplazar")
-        self.btn_replace_all = QPushButton("Reemplazar todo")
+        self.btn_replace = QPushButton("Reemplazar", self._replace_row)
+        self.btn_replace.setObjectName("secondaryBtn")
+        self.btn_replace_all = QPushButton("Reemplazar todo", self._replace_row)
+        self.btn_replace_all.setObjectName("secondaryBtn")
         row_rep.addWidget(self.replace_input, 1)
         row_rep.addWidget(self.btn_replace)
         row_rep.addWidget(self.btn_replace_all)
@@ -1439,29 +1978,58 @@ class TextEditorWidget(QWidget):
 
     def __init__(self, parent: QWidget | None = None, *, dark: bool = True):
         super().__init__(parent)
+        self.setObjectName("lumenEditorRoot")
+        _load_lumen_fonts()
+
         self._dark = dark
-        self._settings = QSettings("Lumen", "Editor")
         self._current_path: Path | None = None
         self._suggested_save_path: Path | None = None
         self._encoding = "utf-8"
         self._newline = "\n"
         self._language = "plain"
         self._manual_language = False
+        self._side_mode = "pdf"
+        self._last_compile_engine = "auto"
         self._compile_worker: _TexCompileWorker | None = None
-        self._recompile_pending = False
+        self._settings = QSettings("Lumen", "Editor")
 
+        # Editor principal
         self.editor = CodeEditor(self, dark=dark)
-        self.preview = QTextBrowser(self)
+
+        # Panel lateral conmutado (PDF / Markdown)
+        self.side_panel = QWidget(self)
+        self.side_panel.setObjectName("sidePanel")
+        side_lay = QVBoxLayout(self.side_panel)
+        side_lay.setContentsMargins(0, 0, 0, 0)
+        side_lay.setSpacing(0)
+
+        self.pdf_preview = PdfPreviewPane(self.side_panel)
+
+        md_container = QWidget(self.side_panel)
+        md_lay = QVBoxLayout(md_container)
+        md_lay.setContentsMargins(0, 0, 0, 0)
+        md_lay.setSpacing(0)
+        md_header = QWidget(md_container)
+        md_header.setObjectName("paneHeader")
+        md_head_lay = QHBoxLayout(md_header)
+        md_head_lay.setContentsMargins(10, 6, 10, 6)
+        md_head_lay.addWidget(QLabel("Vista previa Markdown", md_header), 1)
+        self.preview = QTextBrowser(md_container)
+        self.preview.setObjectName("mdPreview")
         self.preview.setOpenExternalLinks(True)
-        self.pdf_preview = PdfPreviewPane(self)
+        md_lay.addWidget(md_header)
+        md_lay.addWidget(self.preview, 1)
+
+        self.side_stack = QStackedWidget(self.side_panel)
+        self.side_stack.addWidget(self.pdf_preview)   # índice 0: PDF
+        self.side_stack.addWidget(md_container)       # índice 1: MD
+        side_lay.addWidget(self.side_stack, 1)
+        self.side_panel.setVisible(False)
+
         self.find_bar = FindReplaceBar(self.editor, self)
         self.log_panel = TexLogPanel(self)
 
-        self.right_stack = QStackedWidget(self)
-        self.right_stack.addWidget(self.preview)
-        self.right_stack.addWidget(self.pdf_preview)
-        self.right_stack.setVisible(False)
-
+        # Temporizadores (vista previa MD y auto-compilación LaTeX)
         self._preview_timer = QTimer(self)
         self._preview_timer.setSingleShot(True)
         self._preview_timer.setInterval(180)
@@ -1470,12 +2038,14 @@ class TextEditorWidget(QWidget):
         self._auto_compile_timer = QTimer(self)
         self._auto_compile_timer.setSingleShot(True)
         self._auto_compile_timer.setInterval(1500)
-        self._auto_compile_timer.timeout.connect(self._auto_compile_tick)
+        self._auto_compile_timer.timeout.connect(self._maybe_auto_compile)
 
         self.splitter = QSplitter(Qt.Orientation.Horizontal, self)
+        self.splitter.setObjectName("editorSplitter")
+        self.splitter.setHandleWidth(1)
         self.splitter.addWidget(self.editor)
-        self.splitter.addWidget(self.right_stack)
-        self.splitter.setSizes([600, 480])
+        self.splitter.addWidget(self.side_panel)
+        self.splitter.setSizes([600, 440])
 
         self._build_toolbar()
         self._build_status_row()
@@ -1493,6 +2063,7 @@ class TextEditorWidget(QWidget):
         self._bind_shortcuts()
         self.set_theme(dark)
         self._sync_language_ui()
+        self._sync_side_buttons()
         self._update_status()
 
     @property
@@ -1503,8 +2074,13 @@ class TextEditorWidget(QWidget):
     def is_dirty(self) -> bool:
         return self.editor.document().isModified()
 
+    # ------------------------------------------------------------------
+    # Construcción de barras
+    # ------------------------------------------------------------------
+
     def _build_toolbar(self) -> None:
         self.toolbar = QToolBar("Editor", self)
+        self.toolbar.setObjectName("editorToolbar")
         self.toolbar.setMovable(False)
 
         self.act_new = QAction("Nuevo", self)
@@ -1517,38 +2093,36 @@ class TextEditorWidget(QWidget):
         self.act_save_as.setToolTip("Guardar como (Ctrl+Shift+S)")
         self.act_find = QAction("Buscar", self)
         self.act_find.setToolTip("Buscar (Ctrl+F) · Reemplazar (Ctrl+R)")
-        self.act_wrap = QAction("Ajustar línea", self)
+        self.act_wrap = QAction("Ajustar", self)
         self.act_wrap.setCheckable(True)
         self.act_wrap.setChecked(True)
+        self.act_wrap.setToolTip("Ajustar línea al ancho del editor")
+
+        # Acción mantenida por compatibilidad con Ctrl+Shift+M y llamadores externos
         self.act_preview = QAction("Vista previa MD", self)
         self.act_preview.setCheckable(True)
         self.act_preview.setToolTip("Mostrar/ocultar vista previa Markdown (Ctrl+Shift+M)")
-        self.act_pdf_preview = QAction("Vista previa PDF", self)
-        self.act_pdf_preview.setCheckable(True)
-        self.act_pdf_preview.setToolTip("Mostrar/ocultar vista previa PDF al lado")
-        self.act_theme = QAction("Tema claro" if self._dark else "Tema oscuro", self)
+        self.addAction(self.act_preview)
+
+        self.act_theme = QAction("Día" if self._dark else "Noche", self)
+        self.act_theme.setToolTip(
+            "Cambiar a tema Día" if self._dark else "Cambiar a tema Noche"
+        )
 
         for act in (self.act_new, self.act_open, self.act_save, self.act_save_as):
             self.toolbar.addAction(act)
         self.toolbar.addSeparator()
         self.toolbar.addAction(self.act_find)
         self.toolbar.addAction(self.act_wrap)
-        self.toolbar.addAction(self.act_preview)
-        self.toolbar.addAction(self.act_pdf_preview)
-        self.toolbar.addSeparator()
 
-        # Menú LaTeX (las etiquetas con \t muestran el atajo sin registrar QAction duplicadas)
+        # Menú LaTeX
         self.latex_btn = QToolButton(self.toolbar)
         self.latex_btn.setText("LaTeX")
         self.latex_btn.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.latex_menu = QMenu(self.latex_btn)
 
         a_compile = self.latex_menu.addAction("Compilar .tex\tCtrl+Enter / F5")
-        a_compile.triggered.connect(self.compile_tex)
-        self.act_auto_compile = QAction("Auto-compilar al editar", self.latex_menu)
-        self.act_auto_compile.setCheckable(True)
-        self.act_auto_compile.setChecked(False)
-        self.latex_menu.addAction(self.act_auto_compile)
+        a_compile.triggered.connect(lambda _c=False: self.compile_tex())
         a_log = self.latex_menu.addAction("Mostrar / ocultar registro")
         a_log.triggered.connect(lambda: self.log_panel.setVisible(not self.log_panel.isVisible()))
         self.latex_menu.addSeparator()
@@ -1575,7 +2149,46 @@ class TextEditorWidget(QWidget):
 
         self.latex_btn.setMenu(self.latex_menu)
         self.toolbar.addWidget(self.latex_btn)
+
+        # Espaciador flexible para empujar controles de compilación y vista a la derecha
+        spacer = QWidget(self.toolbar)
+        spacer.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        self.toolbar.addWidget(spacer)
+
+        # Motor LaTeX, Auto-compilar y botón primario Compilar
         self._build_engine_selector()
+
+        self.btn_autocompile = QPushButton("Auto-compilar", self.toolbar)
+        self.btn_autocompile.setObjectName("pillBtn")
+        self.btn_autocompile.setCheckable(True)
+        self.btn_autocompile.setChecked(
+            _as_bool(self._settings.value("latex/auto_compile", False))
+        )
+        self.btn_autocompile.setToolTip(
+            "Compilar automáticamente al editar archivos .tex guardados (1.5 s)"
+        )
+        self.toolbar.addWidget(self.btn_autocompile)
+
+        self.btn_compile = QPushButton("Compilar (F5)", self.toolbar)
+        self.btn_compile.setObjectName("primaryBtn")
+        self.btn_compile.setToolTip("Compilar documento LaTeX (Ctrl+Enter / F5)")
+        self.toolbar.addWidget(self.btn_compile)
+
+        self.toolbar.addSeparator()
+
+        # Pills de vista lateral (PDF / MD)
+        self.btn_mode_pdf = QPushButton("PDF", self.toolbar)
+        self.btn_mode_pdf.setObjectName("pillBtn")
+        self.btn_mode_pdf.setCheckable(True)
+        self.btn_mode_pdf.setToolTip("Mostrar / ocultar vista previa PDF")
+        self.toolbar.addWidget(self.btn_mode_pdf)
+
+        self.btn_mode_md = QPushButton("MD", self.toolbar)
+        self.btn_mode_md.setObjectName("pillBtn")
+        self.btn_mode_md.setCheckable(True)
+        self.btn_mode_md.setToolTip("Mostrar / ocultar vista previa Markdown (Ctrl+Shift+M)")
+        self.toolbar.addWidget(self.btn_mode_md)
+
         self.toolbar.addSeparator()
         self.toolbar.addAction(self.act_theme)
 
@@ -1586,14 +2199,15 @@ class TextEditorWidget(QWidget):
         self.act_find.triggered.connect(lambda: self.find_bar.open_bar(show_replace=False))
         self.act_wrap.toggled.connect(self._set_word_wrap)
         self.act_preview.toggled.connect(self._toggle_preview)
-        self.act_pdf_preview.toggled.connect(self._toggle_pdf_preview)
         self.act_theme.triggered.connect(lambda: self.set_theme(not self._dark))
+        self.btn_compile.clicked.connect(lambda _c=False: self.compile_tex())
+        self.btn_autocompile.toggled.connect(self._on_autocompile_toggled)
+        self.btn_mode_pdf.clicked.connect(lambda _c=False: self._on_side_mode_clicked("pdf"))
+        self.btn_mode_md.clicked.connect(lambda _c=False: self._on_side_mode_clicked("md"))
 
     def _build_engine_selector(self) -> None:
         self.engine_combo = QComboBox(self.toolbar)
         self.engine_combo.setToolTip("Motor LaTeX para compilar")
-        self.engine_combo.setMinimumWidth(140)
-        self.engine_combo.setMaximumWidth(220)
         self._populate_engines()
         self.engine_combo.currentIndexChanged.connect(self._on_engine_changed)
         self.toolbar.addWidget(self.engine_combo)
@@ -1621,10 +2235,6 @@ class TextEditorWidget(QWidget):
 
         saved = str(self._settings.value("latex/engine", "auto") or "auto")
         idx = self.engine_combo.findData(saved)
-        if idx >= 0 and hasattr(model, "item"):
-            item = model.item(idx)
-            if item is not None and not item.isEnabled():
-                idx = 0
         self.engine_combo.setCurrentIndex(idx if idx >= 0 else 0)
         self.engine_combo.blockSignals(False)
 
@@ -1636,29 +2246,33 @@ class TextEditorWidget(QWidget):
                 self._settings.setValue("latex/custom_bin", chosen)
                 self._settings.setValue("latex/engine", chosen)
             self._populate_engines()
-            self.editor.setFocus()
             return
         self._settings.setValue("latex/engine", data)
+        if self.btn_autocompile.isChecked() and self._can_auto_compile():
+            self._auto_compile_timer.start()
         self.editor.setFocus()
 
     def _build_status_row(self) -> None:
         self._status_bar = QWidget(self)
+        self._status_bar.setObjectName("statusBar")
         row = QHBoxLayout(self._status_bar)
-        row.setContentsMargins(10, 3, 10, 3)
-        self.lbl_pos = QLabel()
-        self.lbl_counts = QLabel()
+        row.setContentsMargins(10, 4, 10, 4)
+        row.setSpacing(10)
+
+        self.lbl_pos = QLabel(self._status_bar)
+        self.lbl_counts = QLabel(self._status_bar)
         self.lang_combo = QComboBox(self._status_bar)
         self.lang_combo.addItem("Texto plano", "plain")
         self.lang_combo.addItem("LaTeX", "latex")
         self.lang_combo.addItem("Markdown", "markdown")
         self.lang_combo.setToolTip("Cambiar modo de resaltado y atajos")
-        self.lbl_meta = QLabel()
+        self.lbl_meta = QLabel(self._status_bar)
+
         row.addWidget(self.lbl_pos)
         row.addStretch(1)
         row.addWidget(self.lbl_counts)
-        row.addSpacing(12)
+        row.addSpacing(8)
         row.addWidget(self.lang_combo)
-        row.addSpacing(10)
         row.addWidget(self.lbl_meta)
 
     def _bind_signals(self) -> None:
@@ -1666,7 +2280,7 @@ class TextEditorWidget(QWidget):
         self.editor.textChanged.connect(self._on_text_changed)
         self.editor.document().modificationChanged.connect(self.dirtyChanged.emit)
         self.editor.requestCompletion.connect(self._show_completions)
-        self.editor.compileRequested.connect(self.compile_tex)
+        self.editor.compileRequested.connect(lambda: self.compile_tex())
         self.editor.boldRequested.connect(self.wrap_bold)
         self.editor.italicRequested.connect(self.wrap_italic)
         self.editor.gotoLineRequested.connect(self.goto_line_dialog)
@@ -1714,36 +2328,30 @@ class TextEditorWidget(QWidget):
     def set_theme(self, dark: bool) -> None:
         self._dark = dark
         p = THEMES["dark" if dark else "light"]
+        ui_font = _ui_font_family()
+        display_font = _display_font_family()
+        serif_font = _serif_font_family()
+        mono_font = _mono_font_family()
+
+        self.setStyleSheet(_build_editor_qss(p, ui_font=ui_font, mono_font=mono_font))
+        self.latex_menu.setStyleSheet(_build_menu_qss(p))
         self.editor.set_theme(dark)
-        self.preview.document().setDefaultStyleSheet(_build_preview_css(p))
-        self.preview.setStyleSheet(
-            f"QTextBrowser {{ background-color: {p['preview_bg']}; color: {p['preview_fg']}; border: none; padding: 10px; }}"
+        self.pdf_preview.set_theme(p)
+        self.log_panel.set_theme(p)
+        self.preview.document().setDefaultStyleSheet(
+            _build_preview_css(
+                p,
+                display_font=display_font,
+                serif_font=serif_font,
+                mono_font=mono_font,
+            )
         )
-        self.pdf_preview.set_theme(dark)
-        self._status_bar.setStyleSheet(
-            f"QWidget {{ background-color: {p['gutter_bg']}; color: {p['muted']}; border-top: 1px solid {p['border']}; }}"
-            f"QComboBox {{ background-color: {p['bg']}; color: {p['fg']}; border: 1px solid {p['border']}; padding: 1px 6px; }}"
+
+        self.act_theme.setText("Día" if dark else "Noche")
+        self.act_theme.setToolTip(
+            "Cambiar a tema Día" if dark else "Cambiar a tema Noche"
         )
-        self.find_bar.setStyleSheet(
-            f"QWidget {{ background-color: {p['gutter_bg']}; color: {p['fg']}; border-top: 1px solid {p['border']}; }}"
-            f"QLineEdit {{ background-color: {p['bg']}; color: {p['fg']}; border: 1px solid {p['border']}; padding: 2px 6px; }}"
-        )
-        self.log_panel.setStyleSheet(
-            f"QWidget {{ background-color: {p['gutter_bg']}; color: {p['fg']}; border-top: 1px solid {p['border']}; }}"
-            f"QPlainTextEdit {{ background-color: {p['bg']}; color: {p['fg']}; border: 1px solid {p['border']}; }}"
-        )
-        self.toolbar.setStyleSheet(
-            f"QToolBar {{ background-color: {p['gutter_bg']}; color: {p['fg']}; border-bottom: 1px solid {p['border']}; spacing: 4px; }}"
-            f"QToolButton {{ color: {p['fg']}; padding: 4px 8px; }}"
-            f"QToolButton:checked {{ background-color: {p['current_line']}; color: {p['accent']}; }}"
-            f"QComboBox {{ background-color: {p['bg']}; color: {p['fg']}; border: 1px solid {p['border']}; padding: 2px 6px; }}"
-        )
-        self.latex_menu.setStyleSheet(
-            f"QMenu {{ background-color: {p['gutter_bg']}; color: {p['fg']}; border: 1px solid {p['border']}; }}"
-            f"QMenu::item:selected {{ background-color: {p['selection_bg']}; color: {p['selection_fg']}; }}"
-        )
-        self.act_theme.setText("Tema claro" if dark else "Tema oscuro")
-        if self._is_markdown_preview_visible():
+        if self.side_panel.isVisible() and self._side_mode == "md":
             self._render_preview()
 
     # ------------------------------------------------------------------
@@ -1778,20 +2386,26 @@ class TextEditorWidget(QWidget):
         block = f"\\begin{{{env_name}}}\n\n\\end{{{env_name}}}"
         self.insert_snippet(block, ensure_blank_line=True)
 
-    def _auto_compile_tick(self) -> None:
-        if (
-            not self.act_auto_compile.isChecked()
-            or self._language != "latex"
-            or self._current_path is None
-            or self._current_path.suffix.lower() not in {".tex", ".ltx"}
-        ):
-            return
-        if self._compile_worker is not None and self._compile_worker.isRunning():
-            self._recompile_pending = True
-            return
-        self.compile_tex()
+    def _can_auto_compile(self) -> bool:
+        return (
+            self._current_path is not None
+            and self._current_path.suffix.lower() in {".tex", ".ltx"}
+            and (self._compile_worker is None or not self._compile_worker.isRunning())
+        )
 
-    def compile_tex(self) -> None:
+    def _on_autocompile_toggled(self, checked: bool) -> None:
+        self._settings.setValue("latex/auto_compile", checked)
+        if checked and self._can_auto_compile() and self.is_dirty:
+            self._auto_compile_timer.start()
+        elif not checked:
+            self._auto_compile_timer.stop()
+
+    def _maybe_auto_compile(self) -> None:
+        if self.btn_autocompile.isChecked() and self._can_auto_compile() and self.is_dirty:
+            self.compile_tex()
+
+    def compile_tex(self, _checked: bool = False) -> None:
+        self._auto_compile_timer.stop()
         if self._compile_worker is not None and self._compile_worker.isRunning():
             self.log_panel.setVisible(True)
             self.log_panel.status_lbl.setText("Compilación en curso…")
@@ -1803,6 +2417,7 @@ class TextEditorWidget(QWidget):
                     ok=False,
                     status="Compilación cancelada (guarda el archivo como .tex).",
                     log="",
+                    expand_log=False,
                 )
                 return
         elif self.is_dirty:
@@ -1816,12 +2431,15 @@ class TextEditorWidget(QWidget):
                 ok=False,
                 status="Solo se pueden compilar archivos .tex o .ltx.",
                 log=f"Archivo actual: {self._current_path.name}",
+                expand_log=False,
             )
             return
 
         engine = str(self.engine_combo.currentData() or "auto")
+        self._last_compile_engine = engine
+        self.btn_compile.setEnabled(False)
         self.log_panel.log_view.clear()
-        self.log_panel.set_running(f"Compilando {self._current_path.name}…")
+        self.log_panel.set_running(f"Compilando {self._current_path.name} ({engine})…")
 
         worker = _TexCompileWorker(self._current_path, engine=engine, parent=self)
         self._compile_worker = worker
@@ -1834,33 +2452,46 @@ class TextEditorWidget(QWidget):
     def _on_compile_finished(self, res: dict) -> None:
         ok = bool(res.get("ok"))
         cancelled = bool(res.get("cancelled"))
-        engine = res.get("engine") or "LaTeX"
+        engine = str(res.get("engine") or self._last_compile_engine or "auto")
         pdf_path = str(res.get("pdf") or "")
         log = str(res.get("log") or "")
+
+        old_worker = self._compile_worker
+        self._compile_worker = None
+        if old_worker is not None:
+            old_worker.wait(500)
+            old_worker.deleteLater()
+
+        self.btn_compile.setEnabled(True)
+
         if ok:
-            status = f"Compilado con {engine}: {Path(pdf_path).name}"
+            pdf_name = Path(pdf_path).name if pdf_path else "documento.pdf"
+            status = f"Compilado con {engine}: {pdf_name}"
             self.log_panel.set_result(
-                ok=True, status=status, log=log or "Sin errores.", pdf_path=pdf_path
+                ok=True,
+                status=status,
+                log=log or "Sin errores.",
+                pdf_path=pdf_path,
+                expand_log=False,
             )
-            if pdf_path:
+            if pdf_path and Path(pdf_path).is_file():
                 self.pdf_preview.load_pdf(pdf_path, keep_scroll=True)
-                self._show_pdf_pane()
-                self.compiledPdf.emit(pdf_path)
+                self._show_side_panel("pdf")
+            self.compiledPdf.emit(pdf_path)
         elif cancelled:
-            self.log_panel.set_result(ok=False, status="Compilación cancelada.", log=log)
+            self.log_panel.set_result(
+                ok=False,
+                status="Compilación cancelada.",
+                log=log,
+                expand_log=False,
+            )
         else:
             self.log_panel.set_result(
-                ok=False, status=f"Error al compilar ({engine})", log=log
+                ok=False,
+                status=f"Error al compilar ({engine})",
+                log=log,
+                expand_log=True,
             )
-        self._compile_worker = None
-
-        if (
-            self._recompile_pending
-            and self._current_path is not None
-            and self._current_path.suffix.lower() in {".tex", ".ltx"}
-        ):
-            self._recompile_pending = False
-            self.compile_tex()
 
     def stop_compile_if_running(self) -> None:
         worker = self._compile_worker
@@ -1868,12 +2499,61 @@ class TextEditorWidget(QWidget):
             worker.cancel()
             worker.wait(2000)
 
+    def cleanup(self) -> None:
+        self._auto_compile_timer.stop()
+        self._preview_timer.stop()
+        self.stop_compile_if_running()
+        self.pdf_preview.close_document()
+
     def _open_compiled_pdf(self, pdf_path: str) -> None:
         QDesktopServices.openUrl(QUrl.fromLocalFile(pdf_path))
 
     # ------------------------------------------------------------------
-    # Vista previa (Markdown / PDF), lenguaje y estado
+    # Panel lateral (PDF / MD), lenguaje y estado
     # ------------------------------------------------------------------
+
+    def _ensure_side_splitter_width(self) -> None:
+        sizes = self.splitter.sizes()
+        if len(sizes) == 2 and sizes[1] < 140:
+            total = max(sum(sizes), self.width(), 900)
+            left = int(total * 0.56)
+            self.splitter.setSizes([left, total - left])
+
+    def _show_side_panel(self, mode: str) -> None:
+        self._side_mode = mode
+        self.side_stack.setCurrentIndex(0 if mode == "pdf" else 1)
+        self.side_panel.setVisible(True)
+        self._ensure_side_splitter_width()
+        if mode == "md":
+            self._render_preview()
+        self._sync_side_buttons()
+
+    def _hide_side_panel(self) -> None:
+        self.side_panel.setVisible(False)
+        self._sync_side_buttons()
+
+    def _sync_side_buttons(self) -> None:
+        visible = self.side_panel.isVisible()
+        is_pdf = visible and self._side_mode == "pdf"
+        is_md = visible and self._side_mode == "md"
+
+        self.btn_mode_pdf.blockSignals(True)
+        self.btn_mode_pdf.setChecked(is_pdf)
+        self.btn_mode_pdf.blockSignals(False)
+
+        self.btn_mode_md.blockSignals(True)
+        self.btn_mode_md.setChecked(is_md)
+        self.btn_mode_md.blockSignals(False)
+
+        self.act_preview.blockSignals(True)
+        self.act_preview.setChecked(is_md)
+        self.act_preview.blockSignals(False)
+
+    def _on_side_mode_clicked(self, mode: str) -> None:
+        if self.side_panel.isVisible() and self._side_mode == mode:
+            self._hide_side_panel()
+        else:
+            self._show_side_panel(mode)
 
     def _set_word_wrap(self, enabled: bool) -> None:
         mode = (
@@ -1883,47 +2563,14 @@ class TextEditorWidget(QWidget):
         )
         self.editor.setLineWrapMode(mode)
 
-    def _is_markdown_preview_visible(self) -> bool:
-        return (
-            self.right_stack.isVisible()
-            and self.right_stack.currentWidget() is self.preview
-        )
-
-    def _show_markdown_pane(self) -> None:
-        self.act_pdf_preview.blockSignals(True)
-        self.act_pdf_preview.setChecked(False)
-        self.act_pdf_preview.blockSignals(False)
-        self.act_preview.blockSignals(True)
-        self.act_preview.setChecked(True)
-        self.act_preview.blockSignals(False)
-        self.right_stack.setCurrentWidget(self.preview)
-        self.right_stack.setVisible(True)
-        self._render_preview()
-
-    def _show_pdf_pane(self) -> None:
-        self.act_preview.blockSignals(True)
-        self.act_preview.setChecked(False)
-        self.act_preview.blockSignals(False)
-        self.act_pdf_preview.blockSignals(True)
-        self.act_pdf_preview.setChecked(True)
-        self.act_pdf_preview.blockSignals(False)
-        self.right_stack.setCurrentWidget(self.pdf_preview)
-        self.right_stack.setVisible(True)
-
     def _toggle_preview(self, enabled: bool) -> None:
         if enabled:
-            self._show_markdown_pane()
-        elif self.right_stack.currentWidget() is self.preview:
-            self.right_stack.setVisible(False)
-
-    def _toggle_pdf_preview(self, enabled: bool) -> None:
-        if enabled:
-            self._show_pdf_pane()
-        elif self.right_stack.currentWidget() is self.pdf_preview:
-            self.right_stack.setVisible(False)
+            self._show_side_panel("md")
+        elif self.side_panel.isVisible() and self._side_mode == "md":
+            self._hide_side_panel()
 
     def _render_preview(self) -> None:
-        if not self._is_markdown_preview_visible():
+        if not (self.side_panel.isVisible() and self._side_mode == "md"):
             return
         if self._current_path is not None:
             self.preview.setSearchPaths([str(self._current_path.parent)])
@@ -1941,14 +2588,9 @@ class TextEditorWidget(QWidget):
         ):
             self._set_language("latex", manual=False)
         self._update_status()
-        if self._is_markdown_preview_visible():
+        if self.side_panel.isVisible() and self._side_mode == "md":
             self._preview_timer.start()
-        if (
-            self.act_auto_compile.isChecked()
-            and self._language == "latex"
-            and self._current_path is not None
-            and self._current_path.suffix.lower() in {".tex", ".ltx"}
-        ):
+        if self.btn_autocompile.isChecked() and self._can_auto_compile():
             self._auto_compile_timer.start()
 
     def _update_status(self) -> None:
@@ -2013,14 +2655,14 @@ class TextEditorWidget(QWidget):
         if not self.maybe_save():
             return
         self._auto_compile_timer.stop()
-        self._recompile_pending = False
         self._current_path = None
         self._suggested_save_path = None
         self._encoding = "utf-8"
         self._newline = "\n"
         self.editor.clear()
         self.editor.document().setModified(False)
-        self.pdf_preview.clear_document()
+        self.pdf_preview.close_document()
+        self.log_panel.setVisible(False)
         self._apply_language(None)
         self._update_status()
         self.fileChanged.emit("")
@@ -2050,24 +2692,29 @@ class TextEditorWidget(QWidget):
             return False
 
         self._auto_compile_timer.stop()
-        self._recompile_pending = False
         self._current_path = target
         self._suggested_save_path = None
         self._encoding = encoding
         self._newline = newline
         self.editor.setPlainText(text)
-        self._auto_compile_timer.stop()
         self.editor.document().setModified(False)
         self._apply_language(target)
         self._update_status()
-        if self._is_markdown_preview_visible():
-            self._render_preview()
 
-        pdf_candidate = target.with_suffix(".pdf")
-        if target.suffix.lower() in {".tex", ".ltx"} and pdf_candidate.is_file():
-            self.pdf_preview.load_pdf(pdf_candidate, keep_scroll=False)
+        # Cargar vista previa correspondiente según tipo de archivo
+        if target.suffix.lower() in {".tex", ".ltx"}:
+            sibling_pdf = target.with_suffix(".pdf")
+            if sibling_pdf.is_file():
+                self.pdf_preview.load_pdf(sibling_pdf, keep_scroll=False)
+                self._show_side_panel("pdf")
+            else:
+                self.pdf_preview.close_document()
+        elif target.suffix.lower() in MARKDOWN_SUFFIXES and self.side_panel.isVisible():
+            self._show_side_panel("md")
         else:
-            self.pdf_preview.clear_document()
+            self.pdf_preview.close_document()
+            if self.side_panel.isVisible() and self._side_mode == "md":
+                self._render_preview()
 
         self.fileChanged.emit(str(target))
         return True
@@ -2150,16 +2797,17 @@ class TextEditorWidget(QWidget):
         if not self.maybe_save():
             return False
         self._auto_compile_timer.stop()
-        self._recompile_pending = False
         self._current_path = None
         self._suggested_save_path = Path(suggested_path) if suggested_path else None
         self._encoding = "utf-8"
         self._newline = "\n"
+        self.pdf_preview.close_document()
         self.editor.setPlainText(text)
         self.editor.document().setModified(True)
-        self.pdf_preview.clear_document()
         self._set_language(language, manual=True)
         self._update_status()
+        if self.side_panel.isVisible() and self._side_mode == "md":
+            self._render_preview()
         self.fileChanged.emit("")
         return True
 
@@ -2177,7 +2825,7 @@ class EditorWindow(QMainWindow):
         parent: QWidget | None = None,
     ):
         super().__init__(parent)
-        self.resize(1160, 720)
+        self.resize(1120, 720)
         self.editor = TextEditorWidget(self, dark=dark)
         self.setCentralWidget(self.editor)
 
@@ -2196,8 +2844,7 @@ class EditorWindow(QMainWindow):
 
     def closeEvent(self, event) -> None:
         if self.editor.maybe_save():
-            self.editor.stop_compile_if_running()
-            self.editor.pdf_preview.close_document()
+            self.editor.cleanup()
             event.accept()
         else:
             event.ignore()
@@ -2210,6 +2857,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     app = QApplication.instance() or QApplication(sys.argv)
+    app.setStyle("Fusion")
     win = EditorWindow(path=args.file, dark=not args.light)
     win.show()
     return app.exec()

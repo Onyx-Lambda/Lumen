@@ -26,6 +26,7 @@ THEMES = {
         "accent_pressed": "#570F1B",
         "accent_fg": "#D06073",
         "on_accent": "#F4F1EA",
+        "highlight_bg": "rgba(110, 20, 35, 56)",
     },
     "day": {
         "bg": "#F4F1EA",
@@ -39,6 +40,7 @@ THEMES = {
         "accent_pressed": "#570F1B",
         "accent_fg": "#6E1423",
         "on_accent": "#F4F1EA",
+        "highlight_bg": "rgba(110, 20, 35, 31)",
     },
 }
 
@@ -98,11 +100,35 @@ def load_icon(name: str, theme: str = "day") -> QIcon:
 
 LUMEN_QSS_TEMPLATE = """
 /* Base (60% fondo, 30% texto) */
-QMainWindow, QDialog, QWidget {{
+QMainWindow, QDialog, QMessageBox, QWidget {{
     background-color: {bg};
     color: {text};
     font-family: "Plus Jakarta Sans", "Inter", "Noto Sans", sans-serif;
     font-size: {font_px}px;
+}}
+QLabel, QCheckBox, QRadioButton {{
+    background-color: transparent;
+}}
+QScrollArea {{
+    background-color: transparent;
+    border: none;
+}}
+
+/* Barra de menú superior */
+QMenuBar {{
+    background-color: {surface};
+    color: {text};
+    border-bottom: 1px solid {border};
+    padding: 2px 6px;
+}}
+QMenuBar::item {{
+    background: transparent;
+    padding: 4px 8px;
+    border-radius: 5px;
+}}
+QMenuBar::item:selected {{
+    background-color: {surface_hover};
+    color: {text};
 }}
 
 /* Barra superior de lectura */
@@ -185,11 +211,20 @@ QDockWidget::title {{
     border-bottom: 1px solid {border};
 }}
 
-/* Pestañas del panel */
+/* Pestañas del panel y diálogos */
 QTabWidget::pane {{
     border: none;
     border-right: 1px solid {border};
     background-color: {surface};
+}}
+QTabWidget#dialogTabs::pane {{
+    border: none;
+    border-top: 1px solid {border};
+    background-color: {bg};
+}}
+QTabBar {{
+    background-color: {surface};
+    qproperty-drawBase: 0;
 }}
 QTabBar::tab {{
     background-color: transparent;
@@ -208,22 +243,40 @@ QTabBar::tab:hover:!selected {{
     color: {text};
 }}
 
-/* Listas, árbol de contenido y encabezados */
-QTreeWidget, QListWidget {{
+/* Listas, árbol de contenido, tablas y encabezados */
+QTreeWidget, QListWidget, QTreeView, QListView {{
     background-color: {surface};
     color: {text};
     border: none;
     outline: none;
     padding: 4px;
 }}
-QTreeWidget::item, QListWidget::item {{
+QTreeWidget::item, QListWidget::item, QTreeView::item, QListView::item {{
     padding: 5px 7px;
     border-radius: 6px;
 }}
-QTreeWidget::item:hover, QListWidget::item:hover {{
+QTreeWidget::item:hover, QListWidget::item:hover,
+QTreeView::item:hover, QListView::item:hover {{
     background-color: {surface_hover};
 }}
-QTreeWidget::item:selected, QListWidget::item:selected {{
+QTreeWidget::item:selected, QListWidget::item:selected,
+QTreeView::item:selected, QListView::item:selected {{
+    background-color: {accent};
+    color: {on_accent};
+}}
+QTableWidget, QTableView {{
+    background-color: {surface};
+    alternate-background-color: {bg};
+    color: {text};
+    border: 1px solid {border};
+    border-radius: 6px;
+    gridline-color: {border};
+    outline: none;
+}}
+QTableWidget::item:hover, QTableView::item:hover {{
+    background-color: {surface_hover};
+}}
+QTableWidget::item:selected, QTableView::item:selected {{
     background-color: {accent};
     color: {on_accent};
 }}
@@ -238,7 +291,8 @@ QHeaderView::section {{
 }}
 
 /* Campos de texto, selectores y spinbox */
-QLineEdit, QPlainTextEdit, QTextBrowser, QComboBox, QSpinBox, QDateEdit {{
+QLineEdit, QPlainTextEdit, QTextEdit, QTextBrowser,
+QComboBox, QSpinBox, QDoubleSpinBox, QDateEdit {{
     background-color: {surface};
     color: {text};
     border: 1px solid {border};
@@ -247,10 +301,12 @@ QLineEdit, QPlainTextEdit, QTextBrowser, QComboBox, QSpinBox, QDateEdit {{
     selection-background-color: {accent};
     selection-color: {on_accent};
 }}
-QLineEdit:focus, QPlainTextEdit:focus, QComboBox:focus, QSpinBox:focus, QDateEdit:focus {{
+QLineEdit:focus, QPlainTextEdit:focus, QTextEdit:focus, QTextBrowser:focus,
+QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus, QDateEdit:focus {{
     border: 1px solid {accent_fg};
 }}
-QLineEdit:disabled, QPlainTextEdit:disabled, QComboBox:disabled, QSpinBox:disabled, QDateEdit:disabled {{
+QLineEdit:disabled, QPlainTextEdit:disabled, QTextEdit:disabled,
+QComboBox:disabled, QSpinBox:disabled, QDoubleSpinBox:disabled, QDateEdit:disabled {{
     color: {text_muted};
 }}
 QComboBox::drop-down {{
@@ -266,11 +322,24 @@ QComboBox QAbstractItemView {{
     outline: none;
 }}
 
-/* Casillas y barras de progreso */
-QCheckBox {{
+/* Grupos, casillas, radios y barras de progreso */
+QGroupBox {{
+    border: 1px solid {border};
+    border-radius: 8px;
+    margin-top: 12px;
+    padding-top: 10px;
+    font-weight: 600;
+    color: {text_muted};
+}}
+QGroupBox::title {{
+    subcontrol-origin: margin;
+    left: 10px;
+    padding: 0 4px;
+}}
+QCheckBox, QRadioButton {{
     spacing: 7px;
 }}
-QCheckBox:disabled {{
+QCheckBox:disabled, QRadioButton:disabled {{
     color: {text_muted};
 }}
 QProgressBar {{
@@ -286,8 +355,19 @@ QProgressBar::chunk {{
     background-color: {accent};
     border-radius: 4px;
 }}
+QProgressBar#bookProgress {{
+    background-color: {surface};
+    border: none;
+    border-radius: 2px;
+    min-height: 4px;
+    max-height: 4px;
+}}
+QProgressBar#bookProgress::chunk {{
+    background-color: {accent};
+    border-radius: 2px;
+}}
 
-/* Botones (acento reservado al botón principal :default) */
+/* Botones (acento reservado al botón principal :default o variant="primary") */
 QPushButton {{
     background-color: {surface};
     color: {text};
@@ -305,22 +385,84 @@ QPushButton:pressed {{
 QPushButton:disabled {{
     color: {text_muted};
 }}
-QPushButton:default {{
+QPushButton:default, QPushButton#primaryBtn, QPushButton[variant="primary"] {{
     background-color: {accent};
     border: 1px solid {accent};
     color: {on_accent};
 }}
-QPushButton:default:hover {{
+QPushButton:default:hover, QPushButton#primaryBtn:hover, QPushButton[variant="primary"]:hover {{
     background-color: {accent_hover};
     border-color: {accent_hover};
 }}
-QPushButton:default:pressed {{
+QPushButton:default:pressed, QPushButton#primaryBtn:pressed, QPushButton[variant="primary"]:pressed {{
     background-color: {accent_pressed};
     border-color: {accent_pressed};
 }}
+QPushButton:default:disabled, QPushButton#primaryBtn:disabled, QPushButton[variant="primary"]:disabled {{
+    background-color: {surface_hover};
+    border-color: {border};
+    color: {text_muted};
+}}
+QPushButton#pillBtn, QPushButton[variant="pill"] {{
+    background-color: transparent;
+    color: {text_muted};
+    border: 1px solid {border};
+    border-radius: 6px;
+    padding: 4px 11px;
+    font-size: {font_sm}px;
+    font-weight: 500;
+}}
+QPushButton#pillBtn:hover, QPushButton[variant="pill"]:hover {{
+    background-color: {surface_hover};
+    color: {text};
+}}
+QPushButton#pillBtn:checked, QPushButton[variant="pill"]:checked {{
+    background-color: {accent};
+    border-color: {accent};
+    color: {on_accent};
+}}
+QPushButton#pillBtn:checked:hover, QPushButton[variant="pill"]:checked:hover {{
+    background-color: {accent_hover};
+    border-color: {accent_hover};
+}}
+QPushButton#ghostBtn, QPushButton[variant="ghost"] {{
+    background-color: transparent;
+    color: {text_muted};
+    border: none;
+    border-radius: 5px;
+    padding: 4px 8px;
+    font-weight: 500;
+}}
+QPushButton#ghostBtn:hover, QPushButton[variant="ghost"]:hover {{
+    background-color: {surface_hover};
+    color: {text};
+}}
 
-/* Etiquetas auxiliares y marcos centralizados */
+/* Etiquetas auxiliares y marcos editoriales centralizados */
+#pageTitle {{
+    font-family: "Space Grotesk", "Plus Jakarta Sans", "Inter", "Noto Sans", sans-serif;
+    font-size: {font_lg}px;
+    font-weight: 600;
+    color: {text};
+}}
+#cardTitle {{
+    font-family: "Space Grotesk", "Plus Jakarta Sans", "Inter", "Noto Sans", sans-serif;
+    font-size: {font_px}px;
+    font-weight: 600;
+    color: {text};
+}}
+#sectionKicker {{
+    font-family: "Space Grotesk", "Plus Jakarta Sans", "Inter", "Noto Sans", sans-serif;
+    font-size: {font_xs}px;
+    font-weight: 600;
+    color: {text_muted};
+}}
+#readingBody {{
+    font-family: "Literata", Georgia, serif;
+    color: {text};
+}}
 #noteQuote {{
+    font-family: "Literata", Georgia, serif;
     color: {text_muted};
     font-style: italic;
 }}
@@ -331,6 +473,24 @@ QPushButton:default:pressed {{
 #mutedInfo {{
     color: {text_muted};
 }}
+#badge {{
+    background-color: {bg};
+    color: {text};
+    border: 1px solid {border};
+    border-radius: 5px;
+    padding: 2px 7px;
+    font-size: {font_xs}px;
+    font-weight: 500;
+}}
+#accentBadge {{
+    background-color: {highlight_bg};
+    color: {accent_fg};
+    border: 1px solid {accent};
+    border-radius: 5px;
+    padding: 2px 7px;
+    font-size: {font_xs}px;
+    font-weight: 600;
+}}
 #latexPreview {{
     background-color: {surface};
     border: 1px solid {border};
@@ -340,6 +500,30 @@ QPushButton:default:pressed {{
 #coverFrame {{
     border: 1px solid {border};
     border-radius: 6px;
+}}
+QFrame#card, QFrame[card="true"] {{
+    background-color: {bg};
+    border: 1px solid {border};
+    border-radius: 10px;
+}}
+QFrame#card:hover, QFrame[card="true"]:hover {{
+    background-color: {surface};
+    border-color: {text_muted};
+}}
+QFrame#noteCard {{
+    background-color: {bg};
+    border: 1px solid {border};
+    border-radius: 8px;
+}}
+QFrame#equationBox {{
+    background-color: {surface};
+    border: 1px solid {border};
+    border-radius: 6px;
+}}
+QFrame#slideStage {{
+    background-color: {surface};
+    border: 1px solid {border};
+    border-radius: 10px;
 }}
 
 /* Barra flotante de anotaciones */
@@ -367,6 +551,9 @@ QSplitter::handle {{
     width: 1px;
     height: 1px;
 }}
+QSplitter::handle:hover {{
+    background-color: {accent_fg};
+}}
 QAbstractScrollArea::corner {{
     background: transparent;
 }}
@@ -383,7 +570,9 @@ QScrollBar::handle:vertical {{
 QScrollBar::handle:vertical:hover {{
     background: {accent_fg};
 }}
-QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical,
+QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{
+    background: transparent;
     height: 0;
 }}
 QScrollBar:horizontal {{
@@ -399,7 +588,9 @@ QScrollBar::handle:horizontal {{
 QScrollBar::handle:horizontal:hover {{
     background: {accent_fg};
 }}
-QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{
+QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal,
+QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal {{
+    background: transparent;
     width: 0;
 }}
 
@@ -413,7 +604,6 @@ QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{
     color: {text_muted};
     font-size: {font_xs}px;
     font-weight: 700;
-    letter-spacing: 0.08em;
 }}
 #libraryFilters {{
     background-color: {surface};
@@ -480,6 +670,7 @@ QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{
 #libraryTitle {{
     background: transparent;
     color: {text};
+    font-family: "Space Grotesk", "Plus Jakarta Sans", "Inter", "Noto Sans", sans-serif;
     font-size: {font_lg}px;
     font-weight: 600;
     padding: 2px 0;
@@ -621,6 +812,7 @@ def apply_palette(app: QApplication, theme: str):
     qpal.setColor(QPalette.Text, QColor(pal["text"]))
     qpal.setColor(QPalette.Button, QColor(pal["surface"]))
     qpal.setColor(QPalette.ButtonText, QColor(pal["text"]))
+    qpal.setColor(QPalette.BrightText, QColor(pal["on_accent"]))
     qpal.setColor(QPalette.Highlight, QColor(pal["accent"]))
     qpal.setColor(QPalette.HighlightedText, QColor(pal["on_accent"]))
     qpal.setColor(QPalette.Link, QColor(pal["accent_fg"]))
