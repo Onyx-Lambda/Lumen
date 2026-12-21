@@ -1278,9 +1278,21 @@ class MainWindow(QMainWindow):
 
     def show_detail(self, path: str):
         dlg = BookDetailDialog(self, self.store, path)
-        dlg.readRequested.connect(self._open_from_detail)
+        dlg.setWindowModality(Qt.WindowModal)
+
+        def _open_editor_from_dlg(target=None):
+            dlg.accept()
+            QTimer.singleShot(0, lambda t=target: self.open_in_editor(t))
+
+        def _open_from_dlg(target):
+            if Path(str(target)).suffix.lower() in TEXT_EXTS:
+                _open_editor_from_dlg(target)
+                return
+            self._open_from_detail(target)
+
+        dlg.readRequested.connect(_open_from_dlg)
         if hasattr(dlg, "openEditorRequested"):
-            dlg.openEditorRequested.connect(self.open_in_editor)
+            dlg.openEditorRequested.connect(_open_editor_from_dlg)
         if hasattr(dlg, "compileRequested"):
             dlg.compileRequested.connect(self.compile_tex_dialog)
         dlg.exec()
@@ -2217,6 +2229,11 @@ class MainWindow(QMainWindow):
             )
             return
 
+        # Cerrar cualquier QMenu abierto para liberar el grab antes de activar el editor
+        popup = QApplication.activePopupWidget()
+        if popup is not None:
+            popup.close()
+
         win = getattr(self, "_editor_win", None)
         if win is None:
             win = EditorWindow(
@@ -2228,9 +2245,13 @@ class MainWindow(QMainWindow):
         elif path:
             win.editor.load_path(path)
 
-        if win.isMinimized():
-            win.showNormal()
-        else:
-            win.show()
-        win.raise_()
-        win.activateWindow()
+        def _present():
+            if win.isMinimized():
+                win.showNormal()
+            else:
+                win.show()
+            win.raise_()
+            win.activateWindow()
+            win.editor.editor.setFocus(Qt.FocusReason.ActiveWindowFocusReason)
+
+        QTimer.singleShot(0, _present)
