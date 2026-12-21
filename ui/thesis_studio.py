@@ -34,6 +34,7 @@ from config import APP
 import proyectos
 import reportes
 from store import Store
+from ui.sources_panel import SourcesCitationsPanel
 
 _SETTINGS_ROOT_KEY = "projects/root_dir"
 _SETTINGS_RECENT_KEY = "projects/recent_dirs"
@@ -313,6 +314,8 @@ class ThesisStudioWindow(QMainWindow):
     """Ventana independiente para crear, organizar proyectos y generar reportes LaTeX."""
 
     openFileRequested = Signal(str)
+    insertTexRequested = Signal(str, bool)
+    projectChanged = Signal(str)
 
     def __init__(self, store: Store, parent: QWidget | None = None):
         super().__init__(parent)
@@ -452,6 +455,13 @@ class ThesisStudioWindow(QMainWindow):
         self.tabs.addTab(tab_files, "Archivos del proyecto")
         self.tabs.addTab(tab_reports, "Reportes rápidos")
 
+        self.sources_panel = SourcesCitationsPanel(self.store, self)
+        self.sources_panel.insertTexRequested.connect(self.insertTexRequested.emit)
+        self.sources_panel.statusMessage.connect(
+            lambda msg: self.statusBar().showMessage(msg, 4500)
+        )
+        self.tabs.addTab(self.sources_panel, "Fuentes y citas")
+
         r_lay.addWidget(self.lbl_title)
         r_lay.addWidget(self.lbl_meta)
         r_lay.addWidget(self.tabs, 1)
@@ -567,6 +577,8 @@ class ThesisStudioWindow(QMainWindow):
             self.file_tree.clear()
             self._set_actions_enabled(False)
             self._refresh_report_books()
+            self.sources_panel.set_project_context(None, anns_by_path=self._anns_by_path)
+            self.projectChanged.emit("")
 
     def _on_project_selected(self, current: QListWidgetItem | None, _prev=None) -> None:
         if current is None:
@@ -576,6 +588,8 @@ class ThesisStudioWindow(QMainWindow):
     def _on_tab_changed(self, index: int) -> None:
         if index == 1:
             self._refresh_report_books()
+        elif index == 2:
+            self.sources_panel.set_project_context(self._current_project)
 
     def _load_project_dir(self, proj_dir: Path) -> None:
         try:
@@ -605,6 +619,20 @@ class ThesisStudioWindow(QMainWindow):
         )
         self._rebuild_file_tree()
         self._refresh_report_books()
+        self.sources_panel.set_project_context(self._current_project, anns_by_path=self._anns_by_path)
+        self.projectChanged.emit(str(self._current_dir))
+
+    def refresh_files(self, proj_dir: str | Path | None = None) -> None:
+        """Refresca el árbol de archivos si proj_dir coincide con el proyecto activo."""
+        if self._current_dir is None:
+            return
+        if proj_dir is not None:
+            try:
+                if Path(proj_dir).expanduser().resolve() != self._current_dir.resolve():
+                    return
+            except OSError:
+                return
+        self._rebuild_file_tree()
 
     def _rebuild_file_tree(self) -> None:
         self.file_tree.clear()

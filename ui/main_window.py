@@ -85,6 +85,7 @@ class MainWindow(QMainWindow):
         self._presentation_win = None
         self._quant_ide_win = None
         self._thesis_studio_win = None
+        self._active_project_dir: Path | None = None
 
         self.view = PageView()
         self.library = Library(self.store)
@@ -638,6 +639,8 @@ class MainWindow(QMainWindow):
         if win is None:
             win = ThesisStudioWindow(self.store, parent=self)
             win.openFileRequested.connect(self.open_in_editor)
+            win.insertTexRequested.connect(self._insert_tex_from_studio)
+            win.projectChanged.connect(self._on_project_changed)
             self._thesis_studio_win = win
         win.reload_projects()
         win.show()
@@ -2608,11 +2611,42 @@ class MainWindow(QMainWindow):
 
         QTimer.singleShot(0, _present)
 
+    def _insert_tex_from_studio(self, snippet: str, ensure_blank_line: bool = True):
+        self.open_text_editor()
+        win = getattr(self, "_editor_win", None)
+        if win is None:
+            return
+        if ensure_blank_line and hasattr(win.editor, "insert_snippet"):
+            win.editor.insert_snippet(snippet, ensure_blank_line=True)
+        else:
+            win.editor.editor.insertPlainText(snippet)
+        self.statusBar().showMessage("Cita/fragmento LaTeX insertado en el editor", 3500)
+
+    def _on_project_changed(self, proj_dir: str) -> None:
+        raw = str(proj_dir or '').strip()
+        self._active_project_dir = Path(raw).expanduser().resolve() if raw else None
+        ide = getattr(self, "_quant_ide_win", None)
+        if ide is not None and hasattr(ide, "set_project_dir"):
+            ide.set_project_dir(self._active_project_dir)
+
+    def _on_ide_asset_saved(self, proj_dir: Path) -> None:
+        resolved = Path(proj_dir).expanduser().resolve()
+        self._active_project_dir = resolved
+        studio = getattr(self, "_thesis_studio_win", None)
+        if studio is not None:
+            if hasattr(studio, "refresh_files"):
+                studio.refresh_files(resolved)
+            elif getattr(studio, "_current_dir", None) == resolved:
+                studio._rebuild_file_tree()
+
     def _insert_tex_from_ide(self, snippet: str):
         self.open_text_editor()
         win = getattr(self, "_editor_win", None)
         if win is not None:
-            win.editor.editor.insertPlainText(snippet + "\n")
+            if hasattr(win.editor, "insert_snippet"):
+                win.editor.insert_snippet(snippet, ensure_blank_line=True)
+            else:
+                win.editor.editor.insertPlainText(snippet + "\n")
             self.statusBar().showMessage("Resultado LaTeX insertado en el editor", 3000)
 
     def open_quant_ide(self, path: str | Path | None = None):
@@ -2636,10 +2670,15 @@ class MainWindow(QMainWindow):
                 dark=self._editor_is_dark(),
                 parent=None,
                 on_insert_tex=self._insert_tex_from_ide,
+                project_dir=getattr(self, "_active_project_dir", None),
+                on_asset_saved=self._on_ide_asset_saved,
             )
             self._quant_ide_win = win
-        elif path:
-            win.load_path(path)
+        else:
+            if path:
+                win.load_path(path)
+            if hasattr(win, "set_project_dir"):
+                win.set_project_dir(getattr(self, "_active_project_dir", None))
 
         if self.path:
             row = self.store.get(self.path)
