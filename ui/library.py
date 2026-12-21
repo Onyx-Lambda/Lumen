@@ -5,12 +5,12 @@ import re
 from pathlib import Path
 
 from PySide6.QtCore import QSize, QTimer, QUrl, Qt, Signal
-from PySide6.QtGui import QColor, QDesktopServices, QIcon, QPainter, QPixmap
+from PySide6.QtGui import QColor, QDesktopServices, QIcon, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
     QApplication, QButtonGroup, QComboBox, QFileDialog,
     QFrame, QHBoxLayout, QInputDialog, QLabel,
     QLineEdit, QListWidget, QListWidgetItem, QMenu,
-    QMessageBox, QPushButton, QSplitter, QToolButton,
+    QMessageBox, QSplitter, QToolButton,
     QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
 )
 
@@ -19,10 +19,10 @@ from config import (
     TEXT_EXTS,
 )
 from covers import make_cover
+from icon_loader import load_brand_icon
 from lumen_core import format_bibtex, is_overdue
 from store import Store, compute_file_hash
-from theme import THEME_NAMES, load_icon
-
+from theme import THEME_NAMES, THEMES, load_icon
 
 class Library(QWidget):
     openRequested = Signal(str)      # abrir el lector directamente
@@ -51,18 +51,28 @@ class Library(QWidget):
         self._search_timer.setInterval(150)
         self._search_timer.timeout.connect(self.refresh)
         self.current_filter = self.FILTER_ALL
+        self._type_filter = "all"
         self._theme = "night"
+        self._ready = False
 
         # --- barra lateral: cabecera + árbol de filtros + pie de utilidades ---
         sidebar = QFrame()
         sidebar.setObjectName("librarySidebar")
-        sidebar.setMinimumWidth(205)
-        sidebar.setMaximumWidth(285)
+        sidebar.setMinimumWidth(224)
+        sidebar.setMaximumWidth(300)
 
         sb_head = QHBoxLayout()
         sb_head.setContentsMargins(14, 14, 12, 8)
+        sb_head.setSpacing(8)
+        self.brand_logo = QLabel()
+        self.brand_logo.setFixedSize(20, 20)
+        # Cambia "launcher" por "task" si prefieres ese emblema en la barra lateral
+        logo_pm = load_brand_icon("launcher", sizes=(20,)).pixmap(QSize(20, 20))
+        self.brand_logo.setPixmap(logo_pm)
+        self.brand_logo.setVisible(not logo_pm.isNull())
         sb_title = QLabel("BIBLIOTECA")
         sb_title.setObjectName("sidebarHeader")
+        sb_head.addWidget(self.brand_logo)
         sb_head.addWidget(sb_title, 1)
 
         self.filters = QTreeWidget()
@@ -93,7 +103,7 @@ class Library(QWidget):
         self.editor_btn = QToolButton()
         self.editor_btn.setObjectName("sidebarTextBtn")
         self.editor_btn.setText("Editor")
-        self.editor_btn.setToolTip("Abrir el editor de texto integrado")
+        self.editor_btn.setToolTip("Abrir el editor de texto integrado de Lumen (Ctrl+Shift+E)")
         self.editor_btn.clicked.connect(self.openTexRequested)
 
         self.tex_btn = QToolButton()
@@ -104,7 +114,7 @@ class Library(QWidget):
 
         self.settings_btn = QToolButton()
         self.settings_btn.setObjectName("sidebarIconBtn")
-        self.settings_btn.setText("⚙")
+        self.settings_btn.setIconSize(QSize(16, 16))
         self.settings_btn.setFixedSize(30, 30)
         self.settings_btn.setToolTip("Ajustes generales")
         self.settings_btn.clicked.connect(self.settingsRequested)
@@ -122,7 +132,7 @@ class Library(QWidget):
         sb_lay.addWidget(self.filters, 1)
         sb_lay.addWidget(footer)
 
-        # --- barra superior compacta (sin amontonamiento) ---
+        # --- barra superior compacta ---
         self.search = QLineEdit(placeholderText="Buscar en la biblioteca…")
         self.search.setClearButtonEnabled(True)
         self.search.setMinimumWidth(180)
@@ -173,6 +183,7 @@ class Library(QWidget):
             (self.act_add_folder, "add_folder.svg"),
             (self.act_reindex, "reindex.svg"),
             (self.act_export_bib, "export_bib.svg"),
+            (self.act_import_bib, "import_file.svg"),
         ]
 
         top_bar = QFrame()
@@ -190,11 +201,41 @@ class Library(QWidget):
         self.filter_lbl = QLabel("Todos los libros")
         self.filter_lbl.setObjectName("libraryTitle")
 
+        # --- chips de filtro por tipo ---
+        self._type_buttons: dict[str, QToolButton] = {}
+        self._type_labels = (
+            ("all", "Todos"),
+            ("pdf", "PDF"),
+            ("books", "Libros"),
+            ("tex", ".tex"),
+            ("other", "Otros"),
+        )
+        self._type_bar = QWidget()
+        self._type_bar.setObjectName("typeFilterBar")
+        chip_lay = QHBoxLayout(self._type_bar)
+        chip_lay.setContentsMargins(0, 2, 0, 4)
+        chip_lay.setSpacing(6)
+        self._type_group = QButtonGroup(self._type_bar)
+        self._type_group.setExclusive(True)
+        for key, label in self._type_labels:
+            btn = QToolButton()
+            btn.setObjectName("typeChip")
+            btn.setText(label)
+            btn.setCheckable(True)
+            btn.setChecked(key == self._type_filter)
+            btn.clicked.connect(lambda _c=False, k=key: self._set_type_filter(k))
+            self._type_group.addButton(btn)
+            chip_lay.addWidget(btn)
+            self._type_buttons[key] = btn
+        chip_lay.addStretch(1)
+
         self.list = QListWidget()
         self.list.setObjectName("libraryGrid")
         self.list.setViewMode(QListWidget.IconMode)
         self.list.setIconSize(QSize(150, 210))
         self.list.setGridSize(QSize(178, 300))
+        self.list.setSpacing(6)
+        self.list.setTextElideMode(Qt.ElideRight)
         self.list.setResizeMode(QListWidget.Adjust)
         self.list.setMovement(QListWidget.Static)
         self.list.setWordWrap(True)
@@ -214,15 +255,17 @@ class Library(QWidget):
         rlay.setSpacing(10)
         rlay.addWidget(top_bar)
         rlay.addWidget(self.filter_lbl)
+        rlay.addWidget(self._type_bar)
         rlay.addWidget(self.list, 1)
         rlay.addWidget(self.empty, 1)
 
         split = QSplitter()
+        split.setObjectName("librarySplitter")
         split.addWidget(sidebar)
         split.addWidget(right)
         split.setCollapsible(0, False)
         split.setStretchFactor(1, 1)
-        split.setSizes([225, 975])
+        split.setSizes([238, 962])
 
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
@@ -235,13 +278,11 @@ class Library(QWidget):
         self.sort.currentIndexChanged.connect(self.refresh)
         self.list.itemActivated.connect(lambda it: self.detailRequested.emit(it.data(Qt.UserRole)))
         self.list.customContextMenuRequested.connect(self._menu)
-        self.set_theme(self._theme)
-        self._type_filter = "all"
-        self._install_type_chips()
-        self.refresh()
 
         self.split = split
-        self.split.setObjectName("librarySplitter")
+        self.set_theme(self._theme)
+        self.refresh()
+        self._ready = True
 
     def _relocate_book(self, old_path: str):
         pattern = " ".join(f"*{ext}" for ext in sorted(EXTS))
@@ -284,11 +325,23 @@ class Library(QWidget):
 
 
     def set_theme(self, theme: str):
+        prev = self._theme
         self._theme = theme
         for btn, svg in self._icon_btns:
             btn.setIcon(load_icon(svg, theme))
         for act, svg in self._icon_acts:
             act.setIcon(load_icon(svg, theme))
+
+        settings_icon = load_icon("settings.svg", theme)
+        if not settings_icon.isNull():
+            self.settings_btn.setIcon(settings_icon)
+            self.settings_btn.setText("")
+            self.settings_btn.setToolButtonStyle(Qt.ToolButtonIconOnly)
+        else:
+            self.settings_btn.setIcon(QIcon())
+            self.settings_btn.setText("⚙")
+            self.settings_btn.setToolButtonStyle(Qt.ToolButtonTextOnly)
+
         # El botón Agregar siempre tiene fondo borgoña oscuro (#6E1423): usar icono claro
         self.add_btn.setIcon(load_icon("add_files.svg", "night"))
         theme_svg = {"day": "theme_day.svg", "sepia": "theme_sepia.svg", "night": "theme_night.svg"}.get(
@@ -297,6 +350,9 @@ class Library(QWidget):
         self.theme_btn.setIcon(load_icon(theme_svg, theme))
         self.theme_btn.setToolTip(f"Tema: {THEME_NAMES.get(theme, theme)} — cambiar (T)")
         self.rebuild_filters()
+        if self._ready and prev != theme:
+            self._scaled_covers.clear()
+            self.refresh()
 
     # --- filtros ---
     def rebuild_filters(self):
@@ -316,10 +372,9 @@ class Library(QWidget):
         root_col.setIcon(0, load_icon("category_folder.svg", self._theme))
         all_cols = self.store.collections()
         by_parent: dict[int | None, list] = {}
+        selected_item = it_pending if self.current_filter == self.FILTER_PENDING else it_all
         for c in all_cols:
             by_parent.setdefault(c["parent_id"], []).append(c)
-
-        selected_item = it_all
 
         def add_nodes(parent_item: QTreeWidgetItem, parent_id: int | None):
             nonlocal selected_item
@@ -365,12 +420,12 @@ class Library(QWidget):
         m = QMenu(self)
         a_new_root = a_new_sub = a_ren = a_del = None
 
-        # --- Categorías / subcarpetas personalizadas ---
+        cur_label = ""
         if kind == "col_root":
             a_new_root = m.addAction("Añadir elemento (categoría)…")
         elif kind == "collection":
-            label = re.sub(r"\s*\(\d+\)$", "", it.text(0))
-            a_new_sub = m.addAction(f"Añadir subcarpeta en «{label}»…")
+            cur_label = re.sub(r"\s*\(\d+\)$", "", it.text(0))
+            a_new_sub = m.addAction(f"Añadir subcarpeta en «{cur_label}»…")
             a_ren = m.addAction("Renombrar…")
             a_del = m.addAction("Eliminar carpeta")
         else:
@@ -398,7 +453,7 @@ class Library(QWidget):
                 self.rebuild_filters()
                 self.refresh()
         elif a_ren and chosen is a_ren:
-            name, ok = QInputDialog.getText(self, "Renombrar", "Nuevo nombre:")
+            name, ok = QInputDialog.getText(self, "Renombrar", "Nuevo nombre:", text=cur_label)
             if ok and name.strip():
                 self.store.rename_collection(val, name)
                 if self.current_filter == ("collection", val):
@@ -564,6 +619,11 @@ class Library(QWidget):
         return rows
 
     def refresh(self, *_):
+        pal = THEMES.get(self._theme, THEMES["night"])
+        border_color = QColor(pal["border"])
+        surface_color = QColor(pal["surface"])
+        muted_color = QColor(pal["text_muted"])
+
         all_rows = self.store.all()
         base_rows = self._base_visible_rows(all_rows)
         self._update_type_chip_counts(base_rows)
@@ -589,19 +649,22 @@ class Library(QWidget):
                 raw = make_cover(path, r["title"], custom)
                 scaled = raw.scaled(150, 210, Qt.KeepAspectRatio, Qt.SmoothTransformation)
                 bp = QPainter(scaled)
-                bp.setPen(QColor(128, 128, 128))
+                bp.setPen(border_color)
                 bp.drawRect(0, 0, scaled.width() - 1, scaled.height() - 1)
                 bp.end()
                 self._scaled_covers[cache_key] = scaled
             pm = self._scaled_covers[cache_key]
+            task_tip = ""
             if r["task_desc"] and not r["task_done"]:
                 pm = pm.copy()
                 bp = QPainter(pm)
+                bp.setRenderHint(QPainter.Antialiasing)
                 overdue = is_overdue(r["due_date"])
-                bp.setBrush(QColor(220, 60, 60) if overdue else QColor(255, 170, 40))
-                bp.setPen(Qt.NoPen)
+                bp.setBrush(QColor("#D94444") if overdue else QColor("#E8A838"))
+                bp.setPen(QPen(surface_color, 2))
                 bp.drawEllipse(pm.width() - 20, 6, 14, 14)
                 bp.end()
+                task_tip = f"Tarea vencida: {r['task_desc']}" if overdue else f"Tarea pendiente: {r['task_desc']}"
             ext = Path(path).suffix.lower()
             if ext in TEXT_EXTS:
                 has_pdf = Path(path).with_suffix(".pdf").exists()
@@ -613,19 +676,26 @@ class Library(QWidget):
             if meta_bits:
                 second += "\n" + " · ".join(meta_bits)
             text = r["title"] + "\n" + second
+            tip_parts = [r["title"]]
+            if r["author"]:
+                tip_parts.append(r["author"])
+            if task_tip:
+                tip_parts.append(task_tip)
+            tip_parts.append(path)
+
             it = QListWidgetItem(QIcon(pm), text)
             it.setData(Qt.UserRole, path)
-            it.setToolTip(path)
+            it.setToolTip("\n".join(tip_parts))
             if not Path(path).exists():
                 it.setText(r["title"] + "\n(archivo no encontrado)")
                 it.setFlags(Qt.ItemIsEnabled | Qt.ItemIsSelectable)
-                it.setForeground(QColor("#888888"))
-                it.setToolTip(f"{path}\nNo encontrado — clic derecho: Reubicar archivo…")
+                it.setForeground(muted_color)
+                it.setToolTip(f"{r['title']}\n{path}\nNo encontrado — clic derecho: Reubicar archivo…")
             self.list.addItem(it)
         has = bool(all_rows)
         empty_here = not rows
         self.empty.setText(
-            "Tu biblioteca está vacía.\n\nArrastra libros aquí o usa «Agregar archivos»."
+            "Tu biblioteca está vacía.\n\nArrastra libros aquí o usa «Agregar»."
             if not has else "Ningún libro coincide con este filtro o búsqueda."
         )
         self.empty.setVisible(empty_here)
@@ -642,11 +712,12 @@ class Library(QWidget):
         path = it.data(Qt.UserRole)
         m = QMenu(self)
         exists = Path(path).exists()
+        ext = Path(path).suffix.lower()
         a_open = a_relocate = None
         if not exists:
             a_relocate = m.addAction("Reubicar archivo…")
             m.addSeparator()
-        else:
+        elif ext not in TEXT_EXTS:
             a_open = m.addAction("Leer")
         a_detail = m.addAction("Editar / detalles…")
         a_bib = m.addAction("Copiar cita BibTeX")
@@ -687,7 +758,7 @@ class Library(QWidget):
             return
         if act == a_relocate:
             self._relocate_book(path)
-        elif act == a_open:
+        elif a_open is not None and act == a_open:
             self.openRequested.emit(path)
         elif act == a_detail:
             self.detailRequested.emit(path)
@@ -704,6 +775,19 @@ class Library(QWidget):
         elif act == a_dir:
             QDesktopServices.openUrl(QUrl.fromLocalFile(str(Path(path).parent)))
         elif act == a_rm:
+            r = self.store.get(path)
+            title = (r["title"] if r else None) or Path(path).name
+            resp = QMessageBox.question(
+                self,
+                "Quitar de la biblioteca",
+                f"¿Quitar «{title}» de la biblioteca?\n\n"
+                "El archivo en disco no se eliminará, pero se perderán su progreso, "
+                "marcadores y anotaciones.",
+                QMessageBox.Yes | QMessageBox.No,
+                QMessageBox.No,
+            )
+            if resp != QMessageBox.Yes:
+                return
             self.store.remove(path)
             self._scaled_covers = {k: v for k, v in self._scaled_covers.items() if k[0] != path}
             self.rebuild_filters()

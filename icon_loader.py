@@ -2,8 +2,9 @@
 
 - Íconos UI (assets/icons/*.svg): monocromáticos recoloreados con
   QPainter.CompositionMode_SourceIn según tema Noche (por defecto) o Día.
-- Logotipo (lumen.svg / lumen-head.svg): cuervo geométrico con ojo en
-  rojo borgoña (#6E1423), cargado SIN SourceIn para preservar colores.
+- Logotipo (lumen_desktop / lumen_task / lumen_launcher, SVG o PNG):
+  cuervo geométrico con ojo en rojo borgoña (#6E1423), cargado SIN SourceIn
+  para preservar colores.
 """
 
 from __future__ import annotations
@@ -44,9 +45,12 @@ ACTIVE_ICON_NAMES: frozenset[str] = frozenset({
 })
 
 # Variantes de marca (se cargan SIEMPRE sin CompositionMode_SourceIn)
-BRAND_FILES: dict[str, tuple[str, ...]] = {
-    "full": ("lumen.svg",),
-    "head": ("lumen-head.svg", "lumen.svg"),
+BRAND_FILES = {
+    "full": ("lumen_desktop.svg", "lumen_desktop.png"),
+    "head": ("lumen_task.svg", "lumen_task.png"),
+    "desktop": ("lumen_desktop.svg", "lumen_desktop.png"),
+    "task": ("lumen_task.svg", "lumen_task.png"),
+    "launcher": ("lumen_launcher.svg",),
 }
 
 
@@ -67,8 +71,8 @@ def _icons_dir() -> Path:
 
 def _find_brand_svg(variant: str = "full") -> Path | None:
     root = _project_root() / "assets"
-    candidates = BRAND_FILES.get(variant, ("lumen.svg",))
-    for folder in (root / "brand", root / "icons", root):
+    candidates = BRAND_FILES.get(variant, BRAND_FILES["full"])
+    for folder in (root, root / "brand", root / "icons"):
         for filename in candidates:
             path = folder / filename
             if path.is_file():
@@ -138,19 +142,38 @@ def _render_tinted_pixmap(name: str, color: str, size: int, dpr: float) -> QPixm
 
 
 @lru_cache(maxsize=64)
-def _render_brand_pixmap(svg_path_str: str, size: int, dpr: float) -> QPixmap:
-    renderer = QSvgRenderer(svg_path_str)
-    if not renderer.isValid():
-        return QPixmap()
-
+def _render_brand_pixmap(asset_path_str: str, size: int, dpr: float) -> QPixmap:
     px_size = max(1, round(size * dpr))
     pixmap = QPixmap(QSize(px_size, px_size))
     pixmap.fill(Qt.GlobalColor.transparent)
 
-    painter = QPainter(pixmap)
-    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-    renderer.render(painter)  # Sin SourceIn: preserva #6E1423 del destello
-    painter.end()
+    if Path(asset_path_str).suffix.lower() == ".svg":
+        renderer = QSvgRenderer(asset_path_str)
+        if not renderer.isValid():
+            return QPixmap()
+        renderer.setAspectRatioMode(Qt.AspectRatioMode.KeepAspectRatio)
+
+        painter = QPainter(pixmap)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        renderer.render(painter)  # Sin SourceIn: preserva #6E1423 del destello
+        painter.end()
+    else:
+        raw = QPixmap(asset_path_str)
+        if raw.isNull():
+            return QPixmap()
+        scaled = raw.scaled(
+            px_size,
+            px_size,
+            Qt.AspectRatioMode.KeepAspectRatio,
+            Qt.TransformationMode.SmoothTransformation,
+        )
+        x = (px_size - scaled.width()) // 2
+        y = (px_size - scaled.height()) // 2
+
+        painter = QPainter(pixmap)
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        painter.drawPixmap(x, y, scaled)  # Sin SourceIn: preserva colores originales
+        painter.end()
 
     pixmap.setDevicePixelRatio(dpr)
     return pixmap
@@ -234,18 +257,20 @@ def load_brand_icon(
 ) -> QIcon:
     """Carga el cuervo geométrico SIN CompositionMode_SourceIn.
 
+    Busca primero en assets/ (y como respaldo en assets/brand/ y assets/icons/).
     variant:
-        "full" -> assets/brand/lumen.svg o assets/icons/lumen.svg (ícono de app)
-        "head" -> lumen-head.svg (barra de tareas/favicon; fallback a lumen.svg)
+        "full" / "desktop" -> lumen_desktop.svg (fallback lumen_desktop.png)
+        "head" / "task"    -> lumen_task.svg (fallback lumen_task.png)
+        "launcher"         -> lumen_launcher.svg
     """
-    svg_path = _find_brand_svg(variant)
-    if svg_path is None:
+    asset_path = _find_brand_svg(variant)
+    if asset_path is None:
         return QIcon()
 
     scale = _current_dpr(dpr)
     icon = QIcon()
     for sz in sizes:
-        pm = _render_brand_pixmap(str(svg_path), int(sz), scale)
+        pm = _render_brand_pixmap(str(asset_path), int(sz), scale)
         if not pm.isNull():
             icon.addPixmap(pm)
     return icon

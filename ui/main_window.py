@@ -94,6 +94,7 @@ class MainWindow(QMainWindow):
         self._build_dock()
         self._build_annot_ui()
         self.status = QLabel()
+        self.status.setContentsMargins(0, 0, 8, 0)
         self.statusBar().addPermanentWidget(self.status)
 
         self.save_timer = QTimer(singleShot=True, interval=800)
@@ -357,10 +358,11 @@ class MainWindow(QMainWindow):
         self.spin.setObjectName("pageSpin")
         self.spin.setKeyboardTracking(False)
         self.spin.setMinimum(1)
-        self.spin.setFixedWidth(64)
+        self.spin.setMinimumWidth(64)
+        self.spin.setMaximumWidth(84)
         self.spin.setAlignment(Qt.AlignCenter)
         self.spin.valueChanged.connect(lambda v: self.view.go_to(v - 1))
-        self.total_lbl = QLabel(" / 0")
+        self.total_lbl = QLabel("/ 0")
         self.total_lbl.setObjectName("pageTotalLabel")
         tb.addWidget(self.spin)
         tb.addWidget(self.total_lbl)
@@ -394,6 +396,12 @@ class MainWindow(QMainWindow):
         act_font_dec = add_hidden("Reducir texto", lambda: self.change_font(-1), "Ctrl+[", "Texto más pequeño (EPUB/MOBI/FB2/TXT)", "font_dec.svg")
         act_font_inc = add_hidden("Aumentar texto", lambda: self.change_font(+1), "Ctrl+]", "Texto más grande (EPUB/MOBI/FB2/TXT)", "font_inc.svg")
 
+        self.act_present = self._act(
+            "Presentación…", self.present_current_pdf, "F5",
+            "Iniciar modo presentación a pantalla completa",
+        )
+        self._bind_icon(self.act_present, "presentation.svg")
+
         view_btn = QToolButton()
         view_btn.setObjectName("toolbarMenuBtn")
         view_btn.setText("Vista")
@@ -406,11 +414,7 @@ class MainWindow(QMainWindow):
         view_menu.addAction(self.act_cover_offset)
         view_menu.addSeparator()
         view_menu.addAction(act_font_dec)
-        self.act_present = self._act(
-            "Presentación…", self.present_current_pdf, "F5",
-            "Iniciar modo presentación a pantalla completa (F5)",
-        )
-        self._bind_icon(self.act_present, "presentation.svg")
+        view_menu.addAction(act_font_inc)
         view_menu.addSeparator()
         view_menu.addAction(self.act_present)
         view_btn.setMenu(view_menu)
@@ -432,7 +436,7 @@ class MainWindow(QMainWindow):
         theme_w = tb.widgetForAction(self.theme_act)
         if isinstance(theme_w, QToolButton):
             theme_w.setObjectName("toolbarTextBtn")
-            theme_w.setToolButtonStyle(Qt.ToolButtonTextOnly)
+            theme_w.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
 
         tb.addSeparator()
         add_tb("Subrayar", self.quick_underline, "Ctrl+U",
@@ -444,10 +448,14 @@ class MainWindow(QMainWindow):
                               "Editar materia, semestre, etiquetas y tareas de este libro", "metadata.svg")
         act_ocr = add_hidden("Aplicar OCR…", self.run_ocr_current, "Ctrl+Shift+O",
                              "Aplicar OCR con Tesseract a un PDF escaneado", "ocr.svg")
-        self.act_open_editor = add_hidden("Abrir en editor integrado…", lambda: self.open_in_editor(), "Ctrl+Shift+E",
-                                          "Abrir el editor de texto ligero de Lumen (Ctrl+Shift+E)")
-        act_ext_editor = add_hidden("Abrir .tex en editor externo…", lambda: self.open_in_external_editor(), None,
-                                    "Abrir un archivo LaTeX en el editor externo configurado o del sistema")
+        self.act_open_editor = add_hidden(
+            "Abrir en editor integrado…", lambda: self.open_in_editor(), "Ctrl+Shift+E",
+            "Abrir el editor de texto ligero de Lumen",
+        )
+        self.act_ext_editor = add_hidden(
+            "Abrir .tex en editor externo…", lambda: self.open_in_external_editor(), None,
+            "Abrir un archivo LaTeX en el editor externo configurado o del sistema",
+        )
         act_tex = add_hidden("Compilar .tex…", self.compile_tex_dialog, None,
                              "Compilar archivo LaTeX (.tex) a PDF")
         act_export_tex = add_hidden("Exportar anotaciones a .tex…", lambda: self.export_latex(), None,
@@ -458,6 +466,7 @@ class MainWindow(QMainWindow):
         self.editor_btn = QToolButton()
         self.editor_btn.setObjectName("toolbarTextBtn")
         self.editor_btn.setText("Editor")
+        self.editor_btn.setToolTip("Abrir el editor de texto integrado de Lumen (Ctrl+Shift+E)")
         self.editor_btn.clicked.connect(lambda: self.open_in_editor())
         tb.addWidget(self.editor_btn)
         self._refresh_editor_tooltips()
@@ -472,7 +481,7 @@ class MainWindow(QMainWindow):
         more_menu.addAction(act_ocr)
         more_menu.addSeparator()
         more_menu.addAction(self.act_open_editor)
-        more_menu.addAction(act_ext_editor)
+        more_menu.addAction(self.act_ext_editor)
         more_menu.addAction(act_tex)
         more_menu.addAction(act_export_tex)
         more_menu.addSeparator()
@@ -493,14 +502,16 @@ class MainWindow(QMainWindow):
 
     def _refresh_editor_tooltips(self):
         label = self._editor_display_name()
-        tip = f"Abrir archivo .tex en {label}"
+        ext_tip = f"Abrir archivo .tex en {label}"
+        int_tip = "Abrir el editor de texto integrado de Lumen (Ctrl+Shift+E)"
+        if hasattr(self, "act_ext_editor"):
+            self.act_ext_editor.setToolTip(ext_tip)
         if hasattr(self, "editor_btn"):
-            self.editor_btn.setToolTip(tip)
+            self.editor_btn.setToolTip(int_tip)
         if hasattr(self, "act_open_editor"):
-            self.act_open_editor.setToolTip(tip)
+            self.act_open_editor.setToolTip(int_tip)
         if hasattr(self, "library") and hasattr(self.library, "editor_btn"):
-            self.library.editor_btn.setToolTip(tip)
-
+            self.library.editor_btn.setToolTip(int_tip)
     @staticmethod
     def _start_detached(program: str, args: list[str]) -> bool:
         res = QProcess.startDetached(program, args)
@@ -741,6 +752,20 @@ class MainWindow(QMainWindow):
         dlg.setWindowTitle(f"{APP} — Ajustes")
         dlg.setMinimumWidth(420)
         form = QFormLayout(dlg)
+        form.setContentsMargins(16, 16, 16, 16)
+        form.setSpacing(8)
+        # ...
+        btns = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
+        save_btn = btns.button(QDialogButtonBox.Save)
+        if save_btn is not None:
+            save_btn.setText("Guardar")
+            save_btn.setDefault(True)
+        cancel_btn = btns.button(QDialogButtonBox.Cancel)
+        if cancel_btn is not None:
+            cancel_btn.setText("Cancelar")
+        btns.accepted.connect(dlg.accept)
+        btns.rejected.connect(dlg.reject)
+        form.addRow(btns)
 
         ed_row = QHBoxLayout()
         ed_edit = QLineEdit(str(self.settings.value("editor/command", "") or ""))
@@ -842,25 +867,36 @@ class MainWindow(QMainWindow):
         self.dock.setObjectName("sidebarDock")
         self.dock.setFeatures(QDockWidget.DockWidgetClosable)
         tabs = QTabWidget()
+        tabs.setDocumentMode(True)
+        tabs.setElideMode(Qt.ElideRight)
 
         self.toc = QTreeWidget()
         self.toc.setHeaderHidden(True)
+        self.toc.setIndentation(14)
         self.toc.itemActivated.connect(lambda it, _: self._go_toc(it))
         self.toc.itemClicked.connect(lambda it, _: self._go_toc(it))
         tabs.addTab(self.toc, "Contenido")
+        tabs.setTabToolTip(0, "Índice del documento")
 
         self.bm = QListWidget()
+        self.bm.setWordWrap(True)
+        self.bm.setSpacing(2)
         self.bm.itemActivated.connect(self._go_bookmark)
+        self.bm.itemClicked.connect(self._go_bookmark)
         self.bm.setContextMenuPolicy(Qt.CustomContextMenu)
         self.bm.customContextMenuRequested.connect(self._bookmark_menu)
         tabs.addTab(self.bm, "Marcadores")
+        tabs.setTabToolTip(1, "Marcadores guardados")
 
         sw = QWidget()
         sl = QVBoxLayout(sw)
+        sl.setContentsMargins(8, 8, 8, 8)
+        sl.setSpacing(6)
         self.q = QLineEdit(placeholderText="Buscar en el documento…")
         self.q.setClearButtonEnabled(True)
         self.q.returnPressed.connect(self.do_search)
         nav_s = QHBoxLayout()
+        nav_s.setSpacing(6)
         b_prev = QPushButton("Anterior")
         b_next = QPushButton("Siguiente")
         b_prev.clicked.connect(self.prev_hit)
@@ -869,36 +905,26 @@ class MainWindow(QMainWindow):
         nav_s.addWidget(b_next)
         self.results = QListWidget()
         self.results.setWordWrap(True)
+        self.results.setSpacing(2)
         self.results.itemActivated.connect(self._go_hit)
         self.results.itemClicked.connect(self._go_hit)
         sl.addWidget(self.q)
         sl.addLayout(nav_s)
-        sl.addWidget(self.results)
+        sl.addWidget(self.results, 1)
         tabs.addTab(sw, "Buscar")
+        tabs.setTabToolTip(2, "Buscar texto en el documento")
 
         aw = QWidget()
         al = QVBoxLayout(aw)
+        al.setContentsMargins(8, 8, 8, 8)
+        al.setSpacing(6)
         self.ann_list = QListWidget()
         self.ann_list.setWordWrap(True)
+        self.ann_list.setSpacing(2)
         self.ann_list.setContextMenuPolicy(Qt.CustomContextMenu)
         self.ann_list.itemActivated.connect(self._go_ann)
         self.ann_list.itemClicked.connect(self._go_ann)
         self.ann_list.customContextMenuRequested.connect(self._ann_menu)
-        b_md = self._bind_icon(QPushButton("Exportar a Markdown"), "export_file.svg")
-        b_json = self._bind_icon(QPushButton("Exportar a JSON"), "export_file.svg")
-        b_csv = self._bind_icon(QPushButton("Exportar a CSV"), "export_file.svg")
-        b_imp_json = self._bind_icon(QPushButton("Importar JSON"), "import_file.svg")
-        b_pdf = self._bind_icon(QPushButton("Guardar PDF con anotaciones"), "export_file.svg")
-        b_md.clicked.connect(lambda: self.export_markdown())
-        b_json.clicked.connect(lambda: self.export_json())
-        b_csv.clicked.connect(lambda: self.export_csv())
-        b_imp_json.clicked.connect(self.import_json)
-        b_pdf.clicked.connect(lambda: self.export_pdf())
-
-        exp_row = QHBoxLayout()
-        exp_row.addWidget(b_json)
-        exp_row.addWidget(b_csv)
-        exp_row.addWidget(b_imp_json)
 
         self.ann_filter_color = QComboBox()
         self.ann_filter_color.addItem("Todos los colores", "")
@@ -913,22 +939,50 @@ class MainWindow(QMainWindow):
         self.ann_filter_kind.addItem("Solo con nota", "with_note")
 
         f_row = QHBoxLayout()
+        f_row.setSpacing(6)
         f_row.addWidget(self.ann_filter_color, 1)
         f_row.addWidget(self.ann_filter_kind, 1)
         self.ann_filter_color.currentIndexChanged.connect(self._refresh_ann_list)
         self.ann_filter_kind.currentIndexChanged.connect(self._refresh_ann_list)
 
+        b_md = self._bind_icon(QPushButton("Markdown"), "export_file.svg")
+        b_md.setToolTip("Exportar anotaciones a Markdown")
+        b_md.clicked.connect(lambda: self.export_markdown())
+
+        b_more = QPushButton("Más…")
+        b_more.setToolTip("Exportar a JSON, CSV, LaTeX o importar JSON")
+        more_exp = QMenu(b_more)
+        a_json = self._bind_icon(more_exp.addAction("Exportar a JSON…"), "export_file.svg")
+        a_csv = self._bind_icon(more_exp.addAction("Exportar a CSV…"), "export_file.svg")
+        a_tex = self._bind_icon(more_exp.addAction("Exportar a LaTeX (.tex)…"), "export_file.svg")
+        more_exp.addSeparator()
+        a_imp = self._bind_icon(more_exp.addAction("Importar JSON…"), "import_file.svg")
+        a_json.triggered.connect(lambda: self.export_json())
+        a_csv.triggered.connect(lambda: self.export_csv())
+        a_tex.triggered.connect(lambda: self.export_latex())
+        a_imp.triggered.connect(self.import_json)
+        b_more.setMenu(more_exp)
+
+        exp_row = QHBoxLayout()
+        exp_row.setSpacing(6)
+        exp_row.addWidget(b_md, 1)
+        exp_row.addWidget(b_more)
+
+        b_pdf = self._bind_icon(QPushButton("Guardar PDF anotado"), "export_file.svg")
+        b_pdf.setToolTip("Guardar una copia del PDF con las anotaciones integradas")
+        b_pdf.clicked.connect(lambda: self.export_pdf())
+
         al.addLayout(f_row)
         al.addWidget(self.ann_list, 1)
-        al.addWidget(b_md)
         al.addLayout(exp_row)
         al.addWidget(b_pdf)
         tabs.addTab(aw, "Anotaciones")
+        tabs.setTabToolTip(3, "Resaltados, subrayados y notas")
 
         self.tabs = tabs
         self.dock.setWidget(tabs)
-        self.dock.setMinimumWidth(240)
-        self.dock.setMaximumWidth(320)
+        self.dock.setMinimumWidth(256)
+        self.dock.setMaximumWidth(360)
         self.addDockWidget(Qt.LeftDockWidgetArea, self.dock)
 
     # --- modos ---
@@ -952,7 +1006,10 @@ class MainWindow(QMainWindow):
             self.showNormal()
             if self.doc:
                 self.tb.show()
+                self.dock.setVisible(self._dock_pref)
         else:
+            if self.doc:
+                self._dock_pref = self.dock.isVisible()
             self.showFullScreen()
             self.tb.hide()
             self.dock.hide()
@@ -1358,6 +1415,8 @@ class MainWindow(QMainWindow):
         n = self.view.n
         self.spin.setMaximum(n)
         self.total_lbl.setText(f" / {n} ")
+        self.total_lbl.setText(f"/ {n}")
+        self.status.setText(f"Página {p + 1} de {n}  ·  {int(self._frac() * 100)} %")
         if self._pending_page is not None:
             self.view.go_to(self._pending_page)
             self._pending_page = None
@@ -2149,6 +2208,13 @@ class MainWindow(QMainWindow):
         apply_palette(QApplication.instance(), theme)
         self.settings.setValue("theme", theme)
         self._refresh_icons(theme)
+        ed_win = getattr(self, "_editor_win", None)
+        if ed_win is not None:
+            dark = theme != "day"
+            if hasattr(ed_win, "set_theme"):
+                ed_win.set_theme(dark)
+            elif hasattr(ed_win, "editor") and hasattr(ed_win.editor, "set_theme"):
+                ed_win.editor.set_theme(dark)
 
 
 
