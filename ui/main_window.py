@@ -84,6 +84,7 @@ class MainWindow(QMainWindow):
         self._bg_queue: list[tuple] = []
         self._presentation_win = None
         self._quant_ide_win = None
+        self._thesis_studio_win = None
 
         self.view = PageView()
         self.library = Library(self.store)
@@ -206,6 +207,7 @@ class MainWindow(QMainWindow):
         self._nav_reader = _tab("Lector y notas", self._open_reader_tab, checkable=True)
         self._nav_editor = _tab("Editor LaTeX", lambda: self.open_in_editor())
         self._nav_ide = _tab("IDE", lambda: self.open_quant_ide())
+        self._nav_projects = _tab("Proyectos", self.open_thesis_studio)
         self._nav_library = _tab("Biblioteca", self.show_library, checkable=True)
         self._nav_present = _tab("Presentación", self.present_current_pdf)
         self._nav_library.setChecked(True)
@@ -619,6 +621,28 @@ class MainWindow(QMainWindow):
     def _start_detached(program: str, args: list[str]) -> bool:
         res = QProcess.startDetached(program, args)
         return bool(res[0]) if isinstance(res, tuple) else bool(res)
+
+    def open_thesis_studio(self):
+        """Abre el gestor de proyectos de escritura y reportes rápidos."""
+        try:
+            from ui.thesis_studio import ThesisStudioWindow
+        except Exception as ex:
+            QMessageBox.warning(self, APP, f"No se pudo cargar ui/thesis_studio.py:\n{ex}")
+            return
+
+        popup = QApplication.activePopupWidget()
+        if popup is not None:
+            popup.close()
+
+        win = getattr(self, "_thesis_studio_win", None)
+        if win is None:
+            win = ThesisStudioWindow(self.store, parent=self)
+            win.openFileRequested.connect(self.open_in_editor)
+            self._thesis_studio_win = win
+        win.reload_projects()
+        win.show()
+        win.raise_()
+        win.activateWindow()
 
     def open_in_editor(self, path=None, *args, **kwargs):
         """Abre archivos de texto/.tex con el editor ligero integrado."""
@@ -1661,9 +1685,7 @@ class MainWindow(QMainWindow):
             self._active_worker.wait(2000)
         self.close_book()
         super().closeEvent(e)
-        ide_win = getattr(self, "_quant_ide_win", None)
-        if ide_win is not None and hasattr(ide_win, "set_theme"):
-            ide_win.set_theme(theme != "day")
+
     # --- progreso ---
     def _frac(self) -> float:
         n = self.view.n
