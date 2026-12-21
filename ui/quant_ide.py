@@ -717,6 +717,61 @@ class CodeEditor(QPlainTextEdit):
         super().keyPressEvent(event)
 
 
+_LUMEN_PDF_COMPANION_HOOK = r"""
+def _lumen_install_pdf_companion():
+    import os as _os
+    from pathlib import Path as _Path
+    _plot_dir_raw = _os.environ.get("LUMEN_PLOT_DIR", "")
+    if not _plot_dir_raw:
+        return
+    try:
+        _plot_dir = _Path(_plot_dir_raw).resolve()
+        from matplotlib.figure import Figure as _Figure
+    except Exception:
+        return
+    if getattr(_Figure.savefig, "_lumen_pdf_wrapped", False):
+        return
+    _orig_savefig = _Figure.savefig
+    _state = {"busy": False}
+
+    def _wrapped_savefig(self, fname, *args, **kwargs):
+        res = _orig_savefig(self, fname, *args, **kwargs)
+        if _state["busy"] or not isinstance(fname, (str, _os.PathLike)):
+            return res
+        try:
+            _out = _Path(fname).expanduser()
+            if not _out.is_absolute():
+                _out = (_Path.cwd() / _out).resolve()
+            else:
+                _out = _out.resolve()
+            if _out.parent == _plot_dir and _out.suffix.lower() == ".png":
+                _pdf = _out.with_suffix(".pdf")
+                if _pdf.exists():
+                    try:
+                        _pdf.unlink()
+                    except OSError:
+                        pass
+                _pdf_kw = {"format": "pdf"}
+                for _k in ("bbox_inches", "pad_inches", "facecolor", "edgecolor", "transparent"):
+                    if _k in kwargs:
+                        _pdf_kw[_k] = kwargs[_k]
+                _state["busy"] = True
+                try:
+                    _orig_savefig(self, str(_pdf), **_pdf_kw)
+                finally:
+                    _state["busy"] = False
+        except Exception:
+            pass
+        return res
+
+    _wrapped_savefig._lumen_pdf_wrapped = True
+    _Figure.savefig = _wrapped_savefig
+
+_lumen_install_pdf_companion()
+del _lumen_install_pdf_companion
+"""
+
+
 class ScriptWorker(QThread):
     finished_run = Signal(dict)
 
@@ -745,7 +800,10 @@ class ScriptWorker(QThread):
     def run(self):
         t0 = time.perf_counter()
         script_path = Path(self._plot_dir) / "_lumen_run.py"
-        script_path.write_text(_RUNNER_PREAMBLE + "\n\n" + self._code + "\n", encoding="utf-8")
+        script_path.write_text(
+            _RUNNER_PREAMBLE + "\n\n" + _LUMEN_PDF_COMPANION_HOOK + "\n\n" + self._code + "\n",
+            encoding="utf-8",
+        )
 
         env = os.environ.copy()
         env["MPLBACKEND"] = "Agg"
@@ -812,6 +870,11 @@ class ScriptWorker(QThread):
         })
 
 
+from PySide6.QtWidgets import QDialog
+import export_proyecto as ep
+from ui.export_dialogs import ExportFigureDialog, ExportTableDialog, extract_table_snippet
+
+
 class QuantIdeWindow(QMainWindow):
     """Ventana independiente para código Python/SymPy, gráficas y LaTeX."""
 
@@ -821,6 +884,8 @@ class QuantIdeWindow(QMainWindow):
         dark: bool = True,
         parent=None,
         on_insert_tex: Callable[[str], None] | None = None,
+        project_dir: str | Path | None = None,
+        on_asset_saved: Callable[[Path], None] | None = None,
     ):
         super().__init__(parent)
         self._dark = bool(dark)
@@ -828,6 +893,10 @@ class QuantIdeWindow(QMainWindow):
         self._dirty = False
         self._worker: ScriptWorker | None = None
         self._on_insert_tex = on_insert_tex
+        self._project_dir: Path | None = (
+            Path(project_dir).expanduser().resolve() if project_dir else None
+        )
+        self._on_asset_saved = on_asset_saved
         self._plot_dir = tempfile.mkdtemp(prefix="lumen_ide_")
         self._plot_paths: list[str] = []
         self._plot_idx = 0
@@ -914,9 +983,17 @@ class QuantIdeWindow(QMainWindow):
         mono.setPointSize(10)
         self.console.setFont(mono)
         self.run_meta_lbl = QLabel("Listo.")
+        self.b_table_export = QPushButton("Tabla → proyecto…")
+        self.b_table_export.setToolTip(
+            "Convierte la selección o salida (CSV/TSV/tabular) en tablas/<nombre>.tex"
+        )
+        self.b_table_export.clicked.connect(self._export_table_to_project)
+        c_foot = QHBoxLayout()
+        c_foot.addWidget(self.run_meta_lbl, 1)
+        c_foot.addWidget(self.b_table_export)
         c_lay.addWidget(self.deps_lbl)
         c_lay.addWidget(self.console, 1)
-        c_lay.addWidget(self.run_meta_lbl)
+        c_lay.addLayout(c_foot)
         self.tabs.addTab(console_w, "Consola")
 
         # 2. Simbólico (SymPy)
@@ -975,13 +1052,20 @@ class QuantIdeWindow(QMainWindow):
         self.b_plot_next = QPushButton("Siguiente")
         self.plot_info_lbl = QLabel("Sin gráficas todavía.")
         self.b_plot_save = QPushButton("Guardar PNG…")
+        self.b_plot_export = QPushButton("Enviar al proyecto…")
+        self.b_plot_export.setToolTip(
+            r"Guarda la gráfica en <proyecto>/figuras/ (.pdf vectorial o .png) y genera \begin{figure}"
+        )
+        self.b_plot_export.setEnabled(False)
         self.b_plot_prev.clicked.connect(lambda: self._step_plot(-1))
         self.b_plot_next.clicked.connect(lambda: self._step_plot(+1))
         self.b_plot_save.clicked.connect(self._save_current_plot)
+        self.b_plot_export.clicked.connect(self._export_current_plot_to_project)
         p_bar.addWidget(self.b_plot_prev)
         p_bar.addWidget(self.b_plot_next)
         p_bar.addWidget(self.plot_info_lbl, 1)
         p_bar.addWidget(self.b_plot_save)
+        p_bar.addWidget(self.b_plot_export)
 
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
@@ -1225,8 +1309,12 @@ class QuantIdeWindow(QMainWindow):
             self._plot_paths = list(res["plot_paths"])
             self._plot_idx = 0
             self._show_plot()
+            self.b_plot_export.setEnabled(True)
             self.tabs.setCurrentIndex(2)
         else:
+            self._plot_paths = []
+            self._plot_idx = 0
+            self.b_plot_export.setEnabled(False)
             self.plot_info_lbl.setText("Sin gráficas en la última ejecución.")
             self.plot_canvas.clear()
             self.plot_canvas.setText("Ejecuta un script con matplotlib o lumen_plot(fig).")
@@ -1319,6 +1407,154 @@ class QuantIdeWindow(QMainWindow):
                 self.run_meta_lbl.setText(f"Gráfica guardada: {dest}")
             except OSError as ex:
                 QMessageBox.warning(self, "Lumen IDE", f"No se pudo guardar la gráfica:\n{ex}")
+
+    def set_project_dir(self, project_dir: str | Path | None) -> None:
+        if project_dir:
+            cand = Path(project_dir).expanduser().resolve()
+            self._project_dir = cand if ep.is_project_dir(cand) else None
+        else:
+            self._project_dir = None
+
+    def _active_project_dir(self) -> Path | None:
+        if self._project_dir and ep.is_project_dir(self._project_dir):
+            return self._project_dir
+        if self._file_path:
+            found = ep.find_project_root(self._file_path)
+            if found:
+                return found
+        return None
+
+    def _notify_asset_saved(self, proj_dir: Path) -> None:
+        cb = self._on_asset_saved
+        if cb is not None:
+            try:
+                cb(proj_dir)
+            except Exception:
+                pass
+
+    def _available_plot_sources(self, plot_path: Path) -> dict[str, Path]:
+        sources: dict[str, Path] = {}
+        pdf_cand = plot_path.with_suffix(".pdf")
+        if pdf_cand.is_file() and pdf_cand.stat().st_size > 0:
+            sources[".pdf"] = pdf_cand
+        if plot_path.is_file():
+            ext = plot_path.suffix.lower() or ".png"
+            sources[ext] = plot_path
+        return sources
+
+    def _export_current_plot_to_project(self) -> None:
+        if not self._plot_paths:
+            QMessageBox.information(
+                self, "Lumen IDE", "Ejecuta un script con gráficas antes de exportar."
+            )
+            return
+        src = Path(self._plot_paths[self._plot_idx])
+        sources = self._available_plot_sources(src)
+        if not sources:
+            QMessageBox.warning(
+                self, "Lumen IDE", f"No se encontró el archivo temporal de la gráfica:\n{src}"
+            )
+            return
+        default_name = (
+            f"{self._file_path.stem}_{self._plot_idx + 1}"
+            if self._file_path
+            else src.stem
+        )
+        dlg = ExportFigureDialog(
+            project_dir=self._active_project_dir(),
+            default_name=default_name,
+            available_exts=list(sources.keys()),
+            can_insert=(self._on_insert_tex is not None),
+            parent=self,
+        )
+        if dlg.exec() != QDialog.DialogCode.Accepted:
+            return
+        vals = dlg.values()
+        proj: Path = vals["project_dir"]
+        ext: str = vals["ext"]
+        chosen_src = sources[ext]
+        try:
+            dest = ep.resolve_asset_path(
+                proj, "figuras", vals["name"], ext, overwrite=vals["overwrite"]
+            )
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(chosen_src, dest)
+            snippet = ep.build_figure_tex_for_project(
+                proj,
+                dest,
+                caption=vals["caption"],
+                label=vals["label"],
+                width=vals["width"],
+                placement=vals["placement"],
+                source_note=vals["source_note"],
+            )
+        except Exception as ex:
+            QMessageBox.warning(self, "Lumen IDE", f"No se pudo exportar la figura:\n{ex}")
+            return
+
+        self._project_dir = proj
+        rel = ep.latex_relpath(proj, dest)
+        self._append_tex_output(snippet)
+        if vals["insert_now"] and self._on_insert_tex is not None:
+            self._on_insert_tex(snippet)
+        self._notify_asset_saved(proj)
+        self.run_meta_lbl.setText(f"Figura exportada: {rel}")
+        self.statusBar().showMessage(f"Figura exportada: {rel}", 5000)
+
+    def _initial_table_text(self) -> str:
+        sel = self.console.textCursor().selectedText().replace("\u2029", "\n").strip()
+        if sel:
+            return sel
+        con = self.console.toPlainText().strip()
+        if con and con != "(sin salida de texto)":
+            return con
+        tex_widget = getattr(self, "tex_out", None)
+        if tex_widget is not None:
+            tex_txt = tex_widget.toPlainText().strip()
+            snippet = extract_table_snippet(tex_txt)
+            if r"\begin{" in snippet:
+                return snippet
+        return ""
+
+    def _export_table_to_project(self) -> None:
+        default_name = f"{self._file_path.stem}_tabla" if self._file_path else "tabla"
+        dlg = ExportTableDialog(
+            project_dir=self._active_project_dir(),
+            initial_body=self._initial_table_text(),
+            default_name=default_name,
+            can_insert=(self._on_insert_tex is not None),
+            parent=self,
+        )
+        if dlg.exec() != QDialog.DialogCode.Accepted:
+            return
+        vals = dlg.values()
+        proj: Path = vals["project_dir"]
+        try:
+            res = ep.save_table_asset(
+                proj,
+                vals["name"],
+                vals["body"],
+                caption=vals["caption"],
+                label=vals["label"],
+                placement=vals["placement"],
+                source_note=vals["source_note"],
+                size_cmd=vals["size_cmd"],
+                booktabs=vals["booktabs"],
+                has_header=vals["has_header"],
+                overwrite=vals["overwrite"],
+            )
+        except Exception as ex:
+            QMessageBox.warning(self, "Lumen IDE", f"No se pudo exportar la tabla:\n{ex}")
+            return
+
+        self._project_dir = proj
+        rel = res["rel_path"]
+        self._append_tex_output(res["input_tex"])
+        if vals["insert_now"] and self._on_insert_tex is not None:
+            self._on_insert_tex(res["input_tex"])
+        self._notify_asset_saved(proj)
+        self.run_meta_lbl.setText(f"Tabla exportada: {rel}")
+        self.statusBar().showMessage(f"Tabla exportada: {rel}", 5000)
 
     def closeEvent(self, event):
         if not self._confirm_discard():
