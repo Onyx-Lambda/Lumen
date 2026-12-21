@@ -29,6 +29,7 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import (
     QApplication,
+    QBoxLayout,
     QButtonGroup,
     QFileDialog,
     QFrame,
@@ -42,6 +43,32 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
+
+
+_DEFAULT_PAL: dict[str, str] = {
+    "bg": "#111214",
+    "surface": "#181A1D",
+    "surface_hover": "#22252A",
+    "border": "#2E3238",
+    "text": "#F4F1EA",
+    "text_muted": "#A8A39B",
+    "accent": "#6E1423",
+    "accent_hover": "#84192B",
+    "accent_pressed": "#570F1B",
+    "accent_fg": "#D06073",
+    "on_accent": "#F4F1EA",
+}
+try:
+    from theme import THEMES as _LUMEN_THEMES
+    _PAL: dict[str, str] = {**_DEFAULT_PAL, **_LUMEN_THEMES.get("night", {})}
+except Exception:
+    _PAL = dict(_DEFAULT_PAL)
+
+
+def _fmt_qss(template: str) -> str:
+    for key, val in _PAL.items():
+        template = template.replace(f"__{key.upper()}__", val)
+    return template
 
 
 COLOR_PALETTE: tuple[tuple[str, str], ...] = (
@@ -59,6 +86,7 @@ HUD_AUTO_HIDE_MS = 2600
 HUD_REVEAL_ZONE_PX = 86
 WHEEL_COOLDOWN_SEC = 0.18
 SLIDE_CACHE_MAX = 12
+THUMB_BATCH_SIZE = 6
 
 
 def _compute_fit_rect(
@@ -221,7 +249,7 @@ def _draw_strokes_on_painter(
 
 
 class _SlideGridOverlay(QWidget):
-    """Cuadrícula translúcida de miniaturas para saltar rápidamente a cualquier diapositiva."""
+    """Cuadrícula translúcida de miniaturas con carga progresiva."""
 
     slideChosen = Signal(int)
     closed = Signal()
@@ -229,47 +257,85 @@ class _SlideGridOverlay(QWidget):
     def __init__(self, parent: "PresentationWindow"):
         super().__init__(parent)
         self._owner = parent
-        self._thumbs_loaded = False
+        self._items_initialized = False
+        self._loaded_set: set[int] = set()
+        self._pending_indices: list[int] = []
+        self._thumb_timer = QTimer(self)
+        self._thumb_timer.setSingleShot(True)
+        self._thumb_timer.timeout.connect(self._load_next_batch)
+
+        ph_pm = QPixmap(240, 135)
+        ph_pm.fill(QColor(_PAL["surface_hover"]))
+        self._placeholder_icon = QIcon(ph_pm)
+
+        self.setObjectName("slideGridOverlay")
         self.setAttribute(Qt.WA_StyledBackground, True)
         self.setStyleSheet(
-            """
-            _SlideGridOverlay {
-                background-color: rgba(12, 13, 16, 232);
-            }
-            QLabel#gridTitle {
-                color: #F4F1EA;
-                font-size: 16px;
-                font-weight: bold;
-            }
-            QListWidget#slideGrid {
-                background: transparent;
-                border: none;
-                color: #E6E2D9;
-                font-size: 12px;
-            }
-            QListWidget#slideGrid::item {
-                padding: 8px;
-                border-radius: 8px;
-                border: 2px solid transparent;
-            }
-            QListWidget#slideGrid::item:hover {
-                background-color: rgba(255, 255, 255, 18);
-            }
-            QListWidget#slideGrid::item:selected {
-                background-color: rgba(110, 20, 35, 120);
-                border-color: #D06073;
-            }
-            QPushButton#gridCloseBtn {
-                background-color: #22252A;
-                color: #F4F1EA;
-                border: 1px solid #3A3F47;
-                border-radius: 6px;
-                padding: 5px 14px;
-            }
-            QPushButton#gridCloseBtn:hover {
-                background-color: #6E1423;
-            }
-            """
+            _fmt_qss(
+                """
+                #slideGridOverlay {
+                    background-color: rgba(17, 18, 20, 234);
+                }
+                QLabel#gridTitle {
+                    background: transparent;
+                    color: __TEXT__;
+                    font-size: 16px;
+                    font-weight: bold;
+                }
+                QListWidget#slideGrid {
+                    background: transparent;
+                    border: none;
+                    color: __TEXT__;
+                    font-size: 12px;
+                }
+                QListWidget#slideGrid > QWidget {
+                    background: transparent;
+                }
+                QListWidget#slideGrid::item {
+                    padding: 8px;
+                    border-radius: 8px;
+                    border: 2px solid transparent;
+                }
+                QListWidget#slideGrid::item:hover {
+                    background-color: rgba(255, 255, 255, 18);
+                }
+                QListWidget#slideGrid::item:selected {
+                    background-color: rgba(110, 20, 35, 120);
+                    border-color: __ACCENT_FG__;
+                }
+                QListWidget#slideGrid QScrollBar:vertical {
+                    background: transparent;
+                    width: 10px;
+                    margin: 2px;
+                }
+                QListWidget#slideGrid QScrollBar::handle:vertical {
+                    background-color: __BORDER__;
+                    border-radius: 4px;
+                    min-height: 28px;
+                }
+                QListWidget#slideGrid QScrollBar::handle:vertical:hover {
+                    background-color: __ACCENT_FG__;
+                }
+                QListWidget#slideGrid QScrollBar::add-line:vertical,
+                QListWidget#slideGrid QScrollBar::sub-line:vertical,
+                QListWidget#slideGrid QScrollBar::add-page:vertical,
+                QListWidget#slideGrid QScrollBar::sub-page:vertical {
+                    background: transparent;
+                    height: 0px;
+                }
+                QPushButton#gridCloseBtn {
+                    background-color: __SURFACE_HOVER__;
+                    color: __TEXT__;
+                    border: 1px solid __BORDER__;
+                    border-radius: 6px;
+                    padding: 5px 14px;
+                }
+                QPushButton#gridCloseBtn:hover {
+                    background-color: __ACCENT__;
+                    color: __ON_ACCENT__;
+                }
+                """
+            )
         )
 
         hdr = QHBoxLayout()
@@ -292,6 +358,7 @@ class _SlideGridOverlay(QWidget):
         self.list_w.setSpacing(10)
         self.list_w.setUniformItemSizes(True)
         self.list_w.setWordWrap(True)
+        self.list_w.viewport().setAutoFillBackground(False)
         self.list_w.itemClicked.connect(self._on_item_clicked)
 
         lay = QVBoxLayout(self)
@@ -300,13 +367,21 @@ class _SlideGridOverlay(QWidget):
         lay.addLayout(hdr)
         lay.addWidget(self.list_w, 1)
 
+    def _init_items(self, doc: fitz.Document) -> None:
+        self.list_w.clear()
+        self._loaded_set.clear()
+        for i in range(doc.page_count):
+            mark = " •" if self._owner._strokes.get(i) else ""
+            it = QListWidgetItem(self._placeholder_icon, f"{i + 1}{mark}")
+            it.setData(Qt.UserRole, i)
+            it.setTextAlignment(Qt.AlignHCenter | Qt.AlignTop)
+            self.list_w.addItem(it)
+        self._items_initialized = True
+
     def open_overlay(self, current_index: int) -> None:
-        if not self._thumbs_loaded:
-            QApplication.setOverrideCursor(Qt.WaitCursor)
-            try:
-                self._populate()
-            finally:
-                QApplication.restoreOverrideCursor()
+        doc = self._owner._doc
+        if doc is not None and not self._items_initialized:
+            self._init_items(doc)
         else:
             self._refresh_badges()
         if 0 <= current_index < self.list_w.count():
@@ -316,23 +391,37 @@ class _SlideGridOverlay(QWidget):
         self.show()
         self.raise_()
         self.list_w.setFocus(Qt.ActiveWindowFocusReason)
+        if doc is not None and len(self._loaded_set) < doc.page_count:
+            self._pending_indices = sorted(
+                (i for i in range(doc.page_count) if i not in self._loaded_set),
+                key=lambda i: abs(i - current_index),
+            )
+            self._thumb_timer.start(0)
 
-    def _populate(self) -> None:
-        self.list_w.clear()
+    def _load_next_batch(self) -> None:
         doc = self._owner._doc
-        if doc is None:
+        if not self.isVisible() or doc is None or not self._pending_indices:
             return
-        for i in range(doc.page_count):
+        batch = self._pending_indices[:THUMB_BATCH_SIZE]
+        del self._pending_indices[:THUMB_BATCH_SIZE]
+        for i in batch:
+            if i in self._loaded_set or i >= self.list_w.count():
+                continue
             img = _render_fitz_page(doc, i, 240, 150, max_side_px=480)
-            pm = QPixmap.fromImage(img) if not img.isNull() else QPixmap(240, 135)
-            if img.isNull():
-                pm.fill(QColor("#22252A"))
-            mark = " •" if self._owner._strokes.get(i) else ""
-            it = QListWidgetItem(QIcon(pm), f"{i + 1}{mark}")
-            it.setData(Qt.UserRole, i)
-            it.setTextAlignment(Qt.AlignHCenter | Qt.AlignTop)
-            self.list_w.addItem(it)
-        self._thumbs_loaded = True
+            if not img.isNull():
+                pm = QPixmap.fromImage(img)
+                icon = QIcon(pm)
+            else:
+                icon = self._placeholder_icon
+            it = self.list_w.item(i)
+            if it is not None:
+                it.setIcon(icon)
+            self._loaded_set.add(i)
+        if self._pending_indices and self.isVisible():
+            self._thumb_timer.start(0)
+
+    def stop_loading(self) -> None:
+        self._thumb_timer.stop()
 
     def _refresh_badges(self) -> None:
         for i in range(self.list_w.count()):
@@ -344,6 +433,10 @@ class _SlideGridOverlay(QWidget):
         idx = item.data(Qt.UserRole)
         if idx is not None:
             self.slideChosen.emit(int(idx))
+
+    def hideEvent(self, event) -> None:
+        self.stop_loading()
+        super().hideEvent(event)
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
         key = event.key()
@@ -367,19 +460,33 @@ class _HelpOverlay(QWidget):
 
     def __init__(self, parent: QWidget):
         super().__init__(parent)
+        self.setObjectName("helpOverlay")
         self.setAttribute(Qt.WA_StyledBackground, True)
         self.setStyleSheet(
-            """
-            _HelpOverlay { background-color: rgba(0, 0, 0, 165); }
-            QFrame#helpCard {
-                background-color: #181A1D;
-                border: 1px solid #383C44;
-                border-radius: 12px;
-            }
-            QLabel { color: #F4F1EA; font-size: 13px; }
-            QLabel#helpTitle { font-size: 16px; font-weight: bold; color: #F4F1EA; }
-            QLabel#helpHint { color: #A8A39B; font-size: 12px; }
-            """
+            _fmt_qss(
+                """
+                #helpOverlay { background-color: rgba(0, 0, 0, 165); }
+                QFrame#helpCard {
+                    background-color: __SURFACE__;
+                    border: 1px solid __BORDER__;
+                    border-radius: 12px;
+                }
+                QLabel {
+                    background: transparent;
+                    color: __TEXT__;
+                    font-size: 13px;
+                }
+                QLabel#helpTitle {
+                    font-size: 16px;
+                    font-weight: bold;
+                    color: __TEXT__;
+                }
+                QLabel#helpHint {
+                    color: __TEXT_MUTED__;
+                    font-size: 12px;
+                }
+                """
+            )
         )
         card = QFrame()
         card.setObjectName("helpCard")
@@ -392,7 +499,7 @@ class _HelpOverlay(QWidget):
         body = QLabel(
             "<table cellspacing='6'>"
             "<tr><td><b>Clic izq. / → / ↓ / Espacio / AvPág</b></td><td>Siguiente diapositiva (navegar / láser)</td></tr>"
-            "<tr><td><b>Clic der. / ← / ↑ / Retroceso / RePág</b></td><td>Diapositiva anterior (deshace en lápiz)</td></tr>"
+            "<tr><td><b>Clic der. / ← / ↑ / Retroceso / RePág</b></td><td>Diapositiva anterior (deshace en lápiz o resaltador)</td></tr>"
             "<tr><td><b>Inicio / Fin</b></td><td>Primera / última diapositiva</td></tr>"
             "<tr><td><b>G</b> (o clic en contador)</td><td>Cuadrícula de miniaturas</td></tr>"
             "<tr><td><b>N</b></td><td>Volver a modo navegar</td></tr>"
@@ -408,7 +515,8 @@ class _HelpOverlay(QWidget):
             "<tr><td><b>W</b> o <b>,</b></td><td>Pizarra blanca (admite dibujo)</td></tr>"
             "<tr><td><b>T / Shift+T</b></td><td>Pausar / reiniciar temporizador</td></tr>"
             "<tr><td><b>S</b></td><td>Guardar vista actual anotada como PNG</td></tr>"
-            "<tr><td><b>Esc / Q</b></td><td>Cerrar ayuda / cuadrícula / pantalla negra / salir</td></tr>"
+            "<tr><td><b>Esc</b></td><td>Cerrar ayuda / cuadrícula / pizarra / salir</td></tr>"
+            "<tr><td><b>Q</b></td><td>Salir de presentación</td></tr>"
             "</table>"
         )
         body.setTextFormat(Qt.RichText)
@@ -454,6 +562,7 @@ class PresentationWindow(QWidget):
         self.current_page = 0
         self._page_size: tuple[float, float] = (1280.0, 720.0)
         self._emitted_finish = False
+        self._hud_stacked: bool | None = None
 
         doc = fitz.open(self.path)
         if doc.needs_pass and not doc.authenticate(password or ""):
@@ -549,53 +658,31 @@ class PresentationWindow(QWidget):
         self._hud.setObjectName("presenterHud")
         self._hud.setAttribute(Qt.WA_StyledBackground, True)
         self._hud.setMouseTracking(True)
-        self._hud.setStyleSheet(
-            """
-            QFrame#presenterHud {
-                background-color: rgba(20, 22, 26, 228);
-                border: 1px solid rgba(255, 255, 255, 34);
-                border-radius: 14px;
-            }
-            QToolButton {
-                background-color: transparent;
-                color: #F4F1EA;
-                border: 1px solid transparent;
-                border-radius: 7px;
-                padding: 4px 8px;
-                font-size: 12px;
-            }
-            QToolButton:hover {
-                background-color: rgba(255, 255, 255, 22);
-            }
-            QToolButton:checked {
-                background-color: #6E1423;
-                border-color: #D06073;
-                color: #FFFFFF;
-            }
-            QToolButton:disabled {
-                color: #6B7078;
-            }
-            QToolButton#exitBtn:hover {
-                background-color: #9E2A2B;
-            }
-            QLabel#hudSep {
-                color: rgba(255, 255, 255, 45);
-                padding: 0 2px;
-            }
-            QLabel#hudInfo {
-                color: #D4CFC5;
-                font-size: 12px;
-                padding: 0 3px;
-            }
-            """
-        )
 
-        lay = QHBoxLayout(self._hud)
-        lay.setContentsMargins(10, 6, 10, 6)
-        lay.setSpacing(4)
+        self._hud_root_lay = QBoxLayout(QBoxLayout.LeftToRight, self._hud)
+        self._hud_root_lay.setContentsMargins(8, 5, 8, 5)
+        self._hud_root_lay.setSpacing(4)
 
-        def make_btn(text: str, tip: str, cb=None, checkable: bool = False) -> QToolButton:
-            b = QToolButton(self._hud)
+        self._hud_group_a = QWidget(self._hud)
+        self._hud_group_a.setObjectName("hudGroup")
+        lay_a = QHBoxLayout(self._hud_group_a)
+        lay_a.setContentsMargins(0, 0, 0, 0)
+        lay_a.setSpacing(2)
+
+        self._hud_group_b = QWidget(self._hud)
+        self._hud_group_b.setObjectName("hudGroup")
+        lay_b = QHBoxLayout(self._hud_group_b)
+        lay_b.setContentsMargins(0, 0, 0, 0)
+        lay_b.setSpacing(2)
+
+        def make_btn(
+            parent_w: QWidget,
+            text: str,
+            tip: str,
+            cb=None,
+            checkable: bool = False,
+        ) -> QToolButton:
+            b = QToolButton(parent_w)
             b.setText(text)
             b.setToolTip(tip)
             b.setCheckable(checkable)
@@ -604,78 +691,195 @@ class PresentationWindow(QWidget):
                 b.clicked.connect(cb)
             return b
 
-        def add_sep() -> None:
-            sep = QLabel("│", self._hud)
+        def add_sep(target_lay: QHBoxLayout, parent_w: QWidget) -> QLabel:
+            sep = QLabel("│", parent_w)
             sep.setObjectName("hudSep")
-            lay.addWidget(sep)
+            target_lay.addWidget(sep)
+            return sep
 
-        self._b_prev = make_btn("‹", "Anterior (←)", self.prev_slide)
-        self._b_page = make_btn("1 / 1", "Ir a diapositiva (G)", self.toggle_grid)
-        self._b_next = make_btn("›", "Siguiente (→)", self.next_slide)
-        lay.addWidget(self._b_prev)
-        lay.addWidget(self._b_page)
-        lay.addWidget(self._b_next)
-        add_sep()
+        self._b_prev = make_btn(self._hud_group_a, "‹", "Anterior (←)", self.prev_slide)
+        self._b_page = make_btn(self._hud_group_a, "1 / 1", "Ir a diapositiva (G)", self.toggle_grid)
+        self._b_next = make_btn(self._hud_group_a, "›", "Siguiente (→)", self.next_slide)
+        lay_a.addWidget(self._b_prev)
+        lay_a.addWidget(self._b_page)
+        lay_a.addWidget(self._b_next)
+        add_sep(lay_a, self._hud_group_a)
 
         self._tool_group = QButtonGroup(self._hud)
         self._tool_group.setExclusive(True)
         self._tool_buttons: dict[str, QToolButton] = {}
         for key, label, tip in (
-            ("navigate", "Navegar", "Clic para avanzar/retroceder (N)"),
+            ("navigate", "Nav.", "Clic para avanzar/retroceder (N)"),
             ("laser", "Láser", "Puntero láser (L)"),
             ("pen", "Lápiz", "Dibujo libre (P / D)"),
             ("highlighter", "Resalt.", "Resaltador (H)"),
             ("eraser", "Borrar", "Borrador de trazos (E)"),
         ):
-            b = make_btn(label, tip, lambda _c=False, k=key: self.set_tool(k), checkable=True)
+            b = make_btn(
+                self._hud_group_a,
+                label,
+                tip,
+                lambda _c=False, k=key: self.set_tool(k),
+                checkable=True,
+            )
             self._tool_group.addButton(b)
             self._tool_buttons[key] = b
-            lay.addWidget(b)
-        add_sep()
+            lay_a.addWidget(b)
+
+        self._hud_mid_sep = QLabel("│", self._hud)
+        self._hud_mid_sep.setObjectName("hudSep")
 
         self._color_buttons: dict[str, QToolButton] = {}
         for idx, (cname, hex_col) in enumerate(COLOR_PALETTE, 1):
-            b = make_btn("", f"{cname} ({idx})", lambda _c=False, h=hex_col: self.set_color(h), checkable=True)
+            b = make_btn(
+                self._hud_group_b,
+                "",
+                f"{cname} ({idx})",
+                lambda _c=False, h=hex_col: self.set_color(h),
+                checkable=True,
+            )
+            b.setProperty("swatch", True)
             b.setIcon(_make_swatch_icon(hex_col, 14))
             b.setIconSize(QSize(14, 14))
-            b.setFixedSize(26, 26)
+            b.setFixedSize(22, 22)
             self._color_buttons[hex_col] = b
-            lay.addWidget(b)
+            lay_b.addWidget(b)
 
-        self._b_w_minus = make_btn("−", "Grosor menor (-)", lambda: self.step_width(-1))
-        self._width_lbl = QLabel("M", self._hud)
+        self._b_w_minus = make_btn(self._hud_group_b, "−", "Grosor menor (-)", lambda: self.step_width(-1))
+        self._width_lbl = QLabel("M", self._hud_group_b)
         self._width_lbl.setObjectName("hudInfo")
-        self._b_w_plus = make_btn("+", "Grosor mayor (+)", lambda: self.step_width(1))
-        lay.addWidget(self._b_w_minus)
-        lay.addWidget(self._width_lbl)
-        lay.addWidget(self._b_w_plus)
-        add_sep()
+        self._b_w_plus = make_btn(self._hud_group_b, "+", "Grosor mayor (+)", lambda: self.step_width(1))
+        lay_b.addWidget(self._b_w_minus)
+        lay_b.addWidget(self._width_lbl)
+        lay_b.addWidget(self._b_w_plus)
+        add_sep(lay_b, self._hud_group_b)
 
-        self._b_undo = make_btn("Desh.", "Deshacer (Ctrl+Z)", self.undo)
-        self._b_clear = make_btn("Limpiar", "Limpiar trazos (C)", self.clear_strokes)
-        self._b_black = make_btn("Negro", "Pantalla negra (B)", lambda: self.toggle_screen_mode("black"), checkable=True)
-        self._b_white = make_btn("Blanco", "Pizarra blanca (W)", lambda: self.toggle_screen_mode("white"), checkable=True)
-        self._b_png = make_btn("PNG", "Guardar vista anotada (S)", self.export_annotated_png)
-        lay.addWidget(self._b_undo)
-        lay.addWidget(self._b_clear)
-        lay.addWidget(self._b_black)
-        lay.addWidget(self._b_white)
-        lay.addWidget(self._b_png)
-        add_sep()
+        self._b_undo = make_btn(self._hud_group_b, "Desh.", "Deshacer (Ctrl+Z)", self.undo)
+        self._b_clear = make_btn(self._hud_group_b, "Limp.", "Limpiar trazos (C)", self.clear_strokes)
+        self._b_black = make_btn(
+            self._hud_group_b,
+            "Negro",
+            "Pantalla negra (B)",
+            lambda: self.toggle_screen_mode("black"),
+            checkable=True,
+        )
+        self._b_white = make_btn(
+            self._hud_group_b,
+            "Blanco",
+            "Pizarra blanca (W)",
+            lambda: self.toggle_screen_mode("white"),
+            checkable=True,
+        )
+        self._b_png = make_btn(self._hud_group_b, "PNG", "Guardar vista anotada (S)", self.export_annotated_png)
+        lay_b.addWidget(self._b_undo)
+        lay_b.addWidget(self._b_clear)
+        lay_b.addWidget(self._b_black)
+        lay_b.addWidget(self._b_white)
+        lay_b.addWidget(self._b_png)
+        add_sep(lay_b, self._hud_group_b)
 
-        self._b_timer = make_btn("00:00", "Clic: pausar/reanudar (T) · Shift+T: reiniciar", self.toggle_timer)
-        self._b_help = make_btn("?", "Ayuda de atajos (?)", self.toggle_help)
-        self._b_exit = make_btn("Salir", "Salir de presentación (Esc)", self.close)
+        self._b_timer = make_btn(
+            self._hud_group_b,
+            "00:00",
+            "Clic: pausar/reanudar (T) · Shift+T: reiniciar",
+            self.toggle_timer,
+        )
+        self._b_help = make_btn(self._hud_group_b, "?", "Ayuda de atajos (?)", self.toggle_help)
+        self._b_exit = make_btn(self._hud_group_b, "Salir", "Salir de presentación (Esc / Q)", self.close)
         self._b_exit.setObjectName("exitBtn")
-        lay.addWidget(self._b_timer)
-        lay.addWidget(self._b_help)
-        lay.addWidget(self._b_exit)
+        lay_b.addWidget(self._b_timer)
+        lay_b.addWidget(self._b_help)
+        lay_b.addWidget(self._b_exit)
 
-        self._hud.adjustSize()
+        self._hud_root_lay.addWidget(self._hud_group_a)
+        self._hud_root_lay.addWidget(self._hud_mid_sep)
+        self._hud_root_lay.addWidget(self._hud_group_b)
+
+        self._hud.setStyleSheet(
+            _fmt_qss(
+                """
+                QFrame#presenterHud {
+                    background-color: rgba(24, 26, 29, 232);
+                    border: 1px solid __BORDER__;
+                    border-radius: 13px;
+                }
+                QWidget#hudGroup {
+                    background: transparent;
+                }
+                QToolButton {
+                    background-color: transparent;
+                    color: __TEXT__;
+                    border: 1px solid transparent;
+                    border-radius: 6px;
+                    padding: 3px 6px;
+                    font-size: 12px;
+                }
+                QToolButton:hover {
+                    background-color: __SURFACE_HOVER__;
+                }
+                QToolButton:checked {
+                    background-color: __ACCENT__;
+                    border-color: __ACCENT_FG__;
+                    color: __ON_ACCENT__;
+                }
+                QToolButton:disabled {
+                    color: __TEXT_MUTED__;
+                }
+                QToolButton[swatch="true"] {
+                    background-color: transparent;
+                    border: 1.5px solid transparent;
+                    border-radius: 11px;
+                    padding: 0px;
+                }
+                QToolButton[swatch="true"]:hover {
+                    background-color: __SURFACE_HOVER__;
+                }
+                QToolButton[swatch="true"]:checked {
+                    background-color: __SURFACE_HOVER__;
+                    border: 2px solid __TEXT__;
+                }
+                QToolButton#exitBtn:hover {
+                    background-color: __ACCENT_HOVER__;
+                    color: __ON_ACCENT__;
+                }
+                QLabel#hudSep {
+                    background: transparent;
+                    color: __BORDER__;
+                    padding: 0 2px;
+                }
+                QLabel#hudInfo {
+                    background: transparent;
+                    color: __TEXT_MUTED__;
+                    font-size: 12px;
+                    padding: 0 2px;
+                }
+                """
+            )
+        )
+
         self._position_hud()
         self._hud.installEventFilter(self)
 
     def _position_hud(self) -> None:
+        self._hud_group_a.adjustSize()
+        self._hud_group_b.adjustSize()
+        single_w = (
+            self._hud_group_a.sizeHint().width()
+            + self._hud_mid_sep.sizeHint().width()
+            + self._hud_group_b.sizeHint().width()
+            + 28
+        )
+        stacked = self.width() > 0 and self.width() < single_w + 16
+        if stacked != self._hud_stacked:
+            self._hud_stacked = stacked
+            self._hud_root_lay.setDirection(
+                QBoxLayout.TopToBottom if stacked else QBoxLayout.LeftToRight
+            )
+            self._hud_mid_sep.setVisible(not stacked)
+            align = Qt.AlignHCenter if stacked else Qt.AlignVCenter
+            self._hud_root_lay.setAlignment(self._hud_group_a, align)
+            self._hud_root_lay.setAlignment(self._hud_group_b, align)
+        self._hud_root_lay.activate()
         self._hud.adjustSize()
         x = max(8, (self.width() - self._hud.width()) // 2)
         y = max(8, self.height() - self._hud.height() - 18)
@@ -683,11 +887,11 @@ class PresentationWindow(QWidget):
         self._hud.raise_()
 
     def _show_hud_temporarily(self) -> None:
+        self._update_timer_label()
         if not self._hud.isVisible():
             self._position_hud()
             self._hud.show()
             self._hud.raise_()
-        self._update_timer_label()
         self._hud_hide_timer.start()
 
     def _maybe_hide_hud(self) -> None:
@@ -738,8 +942,6 @@ class PresentationWindow(QWidget):
             return cached
         img = _render_fitz_page(self._doc, page_index, max_w, max_h)
         pm = QPixmap.fromImage(img)
-        if not pm.isNull():
-            pm.setDevicePixelRatio(dpr)
         self._slide_cache[key] = pm
         while len(self._slide_cache) > SLIDE_CACHE_MAX:
             self._slide_cache.popitem(last=False)
@@ -859,11 +1061,14 @@ class PresentationWindow(QWidget):
         self._update_timer_label()
 
     def _update_timer_label(self) -> None:
+        old_w = self._hud.sizeHint().width() if self._hud.isVisible() else None
         elapsed = self._timer_elapsed
         if self._timer_started_at is not None:
             elapsed += time.monotonic() - self._timer_started_at
         suffix = "" if self._timer_started_at is not None else " ⏸"
         self._b_timer.setText(f"{_format_elapsed(elapsed)}{suffix}")
+        if self._hud.isVisible() and old_w is not None and self._hud.sizeHint().width() != old_w:
+            self._position_hud()
 
     def _sync_ui_state(self) -> None:
         self._b_prev.setEnabled(self.current_page > 0)
@@ -943,6 +1148,8 @@ class PresentationWindow(QWidget):
             self.update()
 
     def undo(self) -> None:
+        if self._active_stroke is not None:
+            self._finish_active_stroke()
         key = self._canvas_key()
         stack = self._undo.get(key)
         if not stack:
@@ -963,6 +1170,8 @@ class PresentationWindow(QWidget):
         self.update()
 
     def redo(self) -> None:
+        if self._active_stroke is not None:
+            self._finish_active_stroke()
         key = self._canvas_key()
         stack = self._redo.get(key)
         if not stack:
@@ -983,6 +1192,8 @@ class PresentationWindow(QWidget):
         self.update()
 
     def clear_strokes(self) -> None:
+        if self._active_stroke is not None:
+            self._finish_active_stroke()
         key = self._canvas_key()
         existing = self._strokes.get(key)
         if not existing:
@@ -1003,14 +1214,21 @@ class PresentationWindow(QWidget):
             default_name = f"{p.stem}_pizarra_blanca.png"
         else:
             default_name = f"{p.stem}_diapo_{self.current_page + 1}.png"
+        self._hud_hide_timer.stop()
         self.setCursor(Qt.ArrowCursor)
-        out_path, _ = QFileDialog.getSaveFileName(
-            self,
-            "Guardar vista anotada",
-            str(p.parent / default_name),
-            "Imagen PNG (*.png)",
-        )
-        self._update_cursor()
+        try:
+            out_path, _ = QFileDialog.getSaveFileName(
+                self,
+                "Guardar vista anotada",
+                str(p.parent / default_name),
+                "Imagen PNG (*.png)",
+            )
+        finally:
+            self._update_cursor()
+            self.raise_()
+            self.activateWindow()
+            self.setFocus(Qt.ActiveWindowFocusReason)
+            self._show_hud_temporarily()
         if not out_path:
             return
         if not out_path.lower().endswith(".png"):
@@ -1054,7 +1272,7 @@ class PresentationWindow(QWidget):
             pm = self._get_slide_pixmap(self.current_page)
             if not pm.isNull():
                 painter.setRenderHint(QPainter.SmoothPixmapTransform, True)
-                painter.drawPixmap(rect.toRect(), pm)
+                painter.drawPixmap(rect, pm, QRectF(pm.rect()))
 
         key = self._canvas_key()
         strokes = self._strokes.get(key, [])
@@ -1354,6 +1572,7 @@ class PresentationWindow(QWidget):
         self._laser_timer.stop()
         self._clock_timer.stop()
         self._hud_hide_timer.stop()
+        self._grid.stop_loading()
         if self._doc is not None:
             try:
                 self._doc.close()

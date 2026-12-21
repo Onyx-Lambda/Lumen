@@ -14,12 +14,19 @@ Lector académico personal de PDF con notas, anotaciones, búsqueda y metadatos 
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-python Lumen_A1.py
+python Lumen.py
 ```
 ### Windows
 ```bash
 python -m venv .venv
 .venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-python Lumen_A1.py
+python Lumen.py
 ```
+# Dependencias opcionales para Lumen Quant IDE (ui/quant_ide.py)
+sympy>=1.12
+numpy>=1.26
+matplotlib>=3.8
+scipy>=1.11
+pandas>=2.1
+statsmodels>=0.14

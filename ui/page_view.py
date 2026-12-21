@@ -6,7 +6,7 @@ from bisect import bisect_right
 from collections import OrderedDict
 
 import pymupdf as fitz
-from PySide6.QtCore import QPoint, QPointF, QRectF, Qt, Signal
+from PySide6.QtCore import QPoint, QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QImage, QKeySequence, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
     QAbstractScrollArea, QApplication, QFrame, QHBoxLayout, QToolButton,
@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (
 )
 
 from annotations import COLORS, COLOR_NAMES, join_words, union_rect
-from theme import BACKGROUNDS, load_icon
+from theme import BACKGROUNDS, THEMES, load_icon
 
 
 class AnnotBar(QFrame):
@@ -35,53 +35,43 @@ class AnnotBar(QFrame):
         for name, (r, g, b) in COLORS.items():
             btn = QToolButton()
             btn.setFixedSize(22, 22)
-            btn.setToolTip(f"Color {COLOR_NAMES[name].lower()}")
+            btn.setCursor(Qt.PointingHandCursor)
+            btn.setToolTip(f"Color {COLOR_NAMES.get(name, name).lower()}")
             btn.setProperty("swatch", True)
-            btn.setStyleSheet(f"background: rgb({r},{g},{b});")
+            btn.setStyleSheet(f"background-color: rgb({r},{g},{b});")
             btn.clicked.connect(lambda _=False, n=name: self.colorPicked.emit(n))
             self._swatch_btns.append((btn, name))
             lay.addWidget(btn)
-        self._icon_btns: list[tuple[QToolButton, str, str]] = []
-        self.hl_btn = QToolButton()
-        self.hl_btn.setToolTip("Marcatextos (resaltar fondo)")
-        self.hl_btn.setAutoRaise(True)
-        self.hl_btn.setCheckable(True)
-        self.hl_btn.clicked.connect(lambda: self.kindPicked.emit("highlight"))
-        self._icon_btns.append((self.hl_btn, "highlight.svg", "M"))
-        lay.addWidget(self.hl_btn)
 
-        self.ul_btn = QToolButton()
-        self.ul_btn.setToolTip("Subrayar (línea debajo del texto)")
-        self.ul_btn.setAutoRaise(True)
-        self.ul_btn.setCheckable(True)
-        self.ul_btn.clicked.connect(lambda: self.kindPicked.emit("underline"))
-        self._icon_btns.append((self.ul_btn, "underline.svg", "S̲"))
-        lay.addWidget(self.ul_btn)
-
-        self.st_btn = QToolButton()
-        self.st_btn.setToolTip("Tachar")
-        self.st_btn.setAutoRaise(True)
-        self.st_btn.setCheckable(True)
-        self.st_btn.clicked.connect(lambda: self.kindPicked.emit("strike"))
-        self._icon_btns.append((self.st_btn, "strike.svg", "S̶"))
-        lay.addWidget(self.st_btn)
-
-        for tip, svg, fallback, sig in [
-            ("Añadir o editar nota", "note_latex.svg", "✎", self.noteClicked.emit),
-            ("Copiar texto", "copy.svg", "⧉", self.copyClicked.emit),
-        ]:
+        def _make_action_btn(tip: str, svg: str, fallback: str, cb, checkable: bool = False) -> QToolButton:
             b = QToolButton()
             b.setToolTip(tip)
             b.setAutoRaise(True)
-            b.clicked.connect(lambda _=False, f=sig: f())
+            b.setCheckable(checkable)
+            b.setIconSize(QSize(16, 16))
+            b.setFixedSize(26, 26)
+            b.clicked.connect(cb)
             self._icon_btns.append((b, svg, fallback))
             lay.addWidget(b)
-        self.del_btn = QToolButton()
-        self.del_btn.setToolTip("Eliminar anotación")
-        self.del_btn.setAutoRaise(True)
-        self.del_btn.clicked.connect(lambda: self.deleteClicked.emit())
-        self._icon_btns.append((self.del_btn, "delete.svg", "✕"))
-        lay.addWidget(self.del_btn)
+            return b
+
+        self._icon_btns: list[tuple[QToolButton, str, str]] = []
+        self.hl_btn = _make_action_btn(
+            "Marcatextos (resaltar fondo)", "highlight.svg", "M",
+            lambda: self.kindPicked.emit("highlight"), checkable=True,
+        )
+        self.ul_btn = _make_action_btn(
+            "Subrayar (línea debajo del texto)", "underline.svg", "S̲",
+            lambda: self.kindPicked.emit("underline"), checkable=True,
+        )
+        self.st_btn = _make_action_btn(
+            "Tachar", "strike.svg", "S̶",
+            lambda: self.kindPicked.emit("strike"), checkable=True,
+        )
+        _make_action_btn("Añadir o editar nota", "note_latex.svg", "✎", lambda: self.noteClicked.emit())
+        _make_action_btn("Copiar texto", "copy.svg", "⧉", lambda: self.copyClicked.emit())
+        self.del_btn = _make_action_btn("Eliminar anotación", "delete.svg", "✕", lambda: self.deleteClicked.emit())
+        self.set_theme("night")
         self.hide()
 
     def set_theme(self, theme: str):
@@ -91,25 +81,29 @@ class AnnotBar(QFrame):
             btn.setText("" if not ic.isNull() else fallback)
 
     def show_at(self, pos: QPoint, existing: bool, active_kind: str = "highlight"):
+        par = self.parentWidget()
+        if par is None:
+            return
         self.del_btn.setVisible(existing)
         self.hl_btn.setChecked(active_kind == "highlight")
         self.ul_btn.setChecked(active_kind == "underline")
         self.st_btn.setChecked(active_kind == "strike")
         self.adjustSize()
-        par = self.parentWidget()
         x = min(max(4, pos.x() - self.width() // 2), max(4, par.width() - self.width() - 4))
         y = pos.y() - self.height() - 14
         if y < 4:
             y = pos.y() + 20
+        y = min(max(4, y), max(4, par.height() - self.height() - 4))
         self.move(x, y)
         self.show()
         self.raise_()
+
 
 class PageView(QAbstractScrollArea):
     """Desplazamiento continuo con renderizado perezoso, caché y vista doble."""
 
     pageChanged = Signal(int)
-    selectionFinished = Signal(object)   # QPoint (coords. del viewport)
+    selectionFinished = Signal(object)          # QPoint (coords. del viewport)
     annotationClicked = Signal(object, object)  # Ann, QPoint
     barHide = Signal()
     linkActivated = Signal(dict)
@@ -118,6 +112,7 @@ class PageView(QAbstractScrollArea):
     GAP = 14
     SPREAD_GAP = 16
     REFLOW_W, REFLOW_H = 540, 780  # tamaño de página para EPUB/MOBI/FB2/TXT
+    MAX_CACHE = 36
 
     def __init__(self):
         super().__init__()
@@ -155,9 +150,18 @@ class PageView(QAbstractScrollArea):
         self.setFrameShape(QAbstractScrollArea.NoFrame)
         self.verticalScrollBar().setSingleStep(70)
         self.verticalScrollBar().valueChanged.connect(self._on_scroll)
-        self.horizontalScrollBar().valueChanged.connect(lambda _: self.viewport().update())
+        self.horizontalScrollBar().valueChanged.connect(self._on_hscroll)
 
     # --- documento ---
+    def _reset_interaction(self):
+        self._press = None
+        self._press_word = None
+        self._dragging = False
+        self._hover_ann = None
+        self._hover_link = None
+        QToolTip.hideText()
+        self.viewport().setCursor(Qt.ArrowCursor)
+
     def set_document(self, doc):
         self.doc = doc
         self.relayout()
@@ -166,11 +170,19 @@ class PageView(QAbstractScrollArea):
         self.doc = None
         self.n = 0
         self.base, self.offsets, self.row_offsets = [], [], []
+        self.total = 0
+        self.maxw = 0.0
+        self.current_hit = None
+        self._last_page = -1
         self.cache.clear()
         self.hits.clear()
         self._words.clear()
+        self._links.clear()
         self.ann_by_page = {}
         self.clear_selection(update=False)
+        self._reset_interaction()
+        self.verticalScrollBar().setRange(0, 0)
+        self.horizontalScrollBar().setRange(0, 0)
         self.viewport().update()
 
     def refresh(self):
@@ -183,29 +195,43 @@ class PageView(QAbstractScrollArea):
     def relayout(self):
         """Recalcula tamaños de página (también tras cambiar la fuente)."""
         d = self.doc
+        if d is None:
+            self.clear()
+            return
         self._quiet = True
-        self.offsets = []
-        self.row_offsets = []
-        if d.is_reflowable:
-            d.layout(width=self.REFLOW_W, height=self.REFLOW_H, fontsize=self.fontsize)
-            self.n = d.page_count
-            self.base = [(float(self.REFLOW_W), float(self.REFLOW_H))] * self.n
-        else:
-            self.n = d.page_count
-            self.base = []
-            for i in range(self.n):
-                r = d.load_page(i).rect
-                self.base.append((r.width, r.height))
-        self.layout_id += 1
-        self.cache.clear()
-        self.hits.clear()
-        self.current_hit = None
-        self._words.clear()
-        self.ann_by_page = {}
-        self.clear_selection(update=False)
-        self._apply_zoom(page=0)
-        self._quiet = False
-        self._last_page = -1
+        try:
+            self.offsets = []
+            self.row_offsets = []
+            self.total = 0
+            self.maxw = 0.0
+            if d.is_reflowable:
+                d.layout(width=self.REFLOW_W, height=self.REFLOW_H, fontsize=self.fontsize)
+                self.n = d.page_count
+                self.base = [(float(self.REFLOW_W), float(self.REFLOW_H))] * self.n
+            else:
+                self.n = d.page_count
+                self.base = []
+                for i in range(self.n):
+                    r = d.load_page(i).rect
+                    self.base.append((max(1.0, float(r.width)), max(1.0, float(r.height))))
+            self.layout_id += 1
+            self.cache.clear()
+            self.hits.clear()
+            self.current_hit = None
+            self._words.clear()
+            self._links.clear()
+            self.ann_by_page = {}
+            self.clear_selection(update=False)
+            self._reset_interaction()
+            if self.n == 0:
+                self.verticalScrollBar().setRange(0, 0)
+                self.horizontalScrollBar().setRange(0, 0)
+                self.viewport().update()
+            else:
+                self._apply_zoom(page=0)
+            self._last_page = -1
+        finally:
+            self._quiet = False
 
     def _row_count(self) -> int:
         if not self.n:
@@ -240,13 +266,25 @@ class PageView(QAbstractScrollArea):
         vp = self.viewport()
         if vp.width() < 60:
             return
+        old_zoom = self.zoom
+        preserve_rel = False
+        rel_y = 0.0
         if page is None:
             page = self.current_page()
+            if self.offsets and 0 <= page < len(self.offsets) and old_zoom > 0:
+                ps_old = self._row_pages(self._row_for_page(page))
+                row_h_old = max(1.0, max(self.base[p][1] for p in ps_old) * old_zoom)
+                sy_old = self.verticalScrollBar().value()
+                raw_rel = (sy_old - (self.offsets[page] - self.GAP)) / row_h_old
+                if 0.0 < raw_rel < 1.0:
+                    rel_y = raw_rel
+                    preserve_rel = True
+
         if self.fit_mode in ("width", "page"):
             widths = sorted(w for w, _ in self.base)
             heights = sorted(h for _, h in self.base)
-            med_w = widths[len(widths) // 2]
-            med_h = heights[len(heights) // 2]
+            med_w = max(1.0, widths[len(widths) // 2])
+            med_h = max(1.0, heights[len(heights) // 2])
             any_spread = self.double_page and (
                 self.n > 2 or (self.n == 2 and not self.cover_offset)
             )
@@ -282,7 +320,13 @@ class PageView(QAbstractScrollArea):
         vb.setPageStep(vp.height())
         hb.setRange(0, max(0, int(self.maxw) + 2 * self.GAP - vp.width()))
         hb.setPageStep(vp.width())
-        self.go_to(page)
+        if preserve_rel:
+            page = max(0, min(self.n - 1, page))
+            ps_new = self._row_pages(self._row_for_page(page))
+            row_h_new = max(self.base[p][1] for p in ps_new) * self.zoom
+            vb.setValue(int(self.offsets[page] - self.GAP + rel_y * row_h_new))
+        else:
+            self.go_to(page)
         self.viewport().update()
 
     def _page_left(self, i: int, vw: float, sx: float) -> float:
@@ -335,6 +379,10 @@ class PageView(QAbstractScrollArea):
             self._last_page = p
             self.pageChanged.emit(p)
 
+    def _on_hscroll(self, _):
+        self.barHide.emit()
+        self.viewport().update()
+
     def set_zoom(self, z: float):
         self.fit_mode = "none"
         self.zoom = min(6.0, max(0.2, z))
@@ -359,9 +407,17 @@ class PageView(QAbstractScrollArea):
         if self.doc:
             self._apply_zoom()
 
+    def leaveEvent(self, e):
+        self._hover_ann = None
+        self._hover_link = None
+        QToolTip.hideText()
+        super().leaveEvent(e)
+
     def wheelEvent(self, e):
         if e.modifiers() & Qt.ControlModifier:
-            self.set_zoom(self.zoom * (1.1 if e.angleDelta().y() > 0 else 1 / 1.1))
+            dy = e.angleDelta().y()
+            if dy:
+                self.set_zoom(self.zoom * (1.1 if dy > 0 else 1 / 1.1))
             e.accept()
         else:
             super().wheelEvent(e)
@@ -393,6 +449,8 @@ class PageView(QAbstractScrollArea):
 
     # --- texto, selección y anotaciones ---
     def words(self, i: int):
+        if not self.doc or not (0 <= i < self.n):
+            return []
         w = self._words.get(i)
         if w is None:
             raw = self.doc.load_page(i).get_text("words")
@@ -431,8 +489,12 @@ class PageView(QAbstractScrollArea):
         return i, fitz.Point((pos.x() - left) / self.zoom, (y - self.offsets[i]) / self.zoom)
 
     def range_spans(self, a, b):
+        if not self.doc or not self.n:
+            return {}, ""
         if b < a:
             a, b = b, a
+        if a[0] < 0 or b[0] >= self.n:
+            return {}, ""
         spans, parts = {}, []
         for p in range(a[0], b[0] + 1):
             ws = self.words(p)
@@ -462,19 +524,25 @@ class PageView(QAbstractScrollArea):
     def set_annotations(self, anns):
         self.ann_by_page = {}
         for a in anns:
+            if not a.spans:
+                continue
             for p in a.spans:
                 self.ann_by_page.setdefault(p, []).append(a)
         self.viewport().update()
 
     def ann_at(self, pos):
+        if not self.doc or not self.offsets:
+            return None
         p, pt = self.locate(pos)
-        for a in self.ann_by_page.get(p, []):
+        for a in reversed(self.ann_by_page.get(p, [])):
             for r in a.spans.get(p, []):
                 if r.x0 - 1 <= pt.x <= r.x1 + 1 and r.y0 - 1 <= pt.y <= r.y1 + 1:
                     return a
         return None
-    
+
     def links(self, i: int) -> list[dict]:
+        if not self.doc or not (0 <= i < self.n):
+            return []
         cached = self._links.get(i)
         if cached is not None:
             return cached
@@ -484,8 +552,11 @@ class PageView(QAbstractScrollArea):
                 rect_raw = lk.get("from")
                 if not rect_raw:
                     continue
+                rect = fitz.Rect(rect_raw)
+                if rect.is_empty:
+                    continue
                 entry = dict(lk)
-                entry["rect"] = fitz.Rect(rect_raw)
+                entry["rect"] = rect
                 items.append(entry)
         except Exception:
             items = []
@@ -517,16 +588,19 @@ class PageView(QAbstractScrollArea):
         return None
 
     def reanchor(self, ann):
-        if self.n == 0 or not ann.text:
+        text = (ann.text or "").strip()
+        if not self.doc or self.n == 0 or not text:
             return None
         exp = round(ann.frac * (self.n - 1))
         win = max(4, int(self.n * 0.03))
-        pages = sorted(range(max(0, exp - win), min(self.n, exp + win + 1)),
-                       key=lambda p: abs(p - exp))
-        s0 = self._find(ann.text, pages, False)
+        pages = sorted(
+            range(max(0, exp - win), min(self.n, exp + win + 1)),
+            key=lambda p: abs(p - exp),
+        )
+        s0 = self._find(text, pages, False)
         if not s0:
             return None
-        e0 = self._find(ann.text, range(s0[0], min(self.n, s0[0] + 40)), True)
+        e0 = self._find(text, range(s0[0], min(self.n, s0[0] + 40)), True)
         if not e0 or e0 < s0:
             e0 = s0
         spans, _ = self.range_spans(s0, e0)
@@ -629,102 +703,137 @@ class PageView(QAbstractScrollArea):
             self.selectionFinished.emit(pos)
 
     def _draw_annotations(self, p, i, left, top):
-        z = self.zoom
-        night = self.theme == "night"
-        for a in self.ann_by_page.get(i, []):
-            r, g, b = COLORS.get(a.color, COLORS["yellow"])
-            rects = a.spans.get(i, [])
-            for rc in rects:
-                rf = QRectF(left + rc.x0 * z, top + rc.y0 * z, rc.width * z, rc.height * z)
-                if a.kind == "highlight":
-                    if night:
-                        p.fillRect(rf, QColor(r, g, b, 110))
+        anns = self.ann_by_page.get(i)
+        if not anns:
+            return
+        p.save()
+        try:
+            p.setRenderHint(QPainter.Antialiasing, True)
+            z = self.zoom
+            night = self.theme == "night"
+            for a in anns:
+                r, g, b = COLORS.get(a.color, COLORS["yellow"])
+                rects = a.spans.get(i, [])
+                for rc in rects:
+                    rf = QRectF(left + rc.x0 * z, top + rc.y0 * z, rc.width * z, rc.height * z)
+                    if a.kind == "highlight":
+                        if night:
+                            p.fillRect(rf, QColor(r, g, b, 110))
+                        else:
+                            p.setCompositionMode(QPainter.CompositionMode_Multiply)
+                            p.fillRect(rf, QColor(r, g, b))
+                            p.setCompositionMode(QPainter.CompositionMode_SourceOver)
                     else:
-                        p.setCompositionMode(QPainter.CompositionMode_Multiply)
-                        p.fillRect(rf, QColor(r, g, b))
-                        p.setCompositionMode(QPainter.CompositionMode_SourceOver)
-                else:
-                    if night:
-                        col = QColor(r, g, b)
-                    elif a.color == "yellow":
-                        col = QColor(185, 138, 0)
-                    else:
-                        col = QColor(int(r * 0.72), int(g * 0.68), int(b * 0.68))
-                    y = rf.bottom() - 0.5 if a.kind == "underline" else rf.center().y()
-                    pen = QPen(col, max(1.8, z * 1.5))
-                    pen.setCapStyle(Qt.RoundCap)
-                    p.setPen(pen)
-                    p.drawLine(QPointF(rf.left(), y), QPointF(rf.right(), y))
-            if a.note and rects and i == max(a.spans):
-                lr = rects[-1]
-                ic = QRectF(left + lr.x1 * z + 3, top + lr.y0 * z - 2, 15, 15)
-                p.setPen(QPen(QColor(110, 80, 0), 1))
-                p.setBrush(QColor(r, g, b))
-                p.drawRoundedRect(ic, 3, 3)
-                p.setBrush(Qt.NoBrush)
-                for dy in (4, 7.5, 11):
-                    p.drawLine(int(ic.left() + 3), int(ic.top() + dy), int(ic.right() - 3), int(ic.top() + dy))
+                        if night:
+                            col = QColor(r, g, b)
+                        elif a.color == "yellow":
+                            col = QColor(185, 138, 0)
+                        else:
+                            col = QColor(int(r * 0.72), int(g * 0.68), int(b * 0.68))
+                        y = rf.bottom() - 0.5 if a.kind == "underline" else rf.center().y()
+                        pen = QPen(col, max(1.8, z * 1.5))
+                        pen.setCapStyle(Qt.RoundCap)
+                        p.setPen(pen)
+                        p.drawLine(QPointF(rf.left(), y), QPointF(rf.right(), y))
+                if a.note and rects:
+                    last_page = max((pg for pg, rs in a.spans.items() if rs), default=None)
+                    if i == last_page:
+                        lr = rects[-1]
+                        ic = QRectF(left + lr.x1 * z + 3, top + lr.y0 * z - 2, 15, 15)
+                        p.setPen(QPen(QColor(110, 80, 0), 1))
+                        p.setBrush(QColor(r, g, b))
+                        p.drawRoundedRect(ic, 3, 3)
+                        p.setBrush(Qt.NoBrush)
+                        for dy in (4.0, 7.5, 11.0):
+                            p.drawLine(
+                                QPointF(ic.left() + 3.0, ic.top() + dy),
+                                QPointF(ic.right() - 3.0, ic.top() + dy),
+                            )
+        finally:
+            p.restore()
 
     # --- dibujo ---
     def _pixmap(self, i: int) -> QPixmap:
+        if not self.doc or not (0 <= i < self.n):
+            return QPixmap()
         dpr = self.devicePixelRatioF()
-        key = (i, round(self.zoom, 3), self.theme, self.layout_id, dpr)
+        key = (i, round(self.zoom, 3), self.theme, self.layout_id, round(dpr, 2))
         pm = self.cache.get(key)
         if pm is not None:
             self.cache.move_to_end(key)
             return pm
         s = self.zoom * dpr
         pix = self.doc.load_page(i).get_pixmap(matrix=fitz.Matrix(s, s), alpha=False)
-        img = QImage(pix.samples, pix.width, pix.height, pix.stride,
-                     QImage.Format_RGB888).convertToFormat(QImage.Format_RGB32)
+        if pix.width <= 0 or pix.height <= 0:
+            return QPixmap()
+        samples = pix.samples
+        img = QImage(
+            samples, pix.width, pix.height, pix.stride, QImage.Format_RGB888
+        ).convertToFormat(QImage.Format_RGB32)
         if self.theme == "night":
             img.invertPixels()
         elif self.theme == "sepia":
             q = QPainter(img)
-            q.setCompositionMode(QPainter.CompositionMode_Multiply)
-            q.fillRect(img.rect(), QColor(246, 230, 196))
-            q.end()
+            if q.isActive():
+                try:
+                    q.setCompositionMode(QPainter.CompositionMode_Multiply)
+                    q.fillRect(img.rect(), QColor(246, 230, 196))
+                finally:
+                    q.end()
         pm = QPixmap.fromImage(img)
         self.cache[key] = pm
-        while len(self.cache) > 36:
+        while len(self.cache) > self.MAX_CACHE:
             self.cache.popitem(last=False)
         return pm
 
     def paintEvent(self, _):
         p = QPainter(self.viewport())
-        p.setRenderHint(QPainter.SmoothPixmapTransform)
-        p.fillRect(self.viewport().rect(), QColor(BACKGROUNDS[self.theme]))
-        if not self.doc or not self.row_offsets:
+        if not p.isActive():
             return
-        sy = self.verticalScrollBar().value()
-        sx = self.horizontalScrollBar().value()
-        vw, vh = self.viewport().width(), self.viewport().height()
-        z = self.zoom
-        row = max(0, bisect_right(self.row_offsets, sy) - 1)
-        rc = len(self.row_offsets)
-        while row < rc:
-            top = self.row_offsets[row] - sy
-            if top > vh:
-                break
-            ps = self._row_pages(row)
-            row_h = max(self.base[i][1] for i in ps) * z
-            if top + row_h >= 0:
-                for i in ps:
-                    w, h = self.base[i]
-                    pw, ph = w * z, h * z
-                    left = self._page_left(i, vw, sx)
-                    pm = self._pixmap(i)
-                    p.drawPixmap(QRectF(left, top, pw, ph), pm, QRectF(pm.rect()))
-                    self._draw_annotations(p, i, left, top)
-                    for k, r in enumerate(self.hits.get(i, [])):
-                        cur = self.current_hit == (i, k)
-                        p.fillRect(
-                            QRectF(left + r.x0 * z, top + r.y0 * z, r.width * z, r.height * z),
-                            QColor(255, 140, 0, 140) if cur else QColor(255, 225, 0, 110),
-                        )
-                    for r in self.sel_spans.get(i, []):
-                        p.fillRect(
-                            QRectF(left + r.x0 * z, top + r.y0 * z, r.width * z, r.height * z),
-                            QColor(70, 130, 255, 95),
-                        )
-            row += 1
+        try:
+            p.setRenderHint(QPainter.SmoothPixmapTransform)
+            bg = BACKGROUNDS.get(self.theme, BACKGROUNDS["night"])
+            p.fillRect(self.viewport().rect(), QColor(bg))
+            if not self.doc or not self.row_offsets:
+                return
+            sy = self.verticalScrollBar().value()
+            sx = self.horizontalScrollBar().value()
+            vw, vh = self.viewport().width(), self.viewport().height()
+            z = self.zoom
+            pal = THEMES.get(self.theme, THEMES["night"])
+            edge = QColor("#6E5F47") if self.theme == "sepia" else QColor(pal["border"])
+            row = max(0, bisect_right(self.row_offsets, sy) - 1)
+            rc = len(self.row_offsets)
+            while row < rc:
+                top = self.row_offsets[row] - sy
+                if top > vh:
+                    break
+                ps = self._row_pages(row)
+                row_h = max(self.base[i][1] for i in ps) * z
+                if top + row_h >= 0:
+                    for i in ps:
+                        w, h = self.base[i]
+                        pw, ph = w * z, h * z
+                        left = self._page_left(i, vw, sx)
+                        page_rect = QRectF(left, top, pw, ph)
+                        pm = self._pixmap(i)
+                        if not pm.isNull():
+                            p.drawPixmap(page_rect, pm, QRectF(pm.rect()))
+                        p.setPen(QPen(edge, 1))
+                        p.setBrush(Qt.NoBrush)
+                        p.drawRect(page_rect)
+                        self._draw_annotations(p, i, left, top)
+                        for k, r in enumerate(self.hits.get(i, [])):
+                            cur = self.current_hit == (i, k)
+                            p.fillRect(
+                                QRectF(left + r.x0 * z, top + r.y0 * z, r.width * z, r.height * z),
+                                QColor(255, 140, 0, 140) if cur else QColor(255, 225, 0, 110),
+                            )
+                        for r in self.sel_spans.get(i, []):
+                            p.fillRect(
+                                QRectF(left + r.x0 * z, top + r.y0 * z, r.width * z, r.height * z),
+                                QColor(70, 130, 255, 95),
+                            )
+                row += 1
+        finally:
+            p.end()

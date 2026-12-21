@@ -1,17 +1,22 @@
-"""Vista de biblioteca (tarjetas editoriales / portadas, categorías y búsqueda)."""
+"""Vista de biblioteca escalable (QListView + carga diferida de portadas)."""
 from __future__ import annotations
 
 import re
+import time
+from collections import OrderedDict
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QSettings, QSize, QTimer, QUrl, Qt, Signal
-from PySide6.QtGui import QColor, QDesktopServices, QIcon, QPainter, QPen
+from PySide6.QtCore import (
+    QAbstractListModel, QEvent, QModelIndex, QSettings,
+    QSize, QTimer, QUrl, Qt, Signal,
+)
+from PySide6.QtGui import QColor, QDesktopServices, QIcon, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
-    QApplication, QButtonGroup, QComboBox, QFileDialog,
-    QFrame, QHBoxLayout, QInputDialog, QLabel,
-    QLineEdit, QListWidget, QListWidgetItem, QMenu,
-    QMessageBox, QSplitter, QToolButton,
-    QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
+    QAbstractItemView, QApplication, QButtonGroup, QComboBox,
+    QFileDialog, QFrame, QHBoxLayout, QInputDialog,
+    QLabel, QLineEdit, QListView, QMenu,
+    QMessageBox, QSplitter, QToolButton, QTreeWidget,
+    QTreeWidgetItem, QVBoxLayout, QWidget,
 )
 
 from config import (
@@ -32,6 +37,143 @@ from ui.card_delegate import (
     ROLE_META,
     ROLE_PATH,
 )
+
+_MAX_COVER_CACHE = 320
+_COVER_BUDGET_S = 0.012  # ~12 ms por tick para mantener scroll fluido
+
+
+class _LibraryModel(QAbstractListModel):
+    """Modelo ligero para 1,000+ documentos con metadatos y portadas bajo demanda."""
+
+    def __init__(self, library: "Library", parent=None):
+        super().__init__(parent)
+        self._lib = library
+        self._rows: list = []
+        self._show_add_card = False
+        self._row_by_path: dict[str, int] = {}
+        self._meta_cache: dict[int, dict] = {}
+        self._tip_cache: dict[int, str] = {}
+        self._display_cache: dict[int, str] = {}
+
+    def set_rows(self, rows: list, show_add_card: bool):
+        self.beginResetModel()
+        self._rows = list(rows)
+        self._show_add_card = bool(show_add_card)
+        self._row_by_path = {r["path"]: i for i, r in enumerate(self._rows)}
+        self._meta_cache.clear()
+        self._tip_cache.clear()
+        self._display_cache.clear()
+        self.endResetModel()
+
+    def clear_view_caches(self):
+        self._meta_cache.clear()
+        self._tip_cache.clear()
+        self._display_cache.clear()
+
+    def row_at(self, row: int):
+        if 0 <= row < len(self._rows):
+            return self._rows[row]
+        return None
+
+    def row_for_path(self, path: str) -> int:
+        return self._row_by_path.get(path, -1)
+
+    def rowCount(self, parent: QModelIndex = QModelIndex()) -> int:
+        if parent.isValid():
+            return 0
+        return len(self._rows) + (1 if self._show_add_card else 0)
+
+    def is_add_card(self, row: int) -> bool:
+        return self._show_add_card and row == len(self._rows)
+
+    def flags(self, index: QModelIndex):
+        if not index.isValid():
+            return Qt.NoItemFlags
+        if self.is_add_card(index.row()):
+            return Qt.ItemIsEnabled
+        return Qt.ItemIsEnabled | Qt.ItemIsSelectable
+
+    def _get_meta(self, row_idx: int) -> dict:
+        meta = self._meta_cache.get(row_idx)
+        if meta is None:
+            r = self._rows[row_idx]
+            exists, _has_pdf, _mtime = self._lib._fs_info(r["path"], r["custom_cover"] or "")
+            meta = self._lib._build_card_meta(r, exists)
+            self._meta_cache[row_idx] = meta
+        return meta
+
+    def _get_tip(self, row_idx: int) -> str:
+        tip = self._tip_cache.get(row_idx)
+        if tip is None:
+            r = self._rows[row_idx]
+            exists, _has_pdf, _mtime = self._lib._fs_info(r["path"], r["custom_cover"] or "")
+            tip = self._lib._build_tooltip(r, exists)
+            self._tip_cache[row_idx] = tip
+        return tip
+
+    def _get_display(self, row_idx: int) -> str:
+        text = self._display_cache.get(row_idx)
+        if text is None:
+            r = self._rows[row_idx]
+            exists, has_pdf, _mtime = self._lib._fs_info(r["path"], r["custom_cover"] or "")
+            if not exists:
+                text = r["title"] + "\n(archivo no encontrado)"
+            else:
+                ext = Path(r["path"]).suffix.lower()
+                if ext in TEXT_EXTS:
+                    second = "Archivo LaTeX · PDF listo" if has_pdf else "Archivo LaTeX"
+                else:
+                    pct = int(round(float(r["progress"] or 0.0) * 100))
+                    second = f"{pct} % leído" if pct else "Sin empezar"
+                meta_bits = [b for b in (r["subject"], r["semester"]) if b]
+                if meta_bits:
+                    second += "\n" + " · ".join(meta_bits)
+                text = r["title"] + "\n" + second
+            self._display_cache[row_idx] = text
+        return text
+
+    def data(self, index: QModelIndex, role: int = Qt.DisplayRole):
+        if not index.isValid():
+            return None
+        row_idx = index.row()
+
+        if self.is_add_card(row_idx):
+            if role == ROLE_IS_ADD_CARD:
+                return True
+            if role == Qt.ToolTipRole:
+                return "Agregar archivos o carpeta a la biblioteca"
+            return None
+
+        if row_idx < 0 or row_idx >= len(self._rows):
+            return None
+
+        r = self._rows[row_idx]
+        if role == ROLE_IS_ADD_CARD:
+            return False
+        if role == ROLE_PATH:
+            return r["path"]
+        if role == ROLE_META:
+            return self._get_meta(row_idx)
+        if role == ROLE_COVER:
+            return self._lib._get_cover_pixmap(r, with_badge=False)
+        if role == Qt.DecorationRole:
+            return QIcon(self._lib._get_cover_pixmap(r, with_badge=True))
+        if role == Qt.DisplayRole:
+            return self._get_display(row_idx)
+        if role == Qt.ToolTipRole:
+            return self._get_tip(row_idx)
+        if role == Qt.ForegroundRole:
+            exists, _has_pdf, _mtime = self._lib._fs_info(r["path"], r["custom_cover"] or "")
+            if not exists:
+                pal = THEMES.get(self._lib._theme, THEMES["night"])
+                return QColor(pal["text_muted"])
+        return None
+
+    def notify_cover_ready(self, path: str):
+        row_idx = self._row_by_path.get(path, -1)
+        if row_idx >= 0:
+            idx = self.index(row_idx, 0)
+            self.dataChanged.emit(idx, idx, [ROLE_COVER, Qt.DecorationRole])
 
 
 class Library(QWidget):
@@ -58,11 +200,22 @@ class Library(QWidget):
         super().__init__()
         self.store = store
         self._settings = QSettings("lumen", "lumen")
-        self._scaled_covers: dict[tuple, QPixmap] = {}
+        self._scaled_covers: OrderedDict[tuple, QPixmap] = OrderedDict()
+        self._icon_covers: OrderedDict[tuple, QPixmap] = OrderedDict()
+        self._placeholders: dict[str, QPixmap] = {}
+        self._fs_cache: dict[tuple[str, str], tuple[bool, bool, int]] = {}
+        self._cover_queue: list[tuple[str, str, str, int, str]] = []
+        self._cover_queued: set[tuple[str, str, int, str]] = set()
+        self._cover_timer = QTimer(self)
+        self._cover_timer.setSingleShot(True)
+        self._cover_timer.setInterval(0)
+        self._cover_timer.timeout.connect(self._drain_cover_queue)
+
         self._search_timer = QTimer(self)
         self._search_timer.setSingleShot(True)
         self._search_timer.setInterval(150)
-        self._search_timer.timeout.connect(self.refresh)
+        self._search_timer.timeout.connect(lambda: self.refresh(reload_fs=False))
+
         self.current_filter = self.FILTER_ALL
         self._type_filter = "all"
         saved_mode = self._settings.value("library/view_mode", "cards")
@@ -70,6 +223,7 @@ class Library(QWidget):
         self._theme = "night"
         self._ready = False
         self._collection_paths_cache: set[str] = set()
+        self._last_grid_size = QSize()
 
         # --- barra lateral: cabecera + árbol de filtros + pie de utilidades ---
         self.sidebar = QFrame()
@@ -181,7 +335,6 @@ class Library(QWidget):
         self.theme_btn.setToolButtonStyle(Qt.ToolButtonIconOnly)
         self.theme_btn.setToolTip("Cambiar tema: Noche / Día (T)")
 
-        # Selector segmentado: Tarjetas (Opción 1) | Portadas (clásica)
         self.view_toggle = QFrame()
         self.view_toggle.setObjectName("viewModeToggle")
         vt_lay = QHBoxLayout(self.view_toggle)
@@ -249,7 +402,7 @@ class Library(QWidget):
         top.addWidget(self.view_toggle)
         top.addWidget(self.add_btn)
 
-        # --- encabezado editorial: título/subtítulo a la izquierda, chips a la derecha ---
+        # --- encabezado editorial ---
         self.filter_lbl = QLabel("Tu biblioteca")
         self.filter_lbl.setObjectName("libraryTitle")
         self.subtitle_lbl = QLabel("Ordenada por materias, semestres, etiquetas y tareas pendientes")
@@ -294,15 +447,18 @@ class Library(QWidget):
         header_row.addLayout(head_text, 1)
         header_row.addWidget(self._type_bar, 0, Qt.AlignVCenter)
 
-        # --- cuadrícula ---
-        self.list = QListWidget()
+        # --- cuadrícula virtualizada ---
+        self._model = _LibraryModel(self, self)
+        self.list = QListView()
         self.list.setObjectName("libraryGrid")
-        self.list.setViewMode(QListWidget.IconMode)
+        self.list.setModel(self._model)
+        self.list.setViewMode(QListView.IconMode)
         self.list.setTextElideMode(Qt.ElideRight)
-        self.list.setResizeMode(QListWidget.Adjust)
-        self.list.setMovement(QListWidget.Static)
+        self.list.setResizeMode(QListView.Adjust)
+        self.list.setMovement(QListView.Static)
         self.list.setWordWrap(True)
         self.list.setUniformItemSizes(True)
+        self.list.setSelectionMode(QAbstractItemView.SingleSelection)
         self.list.setContextMenuPolicy(Qt.CustomContextMenu)
         self.list.viewport().setAttribute(Qt.WA_Hover, True)
         self.list.viewport().setMouseTracking(True)
@@ -311,9 +467,7 @@ class Library(QWidget):
         self._default_delegate = self.list.itemDelegate()
         self._card_delegate = BookCardDelegate(theme=self._theme, parent=self.list)
 
-        self.empty = QLabel(
-            "Ningún libro coincide con este filtro o búsqueda."
-        )
+        self.empty = QLabel("Ningún libro coincide con este filtro o búsqueda.")
         self.empty.setObjectName("mutedInfo")
         self.empty.setAlignment(Qt.AlignCenter)
 
@@ -342,16 +496,142 @@ class Library(QWidget):
         b_study.clicked.connect(self.studyReviewRequested)
         self.theme_btn.clicked.connect(self.themeRequested)
         self.search.textChanged.connect(lambda _t: self._search_timer.start())
-        self.sort.currentIndexChanged.connect(self.refresh)
-        self.list.itemActivated.connect(self._on_item_activated)
-        self.list.itemClicked.connect(self._on_item_clicked)
+        self.sort.currentIndexChanged.connect(lambda _i: self.refresh(reload_fs=False))
+        self.list.activated.connect(self._on_index_activated)
+        self.list.clicked.connect(self._on_index_clicked)
         self.list.customContextMenuRequested.connect(self._menu)
 
         self.split = split
         self._apply_view_mode_setup()
         self.set_theme(self._theme)
-        self.refresh()
+        self.refresh(reload_fs=False)
         self._ready = True
+
+    # --- caché lazy de sistema de archivos y portadas (LRU) ---
+    def _fs_info(self, path: str, custom: str) -> tuple[bool, bool, int]:
+        key = (path, custom)
+        cached = self._fs_cache.get(key)
+        if cached is not None:
+            return cached
+        p = Path(path)
+        exists = p.exists()
+        has_pdf = p.with_suffix(".pdf").exists() if (exists and p.suffix.lower() in TEXT_EXTS) else False
+        try:
+            cover_mtime = Path(custom).stat().st_mtime_ns if custom else 0
+        except OSError:
+            cover_mtime = 0
+        info = (exists, has_pdf, cover_mtime)
+        self._fs_cache[key] = info
+        return info
+
+    def _placeholder_pixmap(self) -> QPixmap:
+        pm = self._placeholders.get(self._theme)
+        if pm is None:
+            pal = THEMES.get(self._theme, THEMES["night"])
+            pm = QPixmap(150, 210)
+            pm.fill(QColor(pal["surface"]))
+            bp = QPainter(pm)
+            bp.setPen(QColor(pal["border"]))
+            bp.drawRect(0, 0, pm.width() - 1, pm.height() - 1)
+            bp.end()
+            self._placeholders[self._theme] = pm
+        return pm
+
+    @staticmethod
+    def _lru_get(cache: OrderedDict, key):
+        val = cache.get(key)
+        if val is not None:
+            cache.move_to_end(key)
+        return val
+
+    @staticmethod
+    def _lru_put(cache: OrderedDict, key, val):
+        cache[key] = val
+        cache.move_to_end(key)
+        while len(cache) > _MAX_COVER_CACHE:
+            cache.popitem(last=False)
+
+    def _is_row_visible(self, row_idx: int) -> bool:
+        if row_idx < 0 or not self.list.isVisible():
+            return False
+        idx = self._model.index(row_idx, 0)
+        if not idx.isValid():
+            return False
+        return self.list.viewport().rect().intersects(self.list.visualRect(idx))
+
+    def _get_cover_pixmap(self, r, with_badge: bool) -> QPixmap:
+        path = r["path"]
+        custom = r["custom_cover"] or ""
+        _exists, _has_pdf, cover_mtime = self._fs_info(path, custom)
+        cache_key = (path, custom, cover_mtime, r["title"])
+        pm = self._lru_get(self._scaled_covers, cache_key)
+        if pm is None:
+            if cache_key not in self._cover_queued:
+                self._cover_queued.add(cache_key)
+                self._cover_queue.append((path, custom, r["title"], cover_mtime, self._theme))
+                if not self._cover_timer.isActive():
+                    self._cover_timer.start()
+            return self._placeholder_pixmap()
+
+        if not with_badge or not self._is_pending(r):
+            return pm
+
+        state = "overdue" if is_overdue(r["due_date"]) else "task"
+        icon_key = (cache_key, state)
+        badged = self._lru_get(self._icon_covers, icon_key)
+        if badged is None:
+            pal = THEMES.get(self._theme, THEMES["night"])
+            badged = pm.copy()
+            bp = QPainter(badged)
+            bp.setRenderHint(QPainter.Antialiasing)
+            bp.setBrush(QColor("#D94444") if state == "overdue" else QColor("#E8A838"))
+            bp.setPen(QPen(QColor(pal["surface"]), 2))
+            bp.drawEllipse(badged.width() - 20, 6, 14, 14)
+            bp.end()
+            self._lru_put(self._icon_covers, icon_key, badged)
+        return badged
+
+    def _drain_cover_queue(self):
+        if not self.list.isVisible():
+            self._cover_queue.clear()
+            self._cover_queued.clear()
+            return
+        pal = THEMES.get(self._theme, THEMES["night"])
+        border_color = QColor(pal["border"])
+        t0 = time.perf_counter()
+
+        while self._cover_queue and (time.perf_counter() - t0) < _COVER_BUDGET_S:
+            path, custom, title, cover_mtime, queued_theme = self._cover_queue.pop()
+            cache_key = (path, custom, cover_mtime, title)
+            self._cover_queued.discard(cache_key)
+            if queued_theme != self._theme:
+                continue
+            if cache_key in self._scaled_covers:
+                continue
+            row_idx = self._model.row_for_path(path)
+            if not self._is_row_visible(row_idx):
+                continue
+            try:
+                raw = make_cover(path, title, custom)
+                scaled = raw.scaled(150, 210, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+                bp = QPainter(scaled)
+                bp.setPen(border_color)
+                bp.drawRect(0, 0, scaled.width() - 1, scaled.height() - 1)
+                bp.end()
+                self._lru_put(self._scaled_covers, cache_key, scaled)
+            except Exception:
+                self._lru_put(self._scaled_covers, cache_key, self._placeholder_pixmap())
+            self._model.notify_cover_ready(path)
+
+        if self._cover_queue:
+            self._cover_timer.start()
+
+    def _purge_path_caches(self, path: str):
+        self._fs_cache = {k: v for k, v in self._fs_cache.items() if k[0] != path}
+        for k in [k for k in self._scaled_covers if k[0] == path]:
+            self._scaled_covers.pop(k, None)
+        for k in [k for k in self._icon_covers if k[0][0] == path]:
+            self._icon_covers.pop(k, None)
 
     # --- sidebar colapsable ---
     def is_sidebar_visible(self) -> bool:
@@ -377,13 +657,14 @@ class Library(QWidget):
         self.btn_mode_cards.setChecked(mode == "cards")
         self.btn_mode_covers.setChecked(mode == "covers")
         self._apply_view_mode_setup()
-        self.refresh()
+        self.refresh(reload_fs=False)
         self.viewModeChanged.emit(mode)
 
     def _apply_view_mode_setup(self):
         self.list.setProperty("viewMode", self._view_mode)
         self.list.style().unpolish(self.list)
         self.list.style().polish(self.list)
+        self._last_grid_size = QSize()
         if self._view_mode == "cards":
             self.list.setItemDelegate(self._card_delegate)
             self.list.setSpacing(0)
@@ -391,7 +672,9 @@ class Library(QWidget):
         else:
             self.list.setItemDelegate(self._default_delegate)
             self.list.setIconSize(QSize(150, 210))
-            self.list.setGridSize(QSize(178, 300))
+            gs = QSize(178, 300)
+            self.list.setGridSize(gs)
+            self._last_grid_size = gs
             self.list.setSpacing(6)
 
     def _sync_grid_metrics(self):
@@ -400,8 +683,11 @@ class Library(QWidget):
         avail = max(CARD_MIN_CELL_W, self.list.viewport().width() - 8)
         cols = max(1, avail // CARD_MIN_CELL_W)
         cell_w = avail // cols
-        self._card_delegate.set_cell_width(cell_w)
-        self.list.setGridSize(QSize(max(CARD_MIN_CELL_W, min(420, cell_w)), CARD_CELL_HEIGHT))
+        new_size = QSize(max(CARD_MIN_CELL_W, min(420, cell_w)), CARD_CELL_HEIGHT)
+        if new_size != self._last_grid_size:
+            self._last_grid_size = new_size
+            self._card_delegate.set_cell_width(new_size.width())
+            self.list.setGridSize(new_size)
 
     def eventFilter(self, obj, event):
         if obj is self.list.viewport() and event.type() == QEvent.Resize:
@@ -409,12 +695,12 @@ class Library(QWidget):
                 self._sync_grid_metrics()
         return super().eventFilter(obj, event)
 
-    def _show_add_menu(self, item: QListWidgetItem | None = None):
+    def _show_add_menu(self, index: QModelIndex | None = None):
         m = QMenu(self)
         a_files = m.addAction("Agregar archivos…")
         a_folder = m.addAction("Agregar carpeta…")
-        if item is not None:
-            rect = self.list.visualItemRect(item)
+        if index is not None and index.isValid():
+            rect = self.list.visualRect(index)
             pos = self.list.viewport().mapToGlobal(rect.center())
         else:
             pos = self.mapToGlobal(self.rect().center())
@@ -424,17 +710,14 @@ class Library(QWidget):
         elif chosen is a_folder:
             self.addFolderRequested.emit()
 
-    def _on_item_clicked(self, item: QListWidgetItem):
-        if item and item.data(ROLE_IS_ADD_CARD):
-            self._show_add_menu(item)
+    def _on_index_clicked(self, index: QModelIndex):
+        if index.isValid() and index.data(ROLE_IS_ADD_CARD):
+            self._show_add_menu(index)
 
-    def _on_item_activated(self, item: QListWidgetItem):
-        if not item:
+    def _on_index_activated(self, index: QModelIndex):
+        if not index.isValid() or index.data(ROLE_IS_ADD_CARD):
             return
-        if item.data(ROLE_IS_ADD_CARD):
-            self._show_add_menu(item)
-            return
-        path = item.data(ROLE_PATH)
+        path = index.data(ROLE_PATH)
         if path:
             self.detailRequested.emit(path)
 
@@ -468,9 +751,10 @@ class Library(QWidget):
         except ValueError as ex:
             QMessageBox.warning(self, APP, str(ex))
             return
-        self._scaled_covers = {k: v for k, v in self._scaled_covers.items() if k[0] != old_path}
+        self._purge_path_caches(old_path)
+        self._purge_path_caches(resolved)
         self.rebuild_filters()
-        self.refresh()
+        self.refresh(reload_fs=False)
         win = self.window()
         if hasattr(win, "statusBar"):
             win.statusBar().showMessage(f"Libro reubicado: {Path(resolved).name}", 4500)
@@ -503,7 +787,10 @@ class Library(QWidget):
         self.rebuild_filters()
         if self._ready and prev != theme:
             self._scaled_covers.clear()
-            self.refresh()
+            self._icon_covers.clear()
+            self._cover_queue.clear()
+            self._cover_queued.clear()
+            self._model.clear_view_caches()
         self.list.viewport().update()
 
     # --- filtros ---
@@ -592,13 +879,13 @@ class Library(QWidget):
             if ok and name.strip():
                 self.store.add_collection(name, None)
                 self.rebuild_filters()
-                self.refresh()
+                self.refresh(reload_fs=False)
         elif a_new_sub and chosen is a_new_sub:
             name, ok = QInputDialog.getText(self, "Añadir subcarpeta", "Nombre (ej. Clásicos, Ligeras):")
             if ok and name.strip():
                 self.store.add_collection(name, val)
                 self.rebuild_filters()
-                self.refresh()
+                self.refresh(reload_fs=False)
         elif a_ren and chosen is a_ren:
             name, ok = QInputDialog.getText(self, "Renombrar", "Nuevo nombre:", text=cur_label)
             if ok and name.strip():
@@ -606,7 +893,7 @@ class Library(QWidget):
                 if self.current_filter == ("collection", val):
                     self.filter_lbl.setText(f"Categoría: {name.strip()}")
                 self.rebuild_filters()
-                self.refresh()
+                self.refresh(reload_fs=False)
         elif a_del and chosen is a_del:
             if QMessageBox.question(
                 self, "Eliminar carpeta",
@@ -618,7 +905,7 @@ class Library(QWidget):
                     self.current_filter = self.FILTER_ALL
                     self.filter_lbl.setText("Tu biblioteca")
                 self.rebuild_filters()
-                self.refresh()
+                self.refresh(reload_fs=False)
 
     def _select_filter(self, it, _col=0):
         data = it.data(0, Qt.UserRole)
@@ -638,7 +925,7 @@ class Library(QWidget):
             self.filter_lbl.setText(f"Categoría: {label}")
         else:
             self.filter_lbl.setText(f"{names[kind]}: {value}")
-        self.refresh()
+        self.refresh(reload_fs=False)
 
     @staticmethod
     def _is_pending(r) -> bool:
@@ -682,7 +969,7 @@ class Library(QWidget):
         if self._type_filter == kind:
             return
         self._type_filter = kind
-        self.refresh()
+        self.refresh(reload_fs=False)
 
     def _update_type_chip_counts(self, base_rows):
         counts = {"all": len(base_rows), "pdf": 0, "tex": 0, "pending": 0, "books": 0, "other": 0}
@@ -718,12 +1005,23 @@ class Library(QWidget):
             return rows
         return [r for r in rows if self._row_matches_type(r, self._type_filter)]
 
+    def _build_tooltip(self, r, exists: bool) -> str:
+        path = r["path"]
+        parts = [r["title"]]
+        if r["author"]:
+            parts.append(r["author"])
+        if self._is_pending(r):
+            overdue = is_overdue(r["due_date"])
+            parts.append(f"Tarea vencida: {r['task_desc']}" if overdue else f"Tarea pendiente: {r['task_desc']}")
+        parts.append(path if exists else f"{path}\nNo encontrado — clic derecho: Reubicar archivo…")
+        return "\n".join(parts)
+
     def _build_card_meta(self, r, exists: bool) -> dict:
         path = r["path"]
         p = Path(path)
         ext = p.suffix.lower()
         is_tex = ext in TEXT_EXTS
-        has_pdf = p.with_suffix(".pdf").exists() if is_tex else False
+        _ex, has_pdf, _mt = self._fs_info(path, r["custom_cover"] or "") if is_tex else (exists, False, 0)
         pct = int(round(float(r["progress"] or 0.0) * 100))
 
         if ext in PDF_EXTS:
@@ -789,11 +1087,11 @@ class Library(QWidget):
             "missing": not exists,
         }
 
-    def refresh(self, *_):
-        pal = THEMES.get(self._theme, THEMES["night"])
-        border_color = QColor(pal["border"])
-        surface_color = QColor(pal["surface"])
-        muted_color = QColor(pal["text_muted"])
+    def refresh(self, *_, reload_fs: bool = True):
+        if reload_fs:
+            self._fs_cache.clear()
+        self._cover_queue.clear()
+        self._cover_queued.clear()
 
         all_rows = self.store.all()
         base_rows = self._base_visible_rows(all_rows)
@@ -808,85 +1106,14 @@ class Library(QWidget):
             3: lambda r: -r["added"],
         }
         rows.sort(key=keys[self.sort.currentIndex()])
-        self.list.clear()
-
-        for r in rows:
-            path = r["path"]
-            exists = Path(path).exists()
-            custom = r["custom_cover"] or ""
-            try:
-                cover_mtime = Path(custom).stat().st_mtime_ns if custom else 0
-            except OSError:
-                cover_mtime = 0
-            cache_key = (path, custom, cover_mtime, r["title"])
-            if cache_key not in self._scaled_covers:
-                raw = make_cover(path, r["title"], custom)
-                scaled = raw.scaled(150, 210, Qt.KeepAspectRatio, Qt.SmoothTransformation)
-                bp = QPainter(scaled)
-                bp.setPen(border_color)
-                bp.drawRect(0, 0, scaled.width() - 1, scaled.height() - 1)
-                bp.end()
-                self._scaled_covers[cache_key] = scaled
-            pm = self._scaled_covers[cache_key]
-
-            task_tip = ""
-            pending = self._is_pending(r)
-            if pending:
-                overdue = is_overdue(r["due_date"])
-                task_tip = f"Tarea vencida: {r['task_desc']}" if overdue else f"Tarea pendiente: {r['task_desc']}"
-
-            tip_parts = [r["title"]]
-            if r["author"]:
-                tip_parts.append(r["author"])
-            if task_tip:
-                tip_parts.append(task_tip)
-            tip_parts.append(path if exists else f"{path}\nNo encontrado — clic derecho: Reubicar archivo…")
-
-            if self._view_mode == "cards":
-                it = QListWidgetItem()
-                it.setData(ROLE_PATH, path)
-                it.setData(ROLE_COVER, pm)
-                it.setData(ROLE_META, self._build_card_meta(r, exists))
-                it.setToolTip("\n".join(tip_parts))
-            else:
-                cover_pm = pm
-                if pending:
-                    cover_pm = pm.copy()
-                    bp = QPainter(cover_pm)
-                    bp.setRenderHint(QPainter.Antialiasing)
-                    overdue = is_overdue(r["due_date"])
-                    bp.setBrush(QColor("#D94444") if overdue else QColor("#E8A838"))
-                    bp.setPen(QPen(surface_color, 2))
-                    bp.drawEllipse(cover_pm.width() - 20, 6, 14, 14)
-                    bp.end()
-                ext = Path(path).suffix.lower()
-                if ext in TEXT_EXTS:
-                    has_pdf = Path(path).with_suffix(".pdf").exists()
-                    second = "Archivo LaTeX · PDF listo" if has_pdf else "Archivo LaTeX"
-                else:
-                    pct = int(round(r["progress"] * 100))
-                    second = f"{pct} % leído" if pct else "Sin empezar"
-                meta_bits = [b for b in (r["subject"], r["semester"]) if b]
-                if meta_bits:
-                    second += "\n" + " · ".join(meta_bits)
-                text = r["title"] + ("\n(archivo no encontrado)" if not exists else "\n" + second)
-                it = QListWidgetItem(QIcon(cover_pm), text)
-                it.setData(ROLE_PATH, path)
-                it.setToolTip("\n".join(tip_parts))
-                if not exists:
-                    it.setFlags(Qt.ItemIsEnabled | Qt.ItemIsSelectable)
-                    it.setForeground(muted_color)
-
-            self.list.addItem(it)
 
         has = bool(all_rows)
         filter_empty = has and not rows
-        if self._view_mode == "cards" and not filter_empty:
-            add_item = QListWidgetItem()
-            add_item.setData(ROLE_IS_ADD_CARD, True)
-            add_item.setFlags(Qt.ItemIsEnabled)
-            add_item.setToolTip("Agregar archivos o carpeta a la biblioteca")
-            self.list.addItem(add_item)
+        show_add_card = (self._view_mode == "cards" and not filter_empty)
+
+        self._model.set_rows(rows, show_add_card=show_add_card)
+
+        if show_add_card:
             self.empty.setVisible(False)
             self.list.setVisible(True)
             self._sync_grid_metrics()
@@ -901,13 +1128,13 @@ class Library(QWidget):
 
     def _refresh_after_collection_toggle(self):
         self.rebuild_filters()
-        self.refresh()
+        self.refresh(reload_fs=False)
 
     def _menu(self, pos):
-        it = self.list.itemAt(pos)
-        if not it or it.data(ROLE_IS_ADD_CARD):
+        idx = self.list.indexAt(pos)
+        if not idx.isValid() or idx.data(ROLE_IS_ADD_CARD):
             return
-        path = it.data(ROLE_PATH)
+        path = idx.data(ROLE_PATH)
         m = QMenu(self)
         exists = Path(path).exists()
         ext = Path(path).suffix.lower()
@@ -949,7 +1176,7 @@ class Library(QWidget):
             a_dir = None
 
         a_rm = m.addAction("Quitar de la biblioteca")
-        act = m.exec(self.list.mapToGlobal(pos))
+        act = m.exec(self.list.viewport().mapToGlobal(pos))
         if act is None:
             return
         if act == a_relocate:
@@ -985,6 +1212,6 @@ class Library(QWidget):
             if resp != QMessageBox.Yes:
                 return
             self.store.remove(path)
-            self._scaled_covers = {k: v for k, v in self._scaled_covers.items() if k[0] != path}
+            self._purge_path_caches(path)
             self.rebuild_filters()
-            self.refresh()
+            self.refresh(reload_fs=False)

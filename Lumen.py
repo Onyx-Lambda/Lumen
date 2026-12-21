@@ -5,8 +5,8 @@ PDF · EPUB · MOBI · FB2 · XPS · CBZ · TXT
 Dependencias:  pip install pymupdf PySide6
 Opcionales:    matplotlib (fórmulas sin LaTeX), TeX Live (xelatex/pdflatex, fórmulas con
                macros y entornos) y tesseract-ocr (OCR de PDFs escaneados)
-Uso:           python3 Lumen_A1.py [archivo ...]
-               LUMEN_FONT_PX=15 python3 Lumen_A1.py   (cambia tamaño base de fuente)
+Uso:           python3 Lumen.py [archivo ...]
+               LUMEN_FONT_PX=15 python3 Lumen.py   (cambia tamaño base de fuente)
 Pruebas:       python3 -m pytest test          (la lógica pura vive en lumen_core.py)
 """
 from __future__ import annotations

@@ -1,16 +1,18 @@
 """Diálogos de notas, detalles de libro, búsqueda global y repaso."""
 from __future__ import annotations
 
-import re
+import codecs
 import html
+import re
 import time
 from pathlib import Path
 
-from PySide6.QtCore import QDate, QThreadPool, QTimer, Qt, Signal
+from PySide6.QtCore import QDate, QEvent, QThreadPool, QTimer, Qt, Signal
+from PySide6.QtGui import QColor, QFont, QFontDatabase, QSyntaxHighlighter, QTextCharFormat
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QDateEdit,
     QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
-    QHBoxLayout, QLabel, QLineEdit, QListWidget,
+    QHBoxLayout, QHeaderView, QLabel, QLineEdit, QListWidget,
     QListWidgetItem, QMessageBox, QPlainTextEdit, QPushButton,
     QSplitter, QTabWidget, QTextBrowser, QTreeWidget,
     QTreeWidgetItem, QVBoxLayout, QWidget,
@@ -26,7 +28,6 @@ from lumen_core import (
 from store import Store
 from theme import THEMES
 from workers import _FetchMetaTask, _NoteRenderTask
-from PySide6.QtGui import QColor, QFont, QFontDatabase, QSyntaxHighlighter, QTextCharFormat
 
 
 class NoteDialog(QDialog):
@@ -44,8 +45,11 @@ class NoteDialog(QDialog):
         q.setWordWrap(True)
         q.setObjectName("noteQuote")
         self.edit = QPlainTextEdit()
-        self.edit.setPlaceholderText("Escribe tu nota… Puedes usar $E=mc^2$ o $$\\int_a^b f(x)\\,dx$$")
+        self.edit.setPlaceholderText(
+            "Escribe tu nota… Puedes usar $E=mc^2$ o $$\\int_a^b f(x)\\,dx$$ (Ctrl+Enter para guardar)"
+        )
         self.edit.setPlainText(note)
+        self.edit.installEventFilter(self)
 
         self.preview_lbl = QLabel("Vista previa (LaTeX):")
         self.preview_lbl.setObjectName("mutedSmall")
@@ -69,6 +73,17 @@ class NoteDialog(QDialog):
         lay.addWidget(self.preview)
         lay.addWidget(bb)
         self.edit.setFocus()
+
+    def eventFilter(self, obj, event) -> bool:
+        if (
+            obj is self.edit
+            and event.type() == QEvent.KeyPress
+            and event.key() in (Qt.Key_Return, Qt.Key_Enter)
+            and bool(event.modifiers() & Qt.ControlModifier)
+        ):
+            self.accept()
+            return True
+        return super().eventFilter(obj, event)
 
     def _cancel_renders(self):
         self._alive = False
@@ -107,13 +122,12 @@ class NoteDialog(QDialog):
         return self.edit.toPlainText().strip()
 
 
-
 class _TexSourceHighlighter(QSyntaxHighlighter):
     """Resaltado ligero de sintaxis LaTeX compatible con temas Noche y Día."""
 
     def __init__(self, doc, day_mode: bool = False):
         super().__init__(doc)
-        self._rules: list[tuple[re.Pattern, QTextCharFormat, bool]] = []
+        self._rules: list[tuple[re.Pattern, QTextCharFormat, str | None]] = []
 
         def fmt(hex_color: str, bold: bool = False, italic: bool = False) -> QTextCharFormat:
             f = QTextCharFormat()
@@ -125,26 +139,38 @@ class _TexSourceHighlighter(QSyntaxHighlighter):
             return f
 
         if day_mode:
-            c_cmd, c_com, c_math, c_brace = "#6E1423", "#6B7280", "#9A5B13", "#1E6073"
+            pal = THEMES["day"]
+            c_cmd, c_com, c_math, c_brace = pal["accent_fg"], pal["text_muted"], "#9A5B13", "#1E6073"
         else:
-            c_cmd, c_com, c_math, c_brace = "#E08E9C", "#8A8F98", "#E5C07B", "#7FB5B5"
+            pal = THEMES["night"]
+            c_cmd, c_com, c_math, c_brace = "#E08E9C", pal["text_muted"], "#E5C07B", "#7FB5B5"
 
-        self._rules.append((re.compile(r"\\[a-zA-Z@]+\*?"), fmt(c_cmd, bold=True), False))
-        self._rules.append((re.compile(r"\$\$[^$]*\$\$|\$[^$]*\$"), fmt(c_math), False))
-        self._rules.append((re.compile(r"[{}]"), fmt(c_brace), False))
+        self._rules.append((re.compile(r"\\[a-zA-Z@]+\*?"), fmt(c_cmd, bold=True), None))
+        # Matemáticas respetando \$ y \\$ antes del delimitador
+        self._rules.append((
+            re.compile(r"\$\$(?:\\.|[^$\\])*\$\$|(?<!\\)(?:\\\\)*\$(?:\\.|[^$\\])+\$"),
+            fmt(c_math),
+            "dollar",
+        ))
+        self._rules.append((re.compile(r"[{}]"), fmt(c_brace), None))
         # Comentarios % al final de línea (respetando \% y \\% correctamente)
-        self._rules.append((re.compile(r"(?<!\\)(?:\\\\)*%.*$"), fmt(c_com, italic=True), True))
+        self._rules.append((re.compile(r"(?<!\\)(?:\\\\)*%.*$"), fmt(c_com, italic=True), "comment"))
 
     def highlightBlock(self, text: str):
-        for rx, tf, is_comment in self._rules:
+        for rx, tf, marker in self._rules:
             for m in rx.finditer(text):
                 start, end = m.span()
-                if is_comment:
+                if marker == "comment":
                     idx = text.find("%", start, end)
+                    if idx >= 0:
+                        start = idx
+                elif marker == "dollar":
+                    idx = text.find("$", start, end)
                     if idx >= 0:
                         start = idx
                 if end > start:
                     self.setFormat(start, end - start, tf)
+
 
 class BookDetailDialog(QDialog):
     readRequested = Signal(str)
@@ -156,6 +182,8 @@ class BookDetailDialog(QDialog):
         self.store = store
         self.path = path
         self.row = store.get(path)
+        if self.row is None:
+            raise ValueError(f"No se encontró el documento en la biblioteca: {path}")
         self._cover_path = self.row["custom_cover"] or ""
         self._is_text = Path(path).suffix.lower() in TEXT_EXTS
         self._sibling_pdf = ""
@@ -169,6 +197,7 @@ class BookDetailDialog(QDialog):
         self._refresh_cover()
         b_cover = QPushButton("Cambiar portada…")
         b_cover.setFixedWidth(150)
+        b_cover.setAutoDefault(False)
         b_cover.clicked.connect(self._pick_cover)
         cover_col = QVBoxLayout()
         cover_col.addWidget(self.cover_lbl, 0, Qt.AlignHCenter)
@@ -183,9 +212,11 @@ class BookDetailDialog(QDialog):
         self.bibkey_e = QLineEdit(self.row["bibkey"] or "")
         self.bibkey_e.setPlaceholderText("auto si se deja vacío")
         b_gen_bib = QPushButton("Generar")
+        b_gen_bib.setAutoDefault(False)
         b_gen_bib.setToolTip("Genera una clave BibTeX a partir de autor, año y título")
         b_gen_bib.clicked.connect(self._generate_bibkey)
         b_copy_bib = QPushButton("Copiar BibTeX")
+        b_copy_bib.setAutoDefault(False)
         b_copy_bib.setToolTip("Copia la entrada @article/@book/@misc lista para Overleaf")
         b_copy_bib.clicked.connect(self._copy_bibtex)
         bib_row = QHBoxLayout()
@@ -198,6 +229,7 @@ class BookDetailDialog(QDialog):
         self.identifier_e = QLineEdit(self.row["identifier"] or "")
         self.identifier_e.setPlaceholderText("ISBN o DOI (opcional)")
         b_detect = QPushButton("Detectar")
+        b_detect.setAutoDefault(False)
         if self._is_text:
             b_detect.setEnabled(False)
             b_detect.setToolTip("No aplica a archivos fuente (.tex); puedes escribir el ISBN/DOI manualmente.")
@@ -205,6 +237,7 @@ class BookDetailDialog(QDialog):
             b_detect.setToolTip("Busca un ISBN o DOI en las primeras páginas del archivo")
             b_detect.clicked.connect(self._detect_identifier)
         self.b_fetch = QPushButton("Buscar en línea")
+        self.b_fetch.setAutoDefault(False)
         self.b_fetch.setToolTip("Rellena título, autor, año y portada (CrossRef / Google Books / OpenLibrary)")
         self.b_fetch.clicked.connect(self._fetch_online)
         id_row = QHBoxLayout()
@@ -230,9 +263,12 @@ class BookDetailDialog(QDialog):
         self.done_chk.setChecked(bool(self.row["task_done"]))
         self.due_e = QDateEdit(calendarPopup=True)
         self.due_e.setDisplayFormat("yyyy-MM-dd")
+        self.due_e.setMinimumDate(QDate(1970, 1, 1))
         if self.row["due_date"]:
-            self.due_e.setDate(QDate.fromString(
-                time.strftime("%Y-%m-%d", time.localtime(self.row["due_date"])), "yyyy-MM-dd"))
+            qd = QDate.fromString(
+                time.strftime("%Y-%m-%d", time.localtime(self.row["due_date"])), "yyyy-MM-dd"
+            )
+            self.due_e.setDate(qd if qd.isValid() else QDate.currentDate())
         else:
             self.due_e.setDate(QDate.currentDate())
         self._toggle_task_fields(self.task_chk.isChecked())
@@ -267,19 +303,24 @@ class BookDetailDialog(QDialog):
         lay = QVBoxLayout(self)
         if self._is_text:
             tabs = QTabWidget()
+            tabs.setObjectName("dialogTabs")
             meta_tab = QWidget()
+            top.setContentsMargins(12, 12, 12, 12)
             meta_tab.setLayout(top)
             tabs.addTab(meta_tab, "Detalles")
 
             code_tab = QWidget()
             code_lay = QVBoxLayout(code_tab)
+            code_lay.setContentsMargins(12, 12, 12, 12)
             code_hdr = QHBoxLayout()
             self._code_info_lbl = QLabel()
             self._code_info_lbl.setObjectName("mutedInfo")
             b_reload_src = QPushButton("Recargar")
+            b_reload_src.setAutoDefault(False)
             b_reload_src.setToolTip("Vuelve a leer el archivo y comprueba si ya existe el PDF hermano")
             b_reload_src.clicked.connect(self._refresh_source_and_sibling)
             b_copy_src = QPushButton("Copiar código")
+            b_copy_src.setAutoDefault(False)
             b_copy_src.clicked.connect(self._copy_source)
             self._wrap_chk = QCheckBox("Ajustar líneas")
             self._wrap_chk.setChecked(True)
@@ -295,8 +336,12 @@ class BookDetailDialog(QDialog):
             mono.setPointSize(max(9, mono.pointSize()))
             self.source_view.setFont(mono)
             self.source_view.setLineWrapMode(QPlainTextEdit.WidgetWidth)
-            day_mode = getattr(getattr(parent, "library", None), "_theme", None) == "day"
-            self._highlighter = _TexSourceHighlighter(self.source_view.document(), day_mode=day_mode)
+            app_theme = getattr(parent, "app_theme", None)
+            if app_theme is None:
+                app_theme = getattr(getattr(parent, "library", None), "_theme", "night")
+            self._highlighter = _TexSourceHighlighter(
+                self.source_view.document(), day_mode=(app_theme == "day")
+            )
 
             code_lay.addLayout(code_hdr)
             code_lay.addWidget(self.source_view, 1)
@@ -309,7 +354,9 @@ class BookDetailDialog(QDialog):
 
         self.b_read = QPushButton("Leer")
         b_save = QPushButton("Guardar")
+        b_save.setAutoDefault(False)
         b_close = QPushButton("Cerrar")
+        b_close.setAutoDefault(False)
         btns = QHBoxLayout()
         btns.addWidget(b_save)
         btns.addStretch(1)
@@ -320,8 +367,10 @@ class BookDetailDialog(QDialog):
             self.b_read.setDefault(False)
             self.b_read.setAutoDefault(False)
             b_compile = QPushButton("Compilar .tex…")
+            b_compile.setAutoDefault(False)
             b_compile.clicked.connect(lambda: self.compileRequested.emit(self.path))
             b_editor = QPushButton("Abrir en editor")
+            b_editor.setAutoDefault(False)
             b_editor.setToolTip("Abre el archivo fuente en tu editor externo o predeterminado del sistema")
             b_editor.clicked.connect(lambda: self.openEditorRequested.emit(self.path))
             self.b_open_pdf = QPushButton("Abrir PDF hermano")
@@ -379,7 +428,8 @@ class BookDetailDialog(QDialog):
             truncated = len(raw) > max_bytes
             chunk = raw[:max_bytes] if truncated else raw
             try:
-                text = chunk.decode("utf-8")
+                decoder = codecs.getincrementaldecoder("utf-8")("strict")
+                text = decoder.decode(chunk, final=not truncated)
                 enc = "UTF-8"
             except UnicodeDecodeError:
                 text = chunk.decode("latin-1", errors="replace")
@@ -422,7 +472,11 @@ class BookDetailDialog(QDialog):
         QMessageBox.information(self, APP, f"Cita BibTeX copiada:\n\n{bib}")
 
     def _detect_identifier(self):
-        found = detect_identifier_in_doc(self.path)
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            found = detect_identifier_in_doc(self.path)
+        finally:
+            QApplication.restoreOverrideCursor()
         if not found:
             QMessageBox.information(self, APP, "No se detectó ningún ISBN o DOI en las primeras páginas.")
             return
@@ -451,10 +505,17 @@ class BookDetailDialog(QDialog):
             QMessageBox.warning(self, APP, err)
             return
         if not identifier_kind(ident):
+            details = [f"«{meta.get('title', '')}»"]
+            if meta.get("author"):
+                details.append(str(meta["author"]))
+            extra = " · ".join(str(x) for x in (meta.get("year"), meta.get("venue")) if x)
+            if extra:
+                details.append(extra)
             resp = QMessageBox.question(
-                self, APP,
-                f"Resultado encontrado:\n\n«{meta.get('title', '')}»\n{meta.get('author', '')}"
-                f"\n\n¿Reemplazar los datos actuales con estos?")
+                self,
+                APP,
+                "Resultado encontrado:\n\n" + "\n".join(details) + "\n\n¿Reemplazar los datos actuales con estos?",
+            )
             if resp != QMessageBox.Yes:
                 return
         else:
@@ -485,13 +546,20 @@ class BookDetailDialog(QDialog):
         self.done_chk.setEnabled(on)
 
     def _refresh_cover(self):
-        pm = make_cover(self.path, self.title_e.text() if hasattr(self, "title_e") else self.row["title"],self._cover_path)
+        title = self.title_e.text() if hasattr(self, "title_e") else self.row["title"]
+        pm = make_cover(self.path, title, self._cover_path)
+        if pm.isNull():
+            self.cover_lbl.clear()
+            return
         self.cover_lbl.setPixmap(pm.scaled(146, 206, Qt.KeepAspectRatio, Qt.SmoothTransformation))
 
     def _pick_cover(self):
         f, _ = QFileDialog.getOpenFileName(
-            self, "Elegir imagen de portada", str(Path.home()),
-            "Imágenes (*.png *.jpg *.jpeg *.webp *.bmp)")
+            self,
+            "Elegir imagen de portada",
+            str(Path.home()),
+            "Imágenes (*.png *.jpg *.jpeg *.webp *.bmp)",
+        )
         if not f:
             return
         try:
@@ -505,7 +573,10 @@ class BookDetailDialog(QDialog):
         due = 0.0
         if self.task_chk.isChecked():
             qd = self.due_e.date()
-            due = time.mktime((qd.year(), qd.month(), qd.day(), 0, 0, 0, 0, 0, -1))
+            try:
+                due = time.mktime((qd.year(), qd.month(), qd.day(), 0, 0, 0, 0, 0, -1))
+            except (OverflowError, ValueError):
+                due = 0.0
         self.store.update_meta(
             self.path,
             title=self.title_e.text().strip() or self.row["title"],
@@ -522,13 +593,16 @@ class BookDetailDialog(QDialog):
             year=self.year_e.text().strip(),
             venue=self.venue_e.text().strip(),
         )
-        self.row = self.store.get(self.path)
-        self.setWindowTitle(self.row["title"])
+        updated = self.store.get(self.path)
+        if updated is not None:
+            self.row = updated
+            self.setWindowTitle(self.row["title"])
         self.accept()
 
     def _read(self):
         self._save()
         self.readRequested.emit(self.path)
+
 
 class GlobalSearchDialog(QDialog):
     navigate = Signal(str, int)  # path, página (0-indexada)
@@ -540,8 +614,10 @@ class GlobalSearchDialog(QDialog):
         self.resize(640, 480)
 
         self.q = QLineEdit(placeholderText="Escribe una palabra o frase…")
+        self.q.setClearButtonEnabled(True)
         self.q.returnPressed.connect(self.do_search)
         b = QPushButton("Buscar")
+        b.setAutoDefault(False)
         b.clicked.connect(self.do_search)
         top = QHBoxLayout()
         top.addWidget(self.q, 1)
@@ -549,24 +625,44 @@ class GlobalSearchDialog(QDialog):
 
         self.results = QListWidget()
         self.results.setWordWrap(True)
+        self.results.setSpacing(2)
         self.results.itemActivated.connect(self._go)
+        self.results.currentItemChanged.connect(lambda cur, _prev: self.b_open.setEnabled(cur is not None))
+
         self.status = QLabel()
+        self.status.setObjectName("mutedInfo")
+        self.b_open = QPushButton("Abrir")
+        self.b_open.setEnabled(False)
+        self.b_open.setAutoDefault(False)
+        self.b_open.clicked.connect(lambda: self._go(self.results.currentItem()))
+        b_close = QPushButton("Cerrar")
+        b_close.setAutoDefault(False)
+        b_close.clicked.connect(self.reject)
+
+        bot = QHBoxLayout()
+        bot.addWidget(self.status, 1)
+        bot.addWidget(self.b_open)
+        bot.addWidget(b_close)
 
         lay = QVBoxLayout(self)
         lay.addLayout(top)
         lay.addWidget(self.results, 1)
-        lay.addWidget(self.status)
+        lay.addLayout(bot)
         self.q.setFocus()
 
     def do_search(self):
         text = self.q.text().strip()
         self.results.clear()
+        self.b_open.setEnabled(False)
         if len(text) < 2:
             self.status.setText("Escribe al menos 2 caracteres.")
             return
         QApplication.setOverrideCursor(Qt.WaitCursor)
         try:
             rows = self.store.search_library(text)
+        except Exception as ex:
+            self.status.setText(f"No se pudo completar la búsqueda: {ex}")
+            return
         finally:
             QApplication.restoreOverrideCursor()
         for r in rows:
@@ -578,9 +674,15 @@ class GlobalSearchDialog(QDialog):
         self.status.setText(f"{n} resultado(s)" if n else "Sin resultados en los libros indexados.")
 
     def _go(self, it):
-        path, page = it.data(Qt.UserRole)
+        if it is None:
+            return
+        data = it.data(Qt.UserRole)
+        if not data:
+            return
+        path, page = data
         self.navigate.emit(path, page)
         self.accept()
+
 
 class StudyReviewDialog(QDialog):
     """Reúne todas las anotaciones por materia o semestre y permite saltar al libro."""
@@ -589,6 +691,7 @@ class StudyReviewDialog(QDialog):
     def __init__(self, parent, store: Store):
         super().__init__(parent)
         self.store = store
+        self._all_rows: list = []
         self.setWindowTitle("Repaso de anotaciones por materia / semestre")
         self.resize(860, 560)
 
@@ -614,12 +717,15 @@ class StudyReviewDialog(QDialog):
 
         self.tree = QTreeWidget()
         self.tree.setHeaderLabels(["Cita / libro", "Tipo"])
-        self.tree.setColumnWidth(0, 520)
+        hdr = self.tree.header()
+        hdr.setStretchLastSection(False)
+        hdr.setSectionResizeMode(0, QHeaderView.Stretch)
+        hdr.setSectionResizeMode(1, QHeaderView.ResizeToContents)
         self.tree.itemActivated.connect(self._go)
         self.tree.currentItemChanged.connect(self._show_detail)
 
         self.detail = QTextBrowser()
-        self.detail.setStyleSheet("padding: 8px;")
+        self.detail.document().setDocumentMargin(10)
         self.detail.setPlaceholderText("Selecciona una anotación para ver el detalle y sus fórmulas LaTeX.")
 
         split = QSplitter(Qt.Vertical)
@@ -629,17 +735,22 @@ class StudyReviewDialog(QDialog):
         split.setStretchFactor(1, 1)
 
         self.status_lbl = QLabel()
+        self.status_lbl.setObjectName("mutedInfo")
         b_exp = QPushButton("Exportar .md")
+        b_exp.setAutoDefault(False)
         b_exp.clicked.connect(self.export_filtered_md)
-        b_open = QPushButton("Ir a esta página")
-        b_open.clicked.connect(lambda: self._go(self.tree.currentItem()))
+        self.b_open = QPushButton("Ir a esta página")
+        self.b_open.setEnabled(False)
+        self.b_open.setAutoDefault(False)
+        self.b_open.clicked.connect(lambda: self._go(self.tree.currentItem()))
         b_close = QPushButton("Cerrar")
+        b_close.setAutoDefault(False)
         b_close.clicked.connect(self.accept)
 
         bot = QHBoxLayout()
         bot.addWidget(self.status_lbl, 1)
         bot.addWidget(b_exp)
-        bot.addWidget(b_open)
+        bot.addWidget(self.b_open)
         bot.addWidget(b_close)
 
         lay = QVBoxLayout(self)
@@ -647,24 +758,29 @@ class StudyReviewDialog(QDialog):
         lay.addWidget(split, 1)
         lay.addLayout(bot)
 
-        self.subj_cb.currentIndexChanged.connect(self.refresh)
-        self.sem_cb.currentIndexChanged.connect(self.refresh)
-        self.search_e.textChanged.connect(self.refresh)
+        self._filter_timer = QTimer(self)
+        self._filter_timer.setSingleShot(True)
+        self._filter_timer.setInterval(120)
+        self._filter_timer.timeout.connect(lambda: self.refresh(reload_db=False))
+
+        self.subj_cb.currentIndexChanged.connect(lambda: self.refresh(reload_db=False))
+        self.sem_cb.currentIndexChanged.connect(lambda: self.refresh(reload_db=False))
+        self.search_e.textChanged.connect(lambda: self._filter_timer.start())
+
         self._theme = getattr(parent, "app_theme", "night")
         self._detail_gen = 0
         self._alive = True
         self.finished.connect(self._cancel_renders)
-        self.refresh()
+        self.refresh(reload_db=True)
 
-    def refresh(self):
-        self.tree.clear()
+    def _filtered_by_book(self) -> tuple[dict[str, list], int]:
         subj = self.subj_cb.currentData()
         sem = self.sem_cb.currentData()
         q = self.search_e.text().lower().strip()
 
         by_book: dict[str, list] = {}
         count = 0
-        for r in self.store.all_anns_with_books():
+        for r in self._all_rows:
             if subj and (r["subject"] or "") != subj:
                 continue
             if sem and (r["semester"] or "") != sem:
@@ -674,12 +790,23 @@ class StudyReviewDialog(QDialog):
                 continue
             by_book.setdefault(r["path"], []).append(r)
             count += 1
+        return by_book, count
+
+    def refresh(self, reload_db: bool = True):
+        if reload_db:
+            self._all_rows = list(self.store.all_anns_with_books())
+        self.tree.clear()
+        self.b_open.setEnabled(False)
+        by_book, count = self._filtered_by_book()
 
         kind_lbl = {"highlight": "Resaltado", "underline": "Subrayado", "strike": "Tachado"}
-        for path, rows in by_book.items():
+        for rows in by_book.values():
             title = rows[0]["book_title"]
             meta = " · ".join(x for x in (rows[0]["subject"], rows[0]["semester"]) if x)
             parent = QTreeWidgetItem([f"{title}" + (f" ({meta})" if meta else ""), f"{len(rows)}"])
+            font = parent.font(0)
+            font.setBold(True)
+            parent.setFont(0, font)
             parent.setFirstColumnSpanned(False)
             for r in rows:
                 txt = " ".join((r["text"] or "").split())
@@ -697,21 +824,23 @@ class StudyReviewDialog(QDialog):
     def _cancel_renders(self):
         self._alive = False
         self._detail_gen += 1
+        self._filter_timer.stop()
 
     def _show_detail(self, it, _prev=None):
         self._detail_gen += 1
         gen = self._detail_gen
         data = it.data(0, Qt.UserRole) if it else None
+        self.b_open.setEnabled(bool(data))
         if not data:
             self.detail.clear()
             return
         pal = THEMES.get(self._theme, THEMES["night"])
         title = html.escape(data.get("book_title") or "")
-        quote = html.escape(data.get("text") or "")
+        quote = html.escape(data.get("text") or "").replace("\n", "<br>")
         note = data.get("note") or ""
         header = (
             f"<p><b>{title}</b></p>"
-            f"<blockquote style='border-left:3px solid {pal['border']};"
+            f"<blockquote style='border-left:3px solid {pal['accent_fg']};"
             f"padding-left:8px;color:{pal['text_muted']};'>{quote}</blockquote>"
         )
         if not note:
@@ -743,29 +872,22 @@ class StudyReviewDialog(QDialog):
     def export_filtered_md(self):
         subj = self.subj_cb.currentData()
         sem = self.sem_cb.currentData()
-        q = self.search_e.text().lower().strip()
-
-        by_book: dict[str, list] = {}
-        for r in self.store.all_anns_with_books():
-            if subj and (r["subject"] or "") != subj:
-                continue
-            if sem and (r["semester"] or "") != sem:
-                continue
-            hay = f"{r['book_title']} {r['text'] or ''} {r['note'] or ''}".lower()
-            if q and q not in hay:
-                continue
-            by_book.setdefault(r["path"], []).append(r)
+        by_book, _count = self._filtered_by_book()
 
         if not by_book:
             QMessageBox.information(self, APP, "No hay anotaciones visibles para exportar.")
             return
 
         dest, _ = QFileDialog.getSaveFileName(
-            self, "Exportar repaso a Markdown",
-            str(Path.home() / "repaso_anotaciones.md"), "Markdown (*.md)"
+            self,
+            "Exportar repaso a Markdown",
+            str(Path.home() / "repaso_anotaciones.md"),
+            "Markdown (*.md)",
         )
         if not dest:
             return
+        if not dest.lower().endswith(".md"):
+            dest += ".md"
 
         title_bits = [b for b in (subj, sem) if b]
         header = "# Repaso de anotaciones" + (f" — {' · '.join(title_bits)}" if title_bits else "")
@@ -777,10 +899,15 @@ class StudyReviewDialog(QDialog):
             lines.append("")
             for r in rows:
                 if r["text"]:
-                    lines.append(f"> {r['text']}")
+                    quoted = "\n".join(f"> {ln}" for ln in str(r["text"]).splitlines())
+                    lines.append(quoted)
                 if r["note"]:
                     lines.append(f"\n**Nota:** {r['note']}")
                 lines.append("")
 
-        Path(dest).write_text("\n".join(lines), encoding="utf-8")
+        try:
+            Path(dest).write_text("\n".join(lines), encoding="utf-8")
+        except OSError as ex:
+            QMessageBox.warning(self, APP, f"No se pudo guardar el archivo:\n{ex}")
+            return
         QMessageBox.information(self, APP, f"Anotaciones exportadas en:\n{dest}")

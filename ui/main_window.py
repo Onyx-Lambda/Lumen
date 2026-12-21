@@ -20,14 +20,14 @@ from PySide6.QtGui import (
     QAction, QColor, QDesktopServices, QIcon, QKeySequence, QPixmap,
 )
 from PySide6.QtWidgets import (
-    QApplication, QComboBox, QDialog, QDialogButtonBox,
-    QDockWidget, QFileDialog, QFormLayout, QHBoxLayout,
-    QInputDialog, QLabel, QLineEdit, QListWidget,
-    QListWidgetItem, QMainWindow, QMenu, QMenuBar,
-    QMessageBox, QProgressDialog, QPushButton, QSizePolicy,
-    QSpinBox, QStackedWidget, QTabWidget, QToolBar,
-    QToolButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout,
-    QWidget,
+    QApplication, QButtonGroup, QComboBox, QDialog,
+    QDialogButtonBox, QDockWidget, QFileDialog, QFormLayout,
+    QFrame, QHBoxLayout, QInputDialog, QLabel,
+    QLineEdit, QListWidget, QListWidgetItem, QMainWindow,
+    QMenu, QMenuBar, QMessageBox, QProgressDialog,
+    QPushButton, QSizePolicy, QSpinBox, QStackedWidget,
+    QTabWidget, QToolBar, QToolButton, QTreeWidget,
+    QTreeWidgetItem, QVBoxLayout, QWidget,
 )
 
 from annotations import Ann, COLORS, COLOR_NAMES, spans_from_json, spans_to_json
@@ -91,6 +91,7 @@ class MainWindow(QMainWindow):
         self.stack.addWidget(self.library)
         self.stack.addWidget(self.view)
         self._last_book_path: str | None = None
+        self._themed_icons: list[tuple[object, str]] = []
         self._top_nav = self._build_top_nav()
 
         central = QWidget()
@@ -101,7 +102,6 @@ class MainWindow(QMainWindow):
         c_lay.addWidget(self.stack, 1)
         self.setCentralWidget(central)
 
-        self._themed_icons: list[tuple[object, str]] = []
 
         self._build_toolbar()
         self._build_dock()
@@ -1567,14 +1567,23 @@ class MainWindow(QMainWindow):
         self._on_page(self.view.current_page())
 
     def present_current_pdf(self):
-        if not self.doc or not self.path or self.stack.currentWidget() is not self.view:
+        if not self.doc or not self.path:
             self.statusBar().showMessage("Abre un documento para iniciar el modo presentación", 3500)
+            QMessageBox.information(
+                self, APP,
+                "Primero abre un documento en «Lector y notas» para iniciar el modo presentación.",
+            )
             return
         win = self._presentation_win
         if win is not None:
-            win.raise_()
-            win.activateWindow()
-            return
+            try:
+                if win.isVisible():
+                    win.raise_()
+                    win.activateWindow()
+                    return
+            except RuntimeError:
+                pass
+            self._presentation_win = None
         try:
             from ui.presentation import PresentationWindow
             win = PresentationWindow(
@@ -1583,12 +1592,13 @@ class MainWindow(QMainWindow):
                 password=self._pw or "",
                 parent=self,
             )
+            self._presentation_win = win
+            win.finished.connect(self._on_presentation_finished)
+            win.start()
         except Exception as ex:
+            self._presentation_win = None
             QMessageBox.warning(self, APP, f"No se pudo iniciar el modo presentación:\n{ex}")
             return
-        self._presentation_win = win
-        win.finished.connect(self._on_presentation_finished)
-        win.start()
 
     def _on_presentation_finished(self, last_page: int):
         win = self._presentation_win
@@ -2576,55 +2586,55 @@ class MainWindow(QMainWindow):
 
         QTimer.singleShot(0, _present)
 
-        def _insert_tex_from_ide(self, snippet: str):
-            self.open_text_editor()
-            win = getattr(self, "_editor_win", None)
-            if win is not None:
-                win.editor.editor.insertPlainText(snippet + "\n")
-                self.statusBar().showMessage("Resultado LaTeX insertado en el editor", 3000)
+    def _insert_tex_from_ide(self, snippet: str):
+        self.open_text_editor()
+        win = getattr(self, "_editor_win", None)
+        if win is not None:
+            win.editor.editor.insertPlainText(snippet + "\n")
+            self.statusBar().showMessage("Resultado LaTeX insertado en el editor", 3000)
 
-        def open_quant_ide(self, path: str | Path | None = None):
-            """Abre ui/quant_ide.py como ventana independiente sincronizada con el libro activo."""
-            if path is not None and not isinstance(path, (str, Path)):
-                path = None
-            try:
-                from ui.quant_ide import QuantIdeWindow
-            except Exception as ex:
-                QMessageBox.warning(self, APP, f"No se pudo cargar ui/quant_ide.py:\n{ex}")
-                return
+    def open_quant_ide(self, path: str | Path | None = None):
+        """Abre ui/quant_ide.py como ventana independiente sincronizada con el libro activo."""
+        if path is not None and not isinstance(path, (str, Path)):
+            path = None
+        try:
+            from ui.quant_ide import QuantIdeWindow
+        except Exception as ex:
+            QMessageBox.warning(self, APP, f"No se pudo cargar ui/quant_ide.py:\n{ex}")
+            return
 
-            popup = QApplication.activePopupWidget()
-            if popup is not None:
-                popup.close()
+        popup = QApplication.activePopupWidget()
+        if popup is not None:
+            popup.close()
 
-            win = getattr(self, "_quant_ide_win", None)
-            if win is None:
-                win = QuantIdeWindow(
-                    path=path,
-                    dark=self._editor_is_dark(),
-                    parent=None,
-                    on_insert_tex=self._insert_tex_from_ide,
-                )
-                self._quant_ide_win = win
-            elif path:
-                win.load_path(path)
+        win = getattr(self, "_quant_ide_win", None)
+        if win is None:
+            win = QuantIdeWindow(
+                path=path,
+                dark=self._editor_is_dark(),
+                parent=None,
+                on_insert_tex=self._insert_tex_from_ide,
+            )
+            self._quant_ide_win = win
+        elif path:
+            win.load_path(path)
 
-            if self.path:
-                row = self.store.get(self.path)
-                title = (row["title"] or "") if row else ""
-                bibkey = (row["bibkey"] or "") if row else ""
-                pg = self.view.current_page() + 1 if self.doc else None
-                win.set_document_context(title=title, bibkey=bibkey, page=pg)
+        if self.path:
+            row = self.store.get(self.path)
+            title = (row["title"] or "") if row else ""
+            bibkey = (row["bibkey"] or "") if row else ""
+            pg = self.view.current_page() + 1 if self.doc else None
+            win.set_document_context(title=title, bibkey=bibkey, page=pg)
+        else:
+            win.set_document_context()
+
+        def _present():
+            if win.isMinimized():
+                win.showNormal()
             else:
-                win.set_document_context()
+                win.show()
+            win.raise_()
+            win.activateWindow()
+            win.editor.setFocus(Qt.FocusReason.ActiveWindowFocusReason)
 
-            def _present():
-                if win.isMinimized():
-                    win.showNormal()
-                else:
-                    win.show()
-                win.raise_()
-                win.activateWindow()
-                win.editor.setFocus(Qt.FocusReason.ActiveWindowFocusReason)
-
-            QTimer.singleShot(0, _present)
+        QTimer.singleShot(0, _present)

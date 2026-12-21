@@ -10,3 +10,8 @@ covers/
 dist/
 build/
 *.kate-swp
+*.swp
+*.swo
+*.log
+*.bak
+.DS_Store
