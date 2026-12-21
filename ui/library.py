@@ -7,12 +7,17 @@ from pathlib import Path
 from PySide6.QtCore import QSize, QTimer, QUrl, Qt, Signal
 from PySide6.QtGui import QColor, QDesktopServices, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import (
-    QApplication, QComboBox, QFileDialog, QHBoxLayout, QInputDialog, QLabel,
-    QLineEdit, QListWidget, QListWidgetItem, QMenu, QMessageBox, QPushButton,
-    QSplitter, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
+    QApplication, QButtonGroup, QComboBox, QFileDialog,
+    QFrame, QHBoxLayout, QInputDialog, QLabel,
+    QLineEdit, QListWidget, QListWidgetItem, QMenu,
+    QMessageBox, QPushButton, QSplitter, QToolButton,
+    QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
 )
 
-from config import APP, EXTS
+from config import (
+    APP, BOOK_EXTS, EXTS, PDF_EXTS,
+    TEXT_EXTS,
+)
 from covers import make_cover
 from lumen_core import format_bibtex, is_overdue
 from store import Store, compute_file_hash
@@ -27,6 +32,10 @@ class Library(QWidget):
     globalSearchRequested = Signal()
     reindexRequested = Signal()
     exportBibRequested = Signal()
+    importBibRequested = Signal()
+    openTexRequested = Signal()
+    compileTexRequested = Signal()
+    settingsRequested = Signal()
     studyReviewRequested = Signal()
     themeRequested = Signal()
 
@@ -42,56 +51,147 @@ class Library(QWidget):
         self._search_timer.setInterval(150)
         self._search_timer.timeout.connect(self.refresh)
         self.current_filter = self.FILTER_ALL
+        self._theme = "night"
 
-        # --- panel de filtros (categorías, materias, semestres, etiquetas, pendientes) ---
+        # --- barra lateral: cabecera + árbol de filtros + pie de utilidades ---
+        sidebar = QFrame()
+        sidebar.setObjectName("librarySidebar")
+        sidebar.setMinimumWidth(205)
+        sidebar.setMaximumWidth(285)
+
+        sb_head = QHBoxLayout()
+        sb_head.setContentsMargins(14, 14, 12, 8)
+        sb_title = QLabel("BIBLIOTECA")
+        sb_title.setObjectName("sidebarHeader")
+        sb_head.addWidget(sb_title, 1)
+
         self.filters = QTreeWidget()
+        self.filters.setObjectName("libraryFilters")
         self.filters.setHeaderHidden(True)
-        self.filters.setMinimumWidth(160)
-        self.filters.setMaximumWidth(190)
+        self.filters.setIndentation(14)
         self.filters.itemClicked.connect(self._select_filter)
         self.filters.setContextMenuPolicy(Qt.CustomContextMenu)
         self.filters.customContextMenuRequested.connect(self._filters_menu)
 
-        # --- barra superior ---
+        footer = QFrame()
+        footer.setObjectName("sidebarFooter")
+        foot_lay = QHBoxLayout(footer)
+        foot_lay.setContentsMargins(8, 7, 8, 7)
+        foot_lay.setSpacing(4)
+
+        self.bib_btn = QToolButton()
+        self.bib_btn.setText(".bib")
+        self.bib_btn.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+        self.bib_btn.setIconSize(QSize(15, 15))
+        self.bib_btn.setPopupMode(QToolButton.InstantPopup)
+        self.bib_btn.setToolTip("Exportar o importar bibliografía BibTeX (.bib)")
+        bib_menu = QMenu(self.bib_btn)
+        self.act_export_bib = bib_menu.addAction("Exportar vista actual a .bib…", self.exportBibRequested.emit)
+        self.act_import_bib = bib_menu.addAction("Importar archivo .bib…", self.importBibRequested.emit)
+        self.bib_btn.setMenu(bib_menu)
+
+        self.editor_btn = QToolButton()
+        self.editor_btn.setObjectName("sidebarTextBtn")
+        self.editor_btn.setText("Editor")
+        self.editor_btn.setToolTip("Abrir el editor de texto integrado")
+        self.editor_btn.clicked.connect(self.openTexRequested)
+
+        self.tex_btn = QToolButton()
+        self.tex_btn.setObjectName("sidebarTextBtn")
+        self.tex_btn.setText(".tex")
+        self.tex_btn.setToolTip("Compilar un archivo .tex a PDF")
+        self.tex_btn.clicked.connect(self.compileTexRequested)
+
+        self.settings_btn = QToolButton()
+        self.settings_btn.setObjectName("sidebarIconBtn")
+        self.settings_btn.setText("⚙")
+        self.settings_btn.setFixedSize(30, 30)
+        self.settings_btn.setToolTip("Ajustes generales")
+        self.settings_btn.clicked.connect(self.settingsRequested)
+
+        foot_lay.addWidget(self.bib_btn)
+        foot_lay.addWidget(self.editor_btn)
+        foot_lay.addWidget(self.tex_btn)
+        foot_lay.addStretch(1)
+        foot_lay.addWidget(self.settings_btn)
+
+        sb_lay = QVBoxLayout(sidebar)
+        sb_lay.setContentsMargins(0, 0, 0, 0)
+        sb_lay.setSpacing(0)
+        sb_lay.addLayout(sb_head)
+        sb_lay.addWidget(self.filters, 1)
+        sb_lay.addWidget(footer)
+
+        # --- barra superior compacta (sin amontonamiento) ---
         self.search = QLineEdit(placeholderText="Buscar en la biblioteca…")
         self.search.setClearButtonEnabled(True)
+        self.search.setMinimumWidth(180)
+
         self.sort = QComboBox()
         self.sort.addItems(["Recientes", "Título", "Autor", "Añadidos"])
-        b1, b2 = QPushButton("Agregar archivos"), QPushButton("Agregar carpeta")
-        b3 = QPushButton("Buscar en biblioteca…")
-        b4 = QPushButton("Reindexar")
-        b4.setToolTip("Reindexa el texto de los libros nuevos o modificados para la búsqueda global")
-        b_bib = QPushButton("Exportar .bib")
-        b_bib.setToolTip("Exporta los libros visibles (según el filtro actual) a un archivo BibTeX")
-        b_study = QPushButton("Repasar notas")
-        b_study.setToolTip("Abrir modo de estudio con todas tus anotaciones por materia o semestre")
-        self.theme_btn = QPushButton("Tema: Noche")
+
+        b_search = QToolButton()
+        b_search.setObjectName("iconToolBtn")
+        b_search.setIconSize(QSize(18, 18))
+        b_search.setFixedSize(34, 34)
+        b_search.setToolTip("Buscar texto dentro de toda la biblioteca…")
+
+        b_study = QToolButton()
+        b_study.setObjectName("iconToolBtn")
+        b_study.setIconSize(QSize(18, 18))
+        b_study.setFixedSize(34, 34)
+        b_study.setToolTip("Repasar notas y subrayados")
+
+        self.theme_btn = QToolButton()
+        self.theme_btn.setObjectName("iconToolBtn")
+        self.theme_btn.setIconSize(QSize(18, 18))
+        self.theme_btn.setFixedSize(34, 34)
+        self.theme_btn.setToolButtonStyle(Qt.ToolButtonIconOnly)
         self.theme_btn.setToolTip("Cambiar tema: Noche / Día (T)")
-        self._theme = "night"
+
+        self.add_btn = QToolButton()
+        self.add_btn.setObjectName("primaryToolBtn")
+        self.add_btn.setText("Agregar")
+        self.add_btn.setIconSize(QSize(16, 16))
+        self.add_btn.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+        self.add_btn.setPopupMode(QToolButton.InstantPopup)
+        self.add_btn.setToolTip("Agregar libros o reindexar la biblioteca")
+        add_menu = QMenu(self.add_btn)
+        self.act_add_files = add_menu.addAction("Agregar archivos…", self.addFilesRequested.emit)
+        self.act_add_folder = add_menu.addAction("Agregar carpeta…", self.addFolderRequested.emit)
+        add_menu.addSeparator()
+        self.act_reindex = add_menu.addAction("Reindexar texto de búsqueda", self.reindexRequested.emit)
+        self.add_btn.setMenu(add_menu)
+
         self._icon_btns = [
-            (b1, "add_files.svg"),
-            (b2, "add_folder.svg"),
-            (b3, "search_library.svg"),
-            (b4, "reindex.svg"),
-            (b_bib, "export_bib.svg"),
+            (b_search, "search_library.svg"),
             (b_study, "study_review.svg"),
+            (self.bib_btn, "export_bib.svg"),
+        ]
+        self._icon_acts = [
+            (self.act_add_files, "add_files.svg"),
+            (self.act_add_folder, "add_folder.svg"),
+            (self.act_reindex, "reindex.svg"),
+            (self.act_export_bib, "export_bib.svg"),
         ]
 
-        top = QHBoxLayout()
+        top_bar = QFrame()
+        top_bar.setObjectName("libraryTopBar")
+        top = QHBoxLayout(top_bar)
+        top.setContentsMargins(0, 0, 0, 4)
+        top.setSpacing(6)
         top.addWidget(self.search, 1)
         top.addWidget(self.sort)
-        top.addWidget(b3)
-        top.addWidget(b4)
-        top.addWidget(b1)
-        top.addWidget(b2)
-        top.addWidget(b_bib)
+        top.addWidget(b_search)
         top.addWidget(b_study)
         top.addWidget(self.theme_btn)
+        top.addWidget(self.add_btn)
 
         self.filter_lbl = QLabel("Todos los libros")
-        self.filter_lbl.setStyleSheet("font-weight: bold;")
+        self.filter_lbl.setObjectName("libraryTitle")
 
         self.list = QListWidget()
+        self.list.setObjectName("libraryGrid")
         self.list.setViewMode(QListWidget.IconMode)
         self.list.setIconSize(QSize(150, 210))
         self.list.setGridSize(QSize(178, 300))
@@ -101,39 +201,43 @@ class Library(QWidget):
         self.list.setUniformItemSizes(True)
         self.list.setContextMenuPolicy(Qt.CustomContextMenu)
 
-        self.empty = QLabel("Tu biblioteca está vacía.\n\n"
-                            "Arrastra libros aquí o usa «Agregar archivos».")
+        self.empty = QLabel(
+            "Tu biblioteca está vacía.\n\n"
+            "Arrastra libros aquí o usa «Agregar»."
+        )
+        self.empty.setObjectName("mutedInfo")
         self.empty.setAlignment(Qt.AlignCenter)
 
         right = QWidget()
         rlay = QVBoxLayout(right)
-        rlay.setContentsMargins(0, 0, 0, 0)
-        rlay.addLayout(top)
+        rlay.setContentsMargins(18, 14, 18, 10)
+        rlay.setSpacing(10)
+        rlay.addWidget(top_bar)
         rlay.addWidget(self.filter_lbl)
         rlay.addWidget(self.list, 1)
         rlay.addWidget(self.empty, 1)
 
         split = QSplitter()
-        split.addWidget(self.filters)
+        split.addWidget(sidebar)
         split.addWidget(right)
+        split.setCollapsible(0, False)
         split.setStretchFactor(1, 1)
+        split.setSizes([225, 975])
 
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.addWidget(split)
 
-        b1.clicked.connect(self.addFilesRequested)
-        b2.clicked.connect(self.addFolderRequested)
-        b3.clicked.connect(self.globalSearchRequested)
-        b4.clicked.connect(self.reindexRequested)
-        b_bib.clicked.connect(self.exportBibRequested)
+        b_search.clicked.connect(self.globalSearchRequested)
         b_study.clicked.connect(self.studyReviewRequested)
         self.theme_btn.clicked.connect(self.themeRequested)
         self.search.textChanged.connect(lambda _t: self._search_timer.start())
         self.sort.currentIndexChanged.connect(self.refresh)
         self.list.itemActivated.connect(lambda it: self.detailRequested.emit(it.data(Qt.UserRole)))
         self.list.customContextMenuRequested.connect(self._menu)
-        self.rebuild_filters()
+        self.set_theme(self._theme)
+        self._type_filter = "all"
+        self._install_type_chips()
         self.refresh()
 
         self.split = split
@@ -183,9 +287,15 @@ class Library(QWidget):
         self._theme = theme
         for btn, svg in self._icon_btns:
             btn.setIcon(load_icon(svg, theme))
-        theme_svg = {"day": "theme_day.svg", "sepia": "theme_sepia.svg", "night": "theme_night.svg"}[theme]
+        for act, svg in self._icon_acts:
+            act.setIcon(load_icon(svg, theme))
+        # El botón Agregar siempre tiene fondo borgoña oscuro (#6E1423): usar icono claro
+        self.add_btn.setIcon(load_icon("add_files.svg", "night"))
+        theme_svg = {"day": "theme_day.svg", "sepia": "theme_sepia.svg", "night": "theme_night.svg"}.get(
+            theme, "theme_night.svg"
+        )
         self.theme_btn.setIcon(load_icon(theme_svg, theme))
-        self.theme_btn.setText(f"Tema: {THEME_NAMES[theme]}")
+        self.theme_btn.setToolTip(f"Tema: {THEME_NAMES.get(theme, theme)} — cambiar (T)")
         self.rebuild_filters()
 
     # --- filtros ---
@@ -342,7 +452,96 @@ class Library(QWidget):
             return r["path"] in self._collection_paths_cache
         return True
 
-    def visible_rows(self, all_rows=None):
+    @staticmethod
+    def _row_type_bucket(row) -> str:
+        ext = Path(row["path"]).suffix.lower()
+        if ext in PDF_EXTS:
+            return "pdf"
+        if ext in BOOK_EXTS:
+            return "books"
+        if ext in TEXT_EXTS:
+            return "tex"
+        return "other"
+
+    def _install_type_chips(self):
+        if hasattr(self, "_type_bar"):
+            return
+        self._type_filter = getattr(self, "_type_filter", "all")
+        self._type_buttons = {}
+        self._type_labels = (
+            ("all", "Todos"),
+            ("pdf", "PDF"),
+            ("books", "Libros"),
+            ("tex", ".tex"),
+            ("other", "Otros"),
+        )
+        bar = QWidget()
+        bar.setObjectName("typeFilterBar")
+        lay = QHBoxLayout(bar)
+        lay.setContentsMargins(0, 2, 0, 4)
+        lay.setSpacing(6)
+        group = QButtonGroup(bar)
+        group.setExclusive(True)
+        for key, label in self._type_labels:
+            btn = QToolButton()
+            btn.setObjectName("typeChip")
+            btn.setText(label)
+            btn.setCheckable(True)
+            btn.setChecked(key == self._type_filter)
+            btn.clicked.connect(lambda _c=False, k=key: self._set_type_filter(k))
+            group.addButton(btn)
+            lay.addWidget(btn)
+            self._type_buttons[key] = btn
+        lay.addStretch(1)
+        self._type_group = group
+        self._type_bar = bar
+
+        def contains_widget(item, target):
+            if item is None:
+                return False
+            if item.widget() is target:
+                return True
+            sub = item.layout()
+            if sub is not None:
+                for j in range(sub.count()):
+                    if contains_widget(sub.itemAt(j), target):
+                        return True
+            return False
+
+        def insert_in_vbox(anchor, mode):
+            w = anchor.parentWidget() if anchor is not None else None
+            while w is not None:
+                wl = w.layout()
+                if isinstance(wl, QVBoxLayout):
+                    for i in range(wl.count()):
+                        if contains_widget(wl.itemAt(i), anchor):
+                            wl.insertWidget(i + 1 if mode == "after" else i, bar)
+                            return True
+                w = w.parentWidget()
+            return False
+
+        if not insert_in_vbox(getattr(self, "filter_lbl", None), "after"):
+            insert_in_vbox(getattr(self, "list", None), "before")
+
+    def _set_type_filter(self, kind: str):
+        if getattr(self, "_type_filter", "all") == kind:
+            return
+        self._type_filter = kind
+        self.refresh()
+
+    def _update_type_chip_counts(self, base_rows):
+        btns = getattr(self, "_type_buttons", None)
+        if not btns:
+            return
+        counts = {"all": len(base_rows), "pdf": 0, "books": 0, "tex": 0, "other": 0}
+        for r in base_rows:
+            counts[self._row_type_bucket(r)] += 1
+        for key, label in self._type_labels:
+            btn = btns.get(key)
+            if btn is not None:
+                btn.setText(f"{label} ({counts[key]})")
+
+    def _base_visible_rows(self, all_rows=None):
         if all_rows is None:
             all_rows = self.store.all()
         kind, value = self.current_filter
@@ -357,9 +556,19 @@ class Library(QWidget):
                                             f"{r['semester']} {r['tags']}".lower()]
         return rows
 
+    def visible_rows(self, all_rows=None):
+        rows = self._base_visible_rows(all_rows)
+        tf = getattr(self, "_type_filter", "all")
+        if tf != "all":
+            rows = [r for r in rows if self._row_type_bucket(r) == tf]
+        return rows
+
     def refresh(self, *_):
         all_rows = self.store.all()
-        rows = self.visible_rows(all_rows)
+        base_rows = self._base_visible_rows(all_rows)
+        self._update_type_chip_counts(base_rows)
+        tf = getattr(self, "_type_filter", "all")
+        rows = base_rows if tf == "all" else [r for r in base_rows if self._row_type_bucket(r) == tf]
         keys = {
             0: lambda r: (-r["last_opened"], -r["added"]),
             1: lambda r: r["title"].lower(),
@@ -393,9 +602,14 @@ class Library(QWidget):
                 bp.setPen(Qt.NoPen)
                 bp.drawEllipse(pm.width() - 20, 6, 14, 14)
                 bp.end()
-            pct = int(round(r["progress"] * 100))
+            ext = Path(path).suffix.lower()
+            if ext in TEXT_EXTS:
+                has_pdf = Path(path).with_suffix(".pdf").exists()
+                second = "Archivo LaTeX · PDF listo" if has_pdf else "Archivo LaTeX"
+            else:
+                pct = int(round(r["progress"] * 100))
+                second = f"{pct} % leído" if pct else "Sin empezar"
             meta_bits = [b for b in (r["subject"], r["semester"]) if b]
-            second = f"{pct} % leído" if pct else "Sin empezar"
             if meta_bits:
                 second += "\n" + " · ".join(meta_bits)
             text = r["title"] + "\n" + second

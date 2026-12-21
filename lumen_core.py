@@ -432,3 +432,235 @@ def days_until(due_ts: float, today: date | None = None) -> int | None:
     if not due_ts:
         return None
     return (date.fromtimestamp(due_ts) - (today or date.today())).days
+# ─────────────────────── Utilidades LaTeX y parser .bib ────────────────────
+_LATEX_ESCAPES = {
+    "\\": r"\textbackslash{}",
+    "&": r"\&",
+    "%": r"\%",
+    "$": r"\$",
+    "#": r"\#",
+    "_": r"\_",
+    "{": r"\{",
+    "}": r"\}",
+    "~": r"\textasciitilde{}",
+    "^": r"\textasciicircum{}",
+}
+_LATEX_ESC_RE = re.compile(r"[\\&%$#_{}~^]")
+
+
+def escape_latex(text: str) -> str:
+    """Escapa caracteres especiales de LaTeX en una sola pasada."""
+    return _LATEX_ESC_RE.sub(lambda m: _LATEX_ESCAPES[m.group(0)], text or "")
+
+
+def _render_text_preserving_math(text: str) -> str:
+    """Escapa texto normal y deja intactas las fórmulas $...$ y $$...$$."""
+    out: list[str] = []
+    for kind, content in split_math(text or ""):
+        if kind == "text":
+            out.append(escape_latex(content.replace("\\$", "$")))
+        elif kind == "block":
+            out.append(f"\n\\[\n{content.strip()}\n\\]\n")
+        else:
+            out.append(f"${content}$")
+    return "".join(out)
+
+
+def format_annotation_latex(
+    text: str,
+    note: str = "",
+    page: int | None = None,
+    bibkey: str = "",
+) -> str:
+    """Fragmento LaTeX de una anotación, listo para copiar o insertar en el editor."""
+    key = (bibkey or "").strip()
+    if key and page is not None:
+        cite = f" \\cite[p.~{page}]{{{key}}}"
+    elif key:
+        cite = f" \\cite{{{key}}}"
+    elif page is not None:
+        cite = f" (p.~{page})"
+    else:
+        cite = ""
+
+    parts: list[str] = []
+    quote = (text or "").strip()
+    if quote:
+        parts.append("\\begin{quote}")
+        parts.append(f"{escape_latex(quote)}{cite}")
+        parts.append("\\end{quote}")
+    elif cite:
+        parts.append(cite.strip())
+
+    note_clean = (note or "").strip()
+    if note_clean:
+        parts.append(f"\\textbf{{Nota:}} {_render_text_preserving_math(note_clean)}")
+    return "\n".join(parts) + "\n"
+
+
+def build_annotations_latex(
+    title: str,
+    author: str,
+    year: str,
+    bibkey: str,
+    items: list[dict],
+) -> str:
+    """Genera un documento .tex compilable con las anotaciones de un libro.
+
+    Compatible con pdflatex, xelatex y lualatex sin requerir paquetes de idioma extra.
+    """
+    kind_names = {"highlight": "Resaltado", "underline": "Subrayado", "strike": "Tachado"}
+    lines = [
+        r"\documentclass[11pt,a4paper]{article}",
+        r"\usepackage{iftex}",
+        r"\ifPDFTeX",
+        r"  \usepackage[T1]{fontenc}",
+        r"  \usepackage[utf8]{inputenc}",
+        r"\else",
+        r"  \usepackage{fontspec}",
+        r"\fi",
+        r"\usepackage{amsmath,amssymb,xcolor}",
+        r"\usepackage[margin=2.2cm]{geometry}",
+        r"\usepackage[hidelinks]{hyperref}",
+        "",
+        f"\\title{{{escape_latex(title or 'Anotaciones')}}}",
+        f"\\author{{{escape_latex(author or '')}}}",
+        f"\\date{{{escape_latex(year or '')}}}",
+        "",
+        r"\begin{document}",
+        r"\maketitle",
+        "",
+    ]
+    if bibkey:
+        lines.append(f"\\noindent\\textbf{{Clave BibTeX:}} \\texttt{{{escape_latex(bibkey)}}}")
+        lines.append("")
+    lines.append(r"\section*{Anotaciones}")
+    lines.append("")
+
+    for item in items:
+        pg = item.get("page")
+        k_lbl = kind_names.get(item.get("kind", ""), item.get("kind", "Anotación"))
+        meta = f"p.~{pg} --- {escape_latex(k_lbl)}" if pg is not None else escape_latex(k_lbl)
+        lines.append(f"\\subsection*{{{meta}}}")
+        snippet = format_annotation_latex(
+            item.get("text", ""),
+            item.get("note", ""),
+            page=pg,
+            bibkey=bibkey,
+        ).rstrip("\n")
+        if snippet:
+            lines.append(snippet)
+        lines.append("")
+
+    lines.append(r"\end{document}")
+    return "\n".join(lines) + "\n"
+
+
+def _parse_bib_fields(body: str) -> dict[str, str]:
+    fields: dict[str, str] = {}
+    i, n = 0, len(body)
+    while i < n:
+        while i < n and body[i] in " \t\r\n,":
+            i += 1
+        if i >= n:
+            break
+        k_start = i
+        while i < n and (body[i].isalnum() or body[i] in "_-:+"):
+            i += 1
+        key = body[k_start:i].strip().lower()
+        while i < n and body[i] in " \t\r\n":
+            i += 1
+        if not key or i >= n or body[i] != "=":
+            while i < n and body[i] != ",":
+                i += 1
+            continue
+        i += 1
+        while i < n and body[i] in " \t\r\n":
+            i += 1
+        if i >= n:
+            break
+
+        if body[i] == "{":
+            depth = 1
+            i += 1
+            v_start = i
+            while i < n and depth > 0:
+                if body[i] == "{":
+                    depth += 1
+                elif body[i] == "}":
+                    depth -= 1
+                i += 1
+            val = body[v_start:i - 1]
+        elif body[i] == '"':
+            i += 1
+            v_start = i
+            while i < n:
+                if body[i] == '"' and body[i - 1] != "\\":
+                    break
+                i += 1
+            val = body[v_start:i]
+            if i < n:
+                i += 1
+        else:
+            v_start = i
+            while i < n and body[i] not in ",\r\n":
+                i += 1
+            val = body[v_start:i]
+
+        clean = re.sub(r"\s+", " ", val).strip()
+        if clean:
+            fields[key] = clean
+    return fields
+
+
+def parse_bibtex_entries(text: str) -> list[dict]:
+    """Extrae entradas BibTeX (@article, @book, etc.) desde el contenido de un .bib."""
+    entries: list[dict] = []
+    i, n = 0, len(text or "")
+    while i < n:
+        at = text.find("@", i)
+        if at == -1:
+            break
+        j = at + 1
+        while j < n and text[j].isalpha():
+            j += 1
+        entry_type = text[at + 1:j].strip().lower()
+        while j < n and text[j] in " \t\r\n":
+            j += 1
+        if not entry_type or j >= n or text[j] not in "{(":
+            i = j
+            continue
+        open_ch = text[j]
+        close_ch = "}" if open_ch == "{" else ")"
+        depth = 1
+        k = j + 1
+        while k < n and depth > 0:
+            if text[k] == open_ch:
+                depth += 1
+            elif text[k] == close_ch:
+                depth -= 1
+            k += 1
+        inner = text[j + 1:k - 1] if depth == 0 else text[j + 1:]
+        i = k
+
+        if entry_type in ("comment", "preamble", "string"):
+            continue
+        comma = inner.find(",")
+        if comma == -1:
+            continue
+        bibkey = inner[:comma].strip()
+        fields = _parse_bib_fields(inner[comma + 1:])
+        raw_ident = fields.get("doi") or fields.get("isbn") or ""
+        ident = normalize_doi(raw_ident) or normalize_isbn(raw_ident) or raw_ident.strip()
+        venue = fields.get("journal") or fields.get("publisher") or fields.get("booktitle") or ""
+        year = extract_year(fields.get("year", "")) or fields.get("year", "")
+        entries.append({
+            "entry_type": entry_type,
+            "bibkey": bibkey,
+            "title": fields.get("title", "").replace("{", "").replace("}", "").strip(),
+            "author": fields.get("author", "").strip(),
+            "year": year,
+            "venue": venue.strip(),
+            "identifier": ident,
+        })
+    return entries

@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent
-ICONS_DIR = BASE_DIR / "lumen_icons_svg"
+ICONS_DIR = BASE_DIR / "assets"  # PNG de marca (lumen_task.png, lumen_desktop.png); los SVG de UI viven en assets/icons/ y se cargan vía icon_loader.py
 
 
 def _app_data_dir(name: str = "lumen") -> Path:

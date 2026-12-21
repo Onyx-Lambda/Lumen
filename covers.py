@@ -20,6 +20,36 @@ def make_cover(path: str, title: str, custom_cover: str = "") -> QPixmap:
         pm = QPixmap(custom_cover)
         if not pm.isNull():
             return pm
+    ext = Path(path).suffix.lower()
+    from config import TEXT_EXTS
+    if ext in TEXT_EXTS:
+        pm = QPixmap(300, 420)
+        pm.fill(QColor("#1E2228"))
+        p = QPainter(pm)
+        # Franja lateral burdeos Lumen
+        p.fillRect(0, 0, 12, 420, QColor("#6E1423"))
+        # Líneas sutiles estilo documento de código
+        line_col = QColor(244, 241, 234, 24)
+        for i, w in enumerate((190, 150, 210, 120)):
+            p.fillRect(32, 82 + i * 16, w, 5, line_col)
+        # Etiqueta superior (TEX / MD)
+        badge = ext.lstrip(".").upper() or "TXT"
+        p.fillRect(32, 30, 68, 28, QColor("#6E1423"))
+        p.setPen(QColor("#F4F1EA"))
+        p.setFont(QFont("sans", 11, QFont.Bold))
+        p.drawText(32, 30, 68, 28, Qt.AlignCenter, badge)
+        # Título
+        p.setPen(QColor("#F4F1EA"))
+        p.setFont(QFont("sans", 19, QFont.Bold))
+        p.drawText(pm.rect().adjusted(30, 150, -24, -66),
+                   Qt.AlignLeft | Qt.AlignVCenter | Qt.TextWordWrap, title)
+        # Nombre de archivo al pie
+        p.setPen(QColor("#A8A39B"))
+        p.setFont(QFont("monospace", 9))
+        p.drawText(pm.rect().adjusted(30, 368, -20, -18),
+                   Qt.AlignLeft | Qt.AlignVCenter, Path(path).name[:30])
+        p.end()
+        return pm
     f = COVERS / (hashlib.md5(path.encode()).hexdigest() + ".png")
     if not f.exists():
         try:

@@ -169,3 +169,172 @@ def render_note_html(text: str, theme: str | None = None,
             else:
                 out.append(f"<code>{html.escape('$' + content + '$')}</code>")
     return "".join(out)
+def resolve_tex_engine(preferred: str = "auto") -> str | None:
+    """Devuelve la ruta del ejecutable LaTeX según preferencia ('auto' u otro)."""
+    pref = (preferred or "auto").strip()
+    if pref and pref != "auto":
+        return shutil.which(pref)
+    for cand in ("xelatex", "pdflatex", "lualatex"):
+        found = shutil.which(cand)
+        if found:
+            return found
+    return None
+
+
+def _compile_env() -> dict:
+    """Entorno seguro para compilar .tex del usuario: impide escribir fuera de cwd."""
+    env = dict(os.environ)
+    env.update(openout_any="p")
+    return env
+
+
+def _run_tex_cmd(cmd: list[str], cwd: Path, timeout: float, cancel_cb=None) -> tuple[int, str, bool]:
+    """Ejecuta un comando TeX sin bloquear pipes; soporta cancelación cooperativa."""
+    import time as _time
+
+    extra_kw = (
+        {"creationflags": subprocess.CREATE_NO_WINDOW}
+        if sys.platform == "win32" else {}
+    )
+    deadline = _time.monotonic() + timeout
+    with tempfile.TemporaryFile(mode="w+b") as out_f:
+        proc = subprocess.Popen(
+            cmd,
+            cwd=cwd,
+            stdout=out_f,
+            stderr=subprocess.STDOUT,
+            env=_compile_env(),
+            **extra_kw,
+        )
+        while proc.poll() is None:
+            if cancel_cb and cancel_cb():
+                proc.terminate()
+                try:
+                    proc.wait(timeout=3)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                return -1, "Compilación cancelada por el usuario.", True
+            if _time.monotonic() > deadline:
+                proc.kill()
+                proc.wait()
+                return -2, f"Tiempo de espera agotado ({int(timeout)} s).", False
+            _time.sleep(0.15)
+        out_f.seek(0)
+        raw = out_f.read()
+    text = raw.decode("utf-8", errors="replace")
+    return proc.returncode, text, False
+
+
+def _read_log_tail(log_path: Path, fallback: str, max_lines: int = 40) -> str:
+    src = fallback
+    if log_path.is_file():
+        try:
+            src = log_path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            pass
+    lines = [ln for ln in src.splitlines() if ln.strip()]
+    return "\n".join(lines[-max_lines:]) if lines else "(sin salida de registro)"
+
+
+def compile_tex_file(
+    tex_path: str | Path,
+    preferred_engine: str = "auto",
+    timeout: float = 90.0,
+    emit_cb=None,
+    cancel_cb=None,
+) -> dict:
+    r"""Compila un .tex a PDF en su carpeta (conserva \input, imágenes y .bib relativos).
+
+    Usa -no-shell-escape y openout_any='p'. Ejecuta bibtex/biber si el proyecto
+    declara bibliografía y hace segunda pasada si es necesario.
+    """
+    src = Path(tex_path).resolve()
+    if not src.is_file():
+        return {"ok": False, "cancelled": False, "pdf": "", "engine": "", "log": f"No existe el archivo: {src}"}
+
+    engine_path = resolve_tex_engine(preferred_engine)
+    if not engine_path:
+        return {
+            "ok": False,
+            "cancelled": False,
+            "pdf": "",
+            "engine": "",
+            "log": (
+                f"No se encontró el motor LaTeX «{preferred_engine}» en PATH."
+                if preferred_engine and preferred_engine != "auto"
+                else "No se detectó ningún motor LaTeX (xelatex, pdflatex o lualatex) en PATH."
+            ),
+        }
+
+    engine_name = Path(engine_path).name
+    workdir = src.parent
+    pdf_path = src.with_suffix(".pdf")
+    aux_path = src.with_suffix(".aux")
+    bcf_path = src.with_suffix(".bcf")
+    log_path = src.with_suffix(".log")
+    cmd = [
+        engine_path,
+        "-interaction=nonstopmode",
+        "-halt-on-error",
+        "-no-shell-escape",
+        src.name,
+    ]
+
+    if emit_cb:
+        emit_cb(1, 3, f"Compilando {src.name} con {engine_name} (pasada 1)…")
+    rc, out, cancelled = _run_tex_cmd(cmd, workdir, timeout, cancel_cb)
+    if cancelled:
+        return {"ok": False, "cancelled": True, "pdf": "", "engine": engine_name, "log": out}
+    if rc != 0:
+        return {"ok": False, "cancelled": False, "pdf": "", "engine": engine_name, "log": _read_log_tail(log_path, out)}
+
+    warnings: list[str] = []
+    needs_rerun = False
+    aux_txt = aux_path.read_text(encoding="utf-8", errors="ignore") if aux_path.is_file() else ""
+    if bcf_path.is_file() and "\\abx@aux@" in aux_txt:
+        biber = shutil.which("biber")
+        if biber:
+            if emit_cb:
+                emit_cb(2, 3, f"Ejecutando biber para {src.stem}…")
+            b_rc, b_out, cancelled = _run_tex_cmd([biber, src.stem], workdir, timeout, cancel_cb)
+            if cancelled:
+                return {"ok": False, "cancelled": True, "pdf": "", "engine": engine_name, "log": b_out}
+            if b_rc != 0:
+                warnings.append("biber reportó avisos; revisa el archivo .blg si faltan citas.")
+            needs_rerun = True
+    elif "\\bibdata{" in aux_txt and "\\abx@aux@" not in aux_txt:
+        bibtex = shutil.which("bibtex")
+        if bibtex:
+            if emit_cb:
+                emit_cb(2, 3, f"Ejecutando bibtex para {src.stem}…")
+            b_rc, b_out, cancelled = _run_tex_cmd([bibtex, src.stem], workdir, timeout, cancel_cb)
+            if cancelled:
+                return {"ok": False, "cancelled": True, "pdf": "", "engine": engine_name, "log": b_out}
+            if b_rc != 0:
+                warnings.append("bibtex reportó avisos; revisa el archivo .blg si faltan citas.")
+            needs_rerun = True
+
+    if not needs_rerun and log_path.is_file():
+        log_txt = log_path.read_text(encoding="utf-8", errors="ignore").lower()
+        needs_rerun = ("rerun to get" in log_txt) or ("please rerun" in log_txt)
+
+    if needs_rerun:
+        if emit_cb:
+            emit_cb(3, 3, f"Actualizando referencias con {engine_name} (pasada 2)…")
+        rc2, out2, cancelled = _run_tex_cmd(cmd, workdir, timeout, cancel_cb)
+        if cancelled:
+            return {"ok": False, "cancelled": True, "pdf": "", "engine": engine_name, "log": out2}
+        if rc2 != 0:
+            return {"ok": False, "cancelled": False, "pdf": "", "engine": engine_name, "log": _read_log_tail(log_path, out2)}
+        out = out2
+
+    if not pdf_path.is_file():
+        return {"ok": False, "cancelled": False, "pdf": "", "engine": engine_name, "log": _read_log_tail(log_path, out)}
+
+    return {
+        "ok": True,
+        "cancelled": False,
+        "pdf": str(pdf_path),
+        "engine": engine_name,
+        "log": "\n".join(warnings),
+    }

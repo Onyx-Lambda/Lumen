@@ -1,27 +1,44 @@
 """Ventana principal de Lumen: coordina biblioteca, lector, paneles y acciones."""
 from __future__ import annotations
+import pathlib
 
+import re
+import sys
+import shutil
+import os
 import csv
 import json
 import time
 from pathlib import Path
 
 import pymupdf as fitz
-from PySide6.QtCore import QSettings, QTimer, QUrl, Qt
+from PySide6.QtCore import (
+    QProcess, QSettings, QSize, QTimer,
+    QUrl, Qt,
+)
 from PySide6.QtGui import (
     QAction, QColor, QDesktopServices, QIcon, QKeySequence, QPixmap,
 )
 from PySide6.QtWidgets import (
-    QApplication, QComboBox, QDialog, QDockWidget, QFileDialog, QHBoxLayout,
-    QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem,
-    QMainWindow, QMenu, QMessageBox, QProgressDialog, QPushButton, QSpinBox,
-    QStackedWidget, QTabWidget, QToolBar, QTreeWidget, QTreeWidgetItem,
-    QVBoxLayout, QWidget,
+    QApplication, QComboBox, QDialog, QDialogButtonBox,
+    QDockWidget, QFileDialog, QFormLayout, QHBoxLayout,
+    QInputDialog, QLabel, QLineEdit, QListWidget,
+    QListWidgetItem, QMainWindow, QMenu, QMenuBar,
+    QMessageBox, QProgressDialog, QPushButton, QSizePolicy,
+    QSpinBox, QStackedWidget, QTabWidget, QToolBar,
+    QToolButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout,
+    QWidget,
 )
 
 from annotations import Ann, COLORS, COLOR_NAMES, spans_from_json, spans_to_json
-from config import APP, EXTS
-from lumen_core import format_bibtex
+from config import (
+    APP, EXTS, TEXT_EXTS,
+)
+from latex import compile_tex_file, resolve_tex_engine
+from lumen_core import (
+    build_annotations_latex, format_annotation_latex,
+    format_bibtex, normalize_doi, normalize_isbn, parse_bibtex_entries,
+)
 from ocr import find_tessdata
 from paths import DATA
 from store import Store, compute_file_hash
@@ -31,7 +48,7 @@ from ui.dialogs import (
 )
 from ui.library import Library
 from ui.page_view import AnnotBar, PageView
-from workers import TaskWorker, index_books_bg
+from workers import TaskWorker, hash_and_dedupe_bg, index_books_bg
 
 
 class MainWindow(QMainWindow):
@@ -62,6 +79,7 @@ class MainWindow(QMainWindow):
 
         self._active_worker = None
         self._bg_queue: list[tuple] = []
+        self._presentation_win = None
 
         self.view = PageView()
         self.library = Library(self.store)
@@ -90,6 +108,10 @@ class MainWindow(QMainWindow):
         self.library.exportBibRequested.connect(self.export_library_bib)
         self.library.studyReviewRequested.connect(self.show_study_review)
         self.library.themeRequested.connect(self.cycle_app_theme)
+        self.library.settingsRequested.connect(self.open_settings_dialog)
+        self.library.compileTexRequested.connect(self.compile_tex_dialog)
+        self.library.openTexRequested.connect(self.open_in_editor)
+        self.library.importBibRequested.connect(self.import_library_bib)
         self.view.pageChanged.connect(self._on_page)
         self.view.linkActivated.connect(self._on_link_activated)
 
@@ -128,6 +150,7 @@ class MainWindow(QMainWindow):
             self.library.split.restoreState(lib_split)
 
         self.show_library()
+        self._setup_editor_action()
 
     def _bind_icon(self, target, filename: str):
         self._themed_icons.append((target, filename))
@@ -306,6 +329,9 @@ class MainWindow(QMainWindow):
         tb = self.tb = QToolBar("Lectura")
         tb.setObjectName("readerToolbar")
         tb.setMovable(False)
+        tb.setFloatable(False)
+        tb.setIconSize(QSize(18, 18))
+        tb.setToolButtonStyle(Qt.ToolButtonIconOnly)
         self.addToolBar(tb)
 
         def add_tb(text, slot, shortcut=None, tip=None, icon_svg=None):
@@ -315,64 +341,501 @@ class MainWindow(QMainWindow):
             tb.addAction(a)
             return a
 
+        def add_hidden(text, slot, shortcut=None, tip=None, icon_svg=None):
+            a = self._act(text, slot, shortcut, tip)
+            if icon_svg:
+                self._bind_icon(a, icon_svg)
+            return a
+
+        # --- Grupo izquierdo: navegación general ---
         add_tb("Biblioteca", self.show_library, "Alt+Left", "Volver a la biblioteca", "back_library.svg")
         add_tb("Panel", self.toggle_dock, "F9", "Índice, marcadores y búsqueda", "sidebar_panel.svg")
         tb.addSeparator()
 
+        # --- Navegación de página ---
         self.spin = QSpinBox()
+        self.spin.setObjectName("pageSpin")
         self.spin.setKeyboardTracking(False)
         self.spin.setMinimum(1)
+        self.spin.setFixedWidth(64)
+        self.spin.setAlignment(Qt.AlignCenter)
         self.spin.valueChanged.connect(lambda v: self.view.go_to(v - 1))
-        self.total_lbl = QLabel(" / 0 ")
+        self.total_lbl = QLabel(" / 0")
+        self.total_lbl.setObjectName("pageTotalLabel")
         tb.addWidget(self.spin)
         tb.addWidget(self.total_lbl)
 
         add_tb("Ir a…", self.goto_dialog, "Ctrl+G", "Ir a página o porcentaje", "goto_page.svg")
         add_tb("Atrás", self.nav_back, "Alt+Z", "Volver a la página anterior", "nav_back.svg")
         add_tb("Adelante", self.nav_forward, "Alt+X", "Ir a la página siguiente del historial", "nav_forward.svg")
-        self._act("Siguiente coincidencia", self.next_hit, "F3")
-        self._act("Coincidencia anterior", self.prev_hit, "Shift+F3")
+        add_hidden("Siguiente coincidencia", self.next_hit, "F3")
+        add_hidden("Coincidencia anterior", self.prev_hit, "Shift+F3")
 
         tb.addSeparator()
+
+        # --- Zoom y menú de vista ---
         add_tb("Alejar", lambda: self.view.set_zoom(self.view.zoom / 1.15), "Ctrl+-", "Alejar", "zoom_out.svg")
         add_tb("Acercar", lambda: self.view.set_zoom(self.view.zoom * 1.15), "Ctrl+=", "Acercar", "zoom_in.svg")
-        add_tb("Ajustar", self.view.fit_width, "Ctrl+0", "Ajustar al ancho", "fit_width.svg")
-        add_tb("Ajustar pág.", self.fit_page_action, "Ctrl+9",
-               "Ajustar a página completa", "fit_page.svg")
-
-        tb.addSeparator()
-        add_tb("Reducir texto", lambda: self.change_font(-1), "Ctrl+[", "Texto más pequeño (EPUB/MOBI/FB2/TXT)", "font_dec.svg")
-        add_tb("Aumentar texto", lambda: self.change_font(+1), "Ctrl+]", "Texto más grande (EPUB/MOBI/FB2/TXT)", "font_inc.svg")
-
-        tb.addSeparator()
-        self.theme_act = self._act("PDF: Noche", self.cycle_doc_theme, "T",
-                                   "Cambiar tema solo del documento (sin cambiar la app)")
-        tb.addAction(self.theme_act)
-        add_tb("Subrayar", self.quick_underline, "Ctrl+U",
-               "Subrayar selección (línea debajo del texto)", "underline.svg")
-        add_tb("Marcador", self.add_bookmark, "Ctrl+D", "Añadir marcador", "bookmark.svg")
-        add_tb("Anotaciones", self.show_annots, "Ctrl+Shift+A", "Ver todas las anotaciones", "annotations.svg")
-        add_tb("Metadatos", self.edit_current_metadata, "Ctrl+E",
-               "Editar materia, semestre, etiquetas y tareas de este libro", "metadata.svg")
-        add_tb("OCR", self.run_ocr_current, "Ctrl+Shift+O",
-               "Aplicar OCR con Tesseract a un PDF escaneado", "ocr.svg")
 
         self.act_double = QAction("Vista doble", self, checkable=True)
         self.act_double.setToolTip("Mostrar dos páginas lado a lado (libro abierto)")
         self.act_double.toggled.connect(self.toggle_double_page)
         self._bind_icon(self.act_double, "double_page.svg")
+        self.addAction(self.act_double)
         tb.addAction(self.act_double)
+
         self.act_cover_offset = QAction("Portada sola", self, checkable=True)
         self.act_cover_offset.setToolTip("En vista doble, mostrar la portada en una fila individual")
         self.act_cover_offset.toggled.connect(self.toggle_cover_offset)
-        tb.addAction(self.act_cover_offset)
+        self.addAction(self.act_cover_offset)
 
-        self._act("Resaltar selección", self.quick_highlight, "Ctrl+H")
-        self._act("Nota en la selección", self.quick_note, "Ctrl+Shift+N")
-        self._act("Buscar", self.focus_search, "Ctrl+F")
-        self._act("Pantalla completa", self.toggle_fullscreen, "F11")
-        self._act("Salir", self.on_escape, "Esc")
-        self._act("Abrir archivo", self.open_file_dialog, "Ctrl+O")
+        act_fit_w = add_hidden("Ajustar al ancho", self.view.fit_width, "Ctrl+0", "Ajustar al ancho", "fit_width.svg")
+        act_fit_p = add_hidden("Ajustar a página", self.fit_page_action, "Ctrl+9", "Ajustar a página completa", "fit_page.svg")
+        act_font_dec = add_hidden("Reducir texto", lambda: self.change_font(-1), "Ctrl+[", "Texto más pequeño (EPUB/MOBI/FB2/TXT)", "font_dec.svg")
+        act_font_inc = add_hidden("Aumentar texto", lambda: self.change_font(+1), "Ctrl+]", "Texto más grande (EPUB/MOBI/FB2/TXT)", "font_inc.svg")
+
+        view_btn = QToolButton()
+        view_btn.setObjectName("toolbarMenuBtn")
+        view_btn.setText("Vista")
+        view_btn.setPopupMode(QToolButton.InstantPopup)
+        view_btn.setToolTip("Ajuste de página, portada y tamaño de texto")
+        view_menu = QMenu(view_btn)
+        view_menu.addAction(act_fit_w)
+        view_menu.addAction(act_fit_p)
+        view_menu.addSeparator()
+        view_menu.addAction(self.act_cover_offset)
+        view_menu.addSeparator()
+        view_menu.addAction(act_font_dec)
+        self.act_present = self._act(
+            "Presentación…", self.present_current_pdf, "F5",
+            "Iniciar modo presentación a pantalla completa (F5)",
+        )
+        self._bind_icon(self.act_present, "presentation.svg")
+        view_menu.addSeparator()
+        view_menu.addAction(self.act_present)
+        view_btn.setMenu(view_menu)
+        tb.addWidget(view_btn)
+        tb.addAction(self.act_present)
+
+        # --- Espaciador flexible ---
+        spacer = QWidget()
+        spacer.setObjectName("readerSpacer")
+        spacer.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
+        tb.addWidget(spacer)
+
+        # --- Grupo derecho: tema del documento, anotación, Editor/.tex y más ---
+        self.theme_act = self._act(
+            "PDF: Noche", self.cycle_doc_theme, "T",
+            "Cambiar tema solo del documento (sin cambiar la app)",
+        )
+        tb.addAction(self.theme_act)
+        theme_w = tb.widgetForAction(self.theme_act)
+        if isinstance(theme_w, QToolButton):
+            theme_w.setObjectName("toolbarTextBtn")
+            theme_w.setToolButtonStyle(Qt.ToolButtonTextOnly)
+
+        tb.addSeparator()
+        add_tb("Subrayar", self.quick_underline, "Ctrl+U",
+               "Subrayar selección (línea debajo del texto)", "underline.svg")
+        add_tb("Marcador", self.add_bookmark, "Ctrl+D", "Añadir marcador", "bookmark.svg")
+        add_tb("Anotaciones", self.show_annots, "Ctrl+Shift+A", "Ver todas las anotaciones", "annotations.svg")
+
+        act_meta = add_hidden("Metadatos…", self.edit_current_metadata, "Ctrl+E",
+                              "Editar materia, semestre, etiquetas y tareas de este libro", "metadata.svg")
+        act_ocr = add_hidden("Aplicar OCR…", self.run_ocr_current, "Ctrl+Shift+O",
+                             "Aplicar OCR con Tesseract a un PDF escaneado", "ocr.svg")
+        self.act_open_editor = add_hidden("Abrir en editor integrado…", lambda: self.open_in_editor(), "Ctrl+Shift+E",
+                                          "Abrir el editor de texto ligero de Lumen (Ctrl+Shift+E)")
+        act_ext_editor = add_hidden("Abrir .tex en editor externo…", lambda: self.open_in_external_editor(), None,
+                                    "Abrir un archivo LaTeX en el editor externo configurado o del sistema")
+        act_tex = add_hidden("Compilar .tex…", self.compile_tex_dialog, None,
+                             "Compilar archivo LaTeX (.tex) a PDF")
+        act_export_tex = add_hidden("Exportar anotaciones a .tex…", lambda: self.export_latex(), None,
+                                    "Generar un reporte LaTeX (.tex) con las anotaciones del documento")
+        act_settings = add_hidden("Ajustes…", self.open_settings_dialog, None,
+                                  "Configurar editor externo y motor LaTeX")
+
+        self.editor_btn = QToolButton()
+        self.editor_btn.setObjectName("toolbarTextBtn")
+        self.editor_btn.setText("Editor")
+        self.editor_btn.clicked.connect(lambda: self.open_in_editor())
+        tb.addWidget(self.editor_btn)
+        self._refresh_editor_tooltips()
+
+        more_btn = QToolButton()
+        more_btn.setObjectName("toolbarMoreBtn")
+        more_btn.setText("⋮")
+        more_btn.setPopupMode(QToolButton.InstantPopup)
+        more_btn.setToolTip("Metadatos, OCR, TeX y ajustes")
+        more_menu = QMenu(more_btn)
+        more_menu.addAction(act_meta)
+        more_menu.addAction(act_ocr)
+        more_menu.addSeparator()
+        more_menu.addAction(self.act_open_editor)
+        more_menu.addAction(act_ext_editor)
+        more_menu.addAction(act_tex)
+        more_menu.addAction(act_export_tex)
+        more_menu.addSeparator()
+        more_menu.addAction(act_settings)
+        more_btn.setMenu(more_menu)
+        tb.addWidget(more_btn)
+
+        add_hidden("Resaltar selección", self.quick_highlight, "Ctrl+H")
+
+    def _editor_display_name(self) -> str:
+        cmd = str(self.settings.value("editor/command", "") or "").strip()
+        if not cmd:
+            return "editor del sistema"
+        name = Path(cmd).name
+        if sys.platform == "darwin" and name.endswith(".app"):
+            name = name[:-4]
+        return name
+
+    def _refresh_editor_tooltips(self):
+        label = self._editor_display_name()
+        tip = f"Abrir archivo .tex en {label}"
+        if hasattr(self, "editor_btn"):
+            self.editor_btn.setToolTip(tip)
+        if hasattr(self, "act_open_editor"):
+            self.act_open_editor.setToolTip(tip)
+        if hasattr(self, "library") and hasattr(self.library, "editor_btn"):
+            self.library.editor_btn.setToolTip(tip)
+
+    @staticmethod
+    def _start_detached(program: str, args: list[str]) -> bool:
+        res = QProcess.startDetached(program, args)
+        return bool(res[0]) if isinstance(res, tuple) else bool(res)
+
+    def open_in_editor(self, path=None, *args, **kwargs):
+        """Abre archivos de texto/.tex con el editor ligero integrado."""
+        if not isinstance(path, (str, pathlib.Path)):
+            path = None
+        return self.open_text_editor(path)
+
+    def open_in_external_editor(self, initial_path: str | None = None):
+        """Abre un archivo .tex en el editor configurado o en el del sistema (Linux/Windows/macOS)."""
+        if not isinstance(initial_path, str) or not initial_path:
+            initial_path = None
+        if not initial_path:
+            start_dir = str(Path.home())
+            cur = getattr(self, "path", None) or getattr(self, "current_path", None)
+            if cur:
+                p = Path(cur)
+                if p.parent.exists():
+                    start_dir = str(p.parent)
+                sib = p.with_suffix(".tex")
+                if sib.exists():
+                    initial_path = str(sib)
+            if not initial_path:
+                chosen, _ = QFileDialog.getOpenFileName(
+                    self, "Abrir archivo LaTeX", start_dir,
+                    "Archivos LaTeX (*.tex *.bib *.sty *.cls);;Todos (*)",
+                )
+                if not chosen:
+                    return
+                initial_path = chosen
+
+        editor = str(self.settings.value("editor/command", "") or "").strip()
+        if editor:
+            exe = None
+            ed_path = Path(editor)
+            if ed_path.is_file():
+                exe = str(ed_path)
+            else:
+                exe = shutil.which(editor)
+
+            if exe and self._start_detached(exe, [initial_path]):
+                self.statusBar().showMessage(f"Abriendo en {Path(exe).name}: {Path(initial_path).name}", 3500)
+                return
+
+            if sys.platform == "darwin" and self._start_detached("open", ["-a", editor, initial_path]):
+                self.statusBar().showMessage(f"Abriendo en {Path(editor).name}: {Path(initial_path).name}", 3500)
+                return
+
+            QMessageBox.warning(
+                self, APP,
+                f"No se pudo abrir «{editor}».\nSe intentará con el editor predeterminado del sistema.",
+            )
+
+        if QDesktopServices.openUrl(QUrl.fromLocalFile(initial_path)):
+            self.statusBar().showMessage(f"Abierto con el sistema: {Path(initial_path).name}", 3500)
+            return
+
+        # Respaldo cuando .tex no tiene programa asociado en el sistema
+        if sys.platform == "darwin" and self._start_detached("open", ["-t", initial_path]):
+            self.statusBar().showMessage(f"Abierto en editor de texto de macOS: {Path(initial_path).name}", 3500)
+            return
+        if os.name == "nt" and self._start_detached("notepad", [initial_path]):
+            self.statusBar().showMessage(f"Abierto en Bloc de notas: {Path(initial_path).name}", 3500)
+            return
+
+        QMessageBox.warning(
+            self, APP,
+            "No hay un editor asociado a archivos .tex en el sistema.\n"
+            "Puedes configurar uno manualmente en Ajustes (⚙).",
+        )
+
+    def compile_tex_dialog(self, initial_path=None):
+        """Compila un archivo .tex a PDF usando el motor configurado en Ajustes."""
+        if not isinstance(initial_path, (str, Path)) or not initial_path:
+            initial_path = None
+        if initial_path is None:
+            start_dir = str(Path.home())
+            cur = getattr(self, "path", None)
+            if cur:
+                p = Path(cur)
+                if p.parent.exists():
+                    start_dir = str(p.parent)
+                if p.suffix.lower() == ".tex" and p.is_file():
+                    initial_path = str(p)
+                elif p.with_suffix(".tex").is_file():
+                    initial_path = str(p.with_suffix(".tex"))
+            if initial_path is None:
+                chosen, _ = QFileDialog.getOpenFileName(
+                    self, "Compilar archivo LaTeX", start_dir,
+                    "Archivos LaTeX (*.tex);;Todos (*)",
+                )
+                if not chosen:
+                    return
+                initial_path = chosen
+
+        tex_path = Path(initial_path).resolve()
+        pref = str(self.settings.value("tex/engine", "auto") or "auto")
+        if not resolve_tex_engine(pref):
+            box = QMessageBox(self)
+            box.setWindowTitle(f"{APP} — Compilar .tex")
+            box.setIcon(QMessageBox.Warning)
+            box.setText("No hay un motor LaTeX disponible en PATH.")
+            box.setInformativeText(
+                f"Motor configurado: {pref}\n"
+                "Instala TeX Live, MiKTeX o MacTeX, o ajusta el motor en Ajustes (⚙)."
+            )
+            btn_set = box.addButton("Abrir Ajustes…", QMessageBox.ActionRole)
+            btn_ed = box.addButton("Abrir .tex en editor…", QMessageBox.ActionRole)
+            box.addButton("Cerrar", QMessageBox.RejectRole)
+            box.exec()
+            if box.clickedButton() is btn_set:
+                self.open_settings_dialog()
+            elif box.clickedButton() is btn_ed:
+                self.open_in_editor(str(tex_path))
+            return
+
+        def task(emit_cb, cancel_cb):
+            return compile_tex_file(tex_path, preferred_engine=pref, emit_cb=emit_cb, cancel_cb=cancel_cb)
+
+        def done(res: dict):
+            if res.get("cancelled"):
+                self.statusBar().showMessage("Compilación LaTeX cancelada.", 4000)
+                return
+            if not res.get("ok"):
+                box = QMessageBox(self)
+                box.setWindowTitle(f"{APP} — Error al compilar .tex")
+                box.setIcon(QMessageBox.Warning)
+                box.setText(f"No se pudo compilar «{tex_path.name}» ({res.get('engine') or pref}).")
+                box.setInformativeText("Despliega los detalles para ver el final del registro (.log).")
+                box.setDetailedText(res.get("log") or "(sin detalles)")
+                btn_ed = box.addButton("Abrir .tex en editor…", QMessageBox.ActionRole)
+                box.addButton("Cerrar", QMessageBox.RejectRole)
+                box.exec()
+                if box.clickedButton() is btn_ed:
+                    self.open_in_editor(str(tex_path))
+                return
+
+            pdf_out = res["pdf"]
+            self.statusBar().showMessage(f"PDF compilado: {Path(pdf_out).name} ({res['engine']})", 5000)
+            self.library.refresh()
+            box = QMessageBox(self)
+            box.setWindowTitle(f"{APP} — Compilación completada")
+            box.setIcon(QMessageBox.Information)
+            box.setText(f"Se generó «{Path(pdf_out).name}» con {res['engine']}.")
+            if res.get("log"):
+                box.setInformativeText(res["log"])
+            btn_open = box.addButton("Abrir PDF en Lumen", QMessageBox.AcceptRole)
+            btn_ed = box.addButton("Abrir .tex en editor…", QMessageBox.ActionRole)
+            box.addButton("Cerrar", QMessageBox.RejectRole)
+            box.exec()
+            if box.clickedButton() is btn_open:
+                self._open_from_detail(pdf_out)
+            elif box.clickedButton() is btn_ed:
+                self.open_in_editor(str(tex_path))
+
+        self._run_bg(f"Compilando {tex_path.name}", task, done)
+
+    def import_library_bib(self):
+        """Importa metadatos desde un .bib y los enlaza con libros ya registrados en la biblioteca."""
+        src, _ = QFileDialog.getOpenFileName(
+            self, "Importar referencias BibTeX", str(Path.home()), "BibTeX (*.bib);;Todos (*)",
+        )
+        if not src:
+            return
+        try:
+            raw = Path(src).read_bytes()
+            try:
+                text = raw.decode("utf-8")
+            except UnicodeDecodeError:
+                text = raw.decode("latin-1", errors="replace")
+            entries = parse_bibtex_entries(text)
+        except Exception as ex:
+            QMessageBox.warning(self, APP, f"No se pudo leer el archivo .bib:\n{ex}")
+            return
+
+        if not entries:
+            QMessageBox.information(self, APP, "No se encontraron entradas BibTeX válidas en ese archivo.")
+            return
+
+        def norm_title(s: str) -> str:
+            return re.sub(r"\W+", " ", (s or "").lower()).strip()
+
+        def norm_ident(s: str) -> str:
+            return normalize_doi(s) or normalize_isbn(s) or ""
+
+        rows = self.store.all()
+        by_key = {(r["bibkey"] or "").strip().lower(): r for r in rows if (r["bibkey"] or "").strip()}
+        by_ident = {}
+        by_title = {}
+        for r in rows:
+            nid = norm_ident(r["identifier"] or "")
+            if nid:
+                by_ident[nid] = r
+            nt = norm_title(r["title"] or "")
+            if nt:
+                by_title[nt] = r
+
+        matched = updated = 0
+        for ent in entries:
+            row = None
+            ekey = ent["bibkey"].lower()
+            eident = norm_ident(ent["identifier"])
+            etitle = norm_title(ent["title"])
+            if ekey and ekey in by_key:
+                row = by_key[ekey]
+            elif eident and eident in by_ident:
+                row = by_ident[eident]
+            elif etitle and etitle in by_title:
+                row = by_title[etitle]
+            if row is None:
+                continue
+            matched += 1
+            patch = {}
+            for col in ("bibkey", "author", "year", "venue", "identifier", "title"):
+                if not (row[col] or "").strip() and ent.get(col):
+                    patch[col] = ent[col]
+            if patch:
+                self.store.update_meta(row["path"], **patch)
+                updated += 1
+
+        self.library.rebuild_filters()
+        self.library.refresh()
+        unmatched = len(entries) - matched
+        QMessageBox.information(
+            self, APP,
+            f"Entradas leídas: {len(entries)}\n"
+            f"Coincidencias en biblioteca: {matched}\n"
+            f"Libros actualizados (campos vacíos): {updated}\n"
+            f"Sin coincidencia local: {unmatched}",
+        )
+
+    def open_settings_dialog(self):
+        """Ajustes generales: editor externo multiplataforma para .tex y motor LaTeX."""
+        dlg = QDialog(self)
+        dlg.setWindowTitle(f"{APP} — Ajustes")
+        dlg.setMinimumWidth(420)
+        form = QFormLayout(dlg)
+
+        ed_row = QHBoxLayout()
+        ed_edit = QLineEdit(str(self.settings.value("editor/command", "") or ""))
+        ed_edit.setPlaceholderText("Vacío = predeterminado del sistema")
+        browse_btn = QPushButton("Examinar…")
+        ed_row.addWidget(ed_edit, 1)
+        ed_row.addWidget(browse_btn)
+
+        def pick_editor():
+            if sys.platform == "darwin":
+                chosen = QFileDialog.getExistingDirectory(dlg, "Seleccionar aplicación (.app)", "/Applications")
+            elif os.name == "nt":
+                chosen, _ = QFileDialog.getOpenFileName(
+                    dlg, "Seleccionar editor", str(Path.home()),
+                    "Ejecutables (*.exe *.cmd *.bat);;Todos (*)",
+                )
+            else:
+                chosen, _ = QFileDialog.getOpenFileName(dlg, "Seleccionar editor", "/usr/bin", "Todos (*)")
+            if chosen:
+                ed_edit.setText(chosen)
+
+        browse_btn.clicked.connect(pick_editor)
+
+        ed_status = QLabel()
+        ed_status.setObjectName("mutedSmall")
+        ed_status.setWordWrap(True)
+
+        def update_ed_status(txt):
+            val = txt.strip()
+            if not val:
+                ed_status.setText("Se usará la app predeterminada del sistema para .tex.")
+                return
+            p = Path(val)
+            if p.is_file():
+                ed_status.setText(f"Archivo encontrado: {p}")
+                return
+            if sys.platform == "darwin" and p.is_dir() and val.endswith(".app"):
+                ed_status.setText(f"Aplicación macOS: {p.name}")
+                return
+            found = shutil.which(val)
+            if found:
+                ed_status.setText(f"Encontrado en PATH: {found}")
+            elif sys.platform == "darwin":
+                ed_status.setText("Se intentará abrir con «open -a» en macOS.")
+            else:
+                ed_status.setText("No encontrado en PATH (se usará el editor del sistema como respaldo).")
+
+        ed_edit.textChanged.connect(update_ed_status)
+        update_ed_status(ed_edit.text())
+
+        candidates = [
+            c for c in ("kate", "kwrite", "texstudio", "texmaker", "code", "codium", "subl", "nvim-qt")
+            if shutil.which(c)
+        ]
+        if candidates:
+            hint_txt = f"Detectados en PATH: {', '.join(candidates)}"
+        elif sys.platform == "darwin":
+            hint_txt = "Ejemplos: Kate, TeXShop, TeXstudio o ruta a .app"
+        elif os.name == "nt":
+            hint_txt = "Ejemplos: code, texstudio, notepad++ o ruta al .exe"
+        else:
+            hint_txt = "Ejemplos: kate, code, texstudio, kwrite"
+        ed_hint = QLabel(hint_txt)
+        ed_hint.setObjectName("mutedSmall")
+        ed_hint.setWordWrap(True)
+
+        tex_combo = QComboBox()
+        tex_combo.addItems(["auto", "xelatex", "pdflatex", "lualatex"])
+        cur_tex = str(self.settings.value("tex/engine", "auto") or "auto")
+        idx = tex_combo.findText(cur_tex)
+        if idx >= 0:
+            tex_combo.setCurrentIndex(idx)
+
+        detected = [e for e in ("xelatex", "pdflatex", "lualatex") if shutil.which(e)]
+        tex_info = QLabel(
+            f"Detectados: {', '.join(detected)}" if detected else "Sin motor LaTeX en PATH"
+        )
+        tex_info.setObjectName("mutedSmall")
+
+        form.addRow("Editor para .tex:", ed_row)
+        form.addRow("", ed_status)
+        form.addRow("", ed_hint)
+        form.addRow("Motor LaTeX:", tex_combo)
+        form.addRow("", tex_info)
+
+        btns = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
+        btns.accepted.connect(dlg.accept)
+        btns.rejected.connect(dlg.reject)
+        form.addRow(btns)
+
+        if dlg.exec() == QDialog.Accepted:
+            self.settings.setValue("editor/command", ed_edit.text().strip())
+            self.settings.setValue("tex/engine", tex_combo.currentText())
+            self._refresh_editor_tooltips()
+            self.statusBar().showMessage("Ajustes guardados.", 3000)
 
     def _build_dock(self):
         self.dock = QDockWidget("Panel", self)
@@ -505,7 +968,74 @@ class MainWindow(QMainWindow):
             self.show_library()
 
     # --- agregar libros ---
-    def add_paths(self, paths):
+    @staticmethod
+    def _extract_text_meta(path: Path) -> tuple[str, str]:
+        """Extrae título y autor aproximados de un archivo .tex sin PyMuPDF."""
+        try:
+            raw = path.read_bytes()[:65536]
+            try:
+                text = raw.decode("utf-8")
+            except UnicodeDecodeError:
+                text = raw.decode("latin-1", errors="replace")
+        except Exception:
+            return path.stem, ""
+
+        if path.suffix.lower() != ".tex":
+            return path.stem, ""
+
+        # Quitar comentarios % respetando \% escapado y \\ antes de %
+        clean_lines = []
+        for line in text.splitlines():
+            clean_lines.append(re.sub(r"(?<!\\)((?:\\\\)*)%.*", r"\1", line))
+        clean = "\n".join(clean_lines)
+
+        def grab_cmd(cmd: str) -> str:
+            m = re.search(rf"\\{cmd}\s*(?:\[[^\]]*\])?\s*\{{", clean)
+            if not m:
+                return ""
+            i = m.end()
+            depth = 1
+            while i < len(clean) and depth > 0:
+                ch = clean[i]
+                if ch == "\\":
+                    i += 2
+                    continue
+                if ch == "{":
+                    depth += 1
+                elif ch == "}":
+                    depth -= 1
+                i += 1
+            if depth != 0:
+                return ""
+            val = clean[m.end():i - 1]
+            val = re.sub(r"\\and\b", ", ", val)
+            val = re.sub(r"\\(?:thanks|footnote)\s*\{[^{}]*\}", "", val)
+            val = re.sub(r"\\\\", " ", val)
+            # Desenvolver comandos de estilo simples como \textbf{...}
+            for _ in range(3):
+                nxt = re.sub(r"\\[a-zA-Z]+\*?\s*\{([^{}]*)\}", r"\1", val)
+                if nxt == val:
+                    break
+                val = nxt
+            val = val.replace(r"\%", "%").replace(r"\&", "&").replace(r"\_", "_")
+            val = re.sub(r"\s+", " ", val)
+            val = re.sub(r"\s+,", ",", val).strip(" ,")
+            return val
+
+        title = grab_cmd("title") or path.stem
+        author = grab_cmd("author")
+        return title, author
+
+    def add_paths(self, paths, on_done=None):
+        """Fase rápida (hilo principal): solo lee metadatos (título/autor),
+        nunca el archivo completo. El hash SHA-256 —lo costoso— y la decisión
+        de duplicados/reubicación se mandan a _on_add_paths_done vía
+        hash_and_dedupe_bg, en segundo plano.
+
+        on_done, si se da, se llama (sin argumentos) cuando ese trabajo en
+        segundo plano termina — úsalo si necesitas hacer algo con un archivo
+        justo después de agregarlo (ver _open_from_detail); ya no puedes
+        asumir que el archivo quedó en self.store al volver de esta función."""
         files = []
         for p in map(Path, paths):
             if p.is_dir():
@@ -513,42 +1043,48 @@ class MainWindow(QMainWindow):
             elif p.suffix.lower() in EXTS:
                 files.append(p)
         QApplication.setOverrideCursor(Qt.WaitCursor)
-        added = 0
-        skipped_dup = 0
-        new_paths: list[str] = []
-        relink_candidates: list[tuple[str, str, str, str, str]] = []  # old, new, digest, title, author
+        candidates: list[tuple[str, str, str]] = []  # resuelta, título, autor
+        backfill_paths: list[str] = []  # ya registrados, sin content_hash todavía
         try:
             for f in files:
                 try:
                     resolved = str(f.resolve())
-                    digest = compute_file_hash(resolved)
-                    existing_same_path = self.store.get(resolved)
-                    if existing_same_path:
-                        if digest and not (existing_same_path["content_hash"] or ""):
-                            self.store.set_content_hash(resolved, digest)
+                    existing = self.store.get(resolved)
+                    if existing:
+                        if not (existing["content_hash"] or ""):
+                            backfill_paths.append(resolved)
                         continue
-                    d = fitz.open(str(f))
-                    meta = d.metadata or {}
-                    title = (meta.get("title") or "").strip() or f.stem
-                    author = (meta.get("author") or "").strip()
-                    d.close()
-                    matches = self.store.find_by_hash(digest, exclude_path=resolved) if digest else []
-                    alive_dup = [m for m in matches if Path(m["path"]).exists()]
-                    missing_dup = [m for m in matches if not Path(m["path"]).exists()]
-                    if alive_dup:
-                        skipped_dup += 1
-                        continue
-                    if missing_dup:
-                        relink_candidates.append((missing_dup[0]["path"], resolved, digest, title, author))
-                        continue
-                    self.store.upsert(resolved, title, author, content_hash=digest)
-                    new_paths.append(resolved)
-                    added += 1
+                    if f.suffix.lower() in TEXT_EXTS:
+                        title, author = self._extract_text_meta(f)
+                    else:
+                        d = fitz.open(str(f))
+                        meta = d.metadata or {}
+                        title = (meta.get("title") or "").strip() or f.stem
+                        author = (meta.get("author") or "").strip()
+                        d.close()
+                    candidates.append((resolved, title, author))
                 except Exception:
                     continue
         finally:
             QApplication.restoreOverrideCursor()
 
+        if not candidates and not backfill_paths:
+            self.statusBar().showMessage("No se encontraron archivos nuevos para agregar", 4000)
+            if on_done:
+                on_done()
+            return 0
+
+        self._run_bg(
+            "Agregando y verificando duplicados",
+            lambda emit_cb, cancel_cb: hash_and_dedupe_bg(candidates, backfill_paths, emit_cb, cancel_cb),
+            lambda result: self._on_add_paths_done(result, on_done),
+        )
+        return len(candidates)
+
+    def _on_add_paths_done(self, result: dict, on_done=None):
+        relink_candidates = result["relink_candidates"]
+        new_paths = list(result["new_paths"])
+        added = result["added"]
         relocated = 0
         if relink_candidates:
             n_cand = len(relink_candidates)
@@ -579,12 +1115,13 @@ class MainWindow(QMainWindow):
         parts = [f"{added} libro(s) agregado(s)"]
         if relocated:
             parts.append(f"{relocated} reubicado(s)")
-        if skipped_dup:
-            parts.append(f"{skipped_dup} duplicado(s) omitido(s)")
+        if result["skipped_dup"]:
+            parts.append(f"{result['skipped_dup']} duplicado(s) omitido(s)")
         self.statusBar().showMessage(" · ".join(parts), 5000)
         if new_paths:
             self._index_paths_in_background(new_paths)
-        return added
+        if on_done:
+            on_done()
     
     def _index_paths_in_background(self, paths: list[str]):
         db_path = str(DATA / "library.db")
@@ -618,9 +1155,12 @@ class MainWindow(QMainWindow):
 
     def open_path(self, path):
         path = str(Path(path).resolve())
-        if not self.store.get(path):
-            self.add_paths([path])
-        self.open_book(path)
+        if self.store.get(path):
+            self.open_book(path)
+            return
+        # add_paths agrega en segundo plano; abrir el libro debe esperar a
+        # que termine (open_book asume que ya existe una fila en self.store).
+        self.add_paths([path], on_done=lambda: self.open_book(path))
 
     def show_global_search(self):
         dlg = GlobalSearchDialog(self, self.store)
@@ -710,9 +1250,39 @@ class MainWindow(QMainWindow):
         Path(dest).write_text("\n\n".join(entries) + "\n", encoding="utf-8")
         self.statusBar().showMessage(f"{len(entries)} referencia(s) exportada(s) a {dest}", 6000)
 
+    def _open_from_detail(self, target_path: str):
+        """Abre un PDF hermano (registrándolo si falta) o redirige .tex al editor."""
+        resolved = str(Path(target_path).resolve())
+        if Path(resolved).suffix.lower() in TEXT_EXTS:
+            self.open_in_editor(resolved)
+            return
+        if self.store.get(resolved):
+            self.open_book(resolved)
+            return
+
+        def after_add():
+            # add_paths ahora agrega en segundo plano: recién aquí, cuando
+            # termina, es seguro volver a consultar self.store.
+            if self.store.get(resolved):
+                self.open_book(resolved)
+                return
+            digest = compute_file_hash(resolved)
+            matches = self.store.find_by_hash(digest) if digest else []
+            alive = [m["path"] for m in matches if Path(m["path"]).exists()]
+            if alive:
+                self.open_book(alive[0])
+            else:
+                QMessageBox.warning(self, APP, f"No se pudo registrar ni abrir el archivo:\n{resolved}")
+
+        self.add_paths([resolved], on_done=after_add)
+
     def show_detail(self, path: str):
         dlg = BookDetailDialog(self, self.store, path)
-        dlg.readRequested.connect(self.open_book)
+        dlg.readRequested.connect(self._open_from_detail)
+        if hasattr(dlg, "openEditorRequested"):
+            dlg.openEditorRequested.connect(self.open_in_editor)
+        if hasattr(dlg, "compileRequested"):
+            dlg.compileRequested.connect(self.compile_tex_dialog)
         dlg.exec()
         self.library.rebuild_filters()
         self.library.refresh()
@@ -737,6 +1307,9 @@ class MainWindow(QMainWindow):
 
     # --- abrir y cerrar ---
     def open_book(self, path: str):
+        if Path(path).suffix.lower() in TEXT_EXTS:
+            self.show_detail(path)
+            return
         pw = ""
         try:
             doc = fitz.open(path)
@@ -786,7 +1359,48 @@ class MainWindow(QMainWindow):
         self._reload_annots()
         self._on_page(self.view.current_page())
 
+    def present_current_pdf(self):
+        if not self.doc or not self.path or self.stack.currentWidget() is not self.view:
+            self.statusBar().showMessage("Abre un documento para iniciar el modo presentación", 3500)
+            return
+        win = self._presentation_win
+        if win is not None:
+            win.raise_()
+            win.activateWindow()
+            return
+        try:
+            from ui.presentation import PresentationWindow
+            win = PresentationWindow(
+                self.path,
+                start_page=self.view.current_page(),
+                password=self._pw or "",
+                parent=self,
+            )
+        except Exception as ex:
+            QMessageBox.warning(self, APP, f"No se pudo iniciar el modo presentación:\n{ex}")
+            return
+        self._presentation_win = win
+        win.finished.connect(self._on_presentation_finished)
+        win.start()
+
+    def _on_presentation_finished(self, last_page: int):
+        win = self._presentation_win
+        self._presentation_win = None
+        if win is not None:
+            win.deleteLater()
+        if self.doc is not None and self.view.n > 0 and isinstance(last_page, int):
+            if 0 <= last_page < self.view.n:
+                self.view.go_to(last_page)
+        self.raise_()
+        self.activateWindow()
+        if self.stack.currentWidget() is self.view:
+            self.view.setFocus()
+
     def close_book(self):
+        pres = self._presentation_win
+        if pres is not None:
+            self._presentation_win = None
+            pres.close()
         if self.doc is not None:
             self._save_progress()
             self.doc.close()
@@ -796,6 +1410,10 @@ class MainWindow(QMainWindow):
         self.view.clear()
 
     def closeEvent(self, e):
+        _ed = getattr(self, "_editor_win", None)
+        if _ed is not None and _ed.isVisible() and not _ed.close():
+            e.ignore()
+            return
         if self.doc and not self.isFullScreen():
             self._dock_pref = self.dock.isVisible()
         if not self.isFullScreen():
@@ -1242,14 +1860,63 @@ class MainWindow(QMainWindow):
             return
         m = QMenu(self)
         a_note = m.addAction("Editar nota…")
+        a_copy_tex = m.addAction("Copiar cita LaTeX")
+        a_send_ed = m.addAction("Insertar en el editor…")
+        m.addSeparator()
         a_del = m.addAction("Eliminar anotación")
         act = m.exec(self.ann_list.mapToGlobal(pos))
         if act == a_note:
             dlg = NoteDialog(self, a.text, a.note)
             if dlg.exec() == QDialog.Accepted:
                 self._update_ann(a, note=dlg.text())
+        elif act in (a_copy_tex, a_send_ed):
+            row = self.store.get(self.path) if self.path else None
+            pg = min(a.spans) + 1 if a.spans else None
+            bibkey = (row["bibkey"] or "") if row else ""
+            snippet = format_annotation_latex(a.text, a.note, page=pg, bibkey=bibkey)
+            if act == a_copy_tex:
+                QApplication.clipboard().setText(snippet)
+                self.statusBar().showMessage("Cita LaTeX copiada al portapapeles", 3000)
+            else:
+                self.open_text_editor()
+                win = getattr(self, "_editor_win", None)
+                if win is not None:
+                    win.editor.editor.insertPlainText(snippet + "\n")
+                    self.statusBar().showMessage("Anotación insertada en el editor", 3000)
         elif act == a_del:
             self._delete_ann(a)
+
+    def export_latex(self, dest=None):
+        if not self.doc or not self.anns:
+            self.statusBar().showMessage("No hay anotaciones para exportar", 4000)
+            return
+        row = self.store.get(self.path)
+        if not dest:
+            suggested = str(Path(self.path).with_name(Path(self.path).stem + "_anotaciones.tex"))
+            dest, _ = QFileDialog.getSaveFileName(
+                self, "Exportar anotaciones a LaTeX", suggested, "LaTeX (*.tex)",
+            )
+            if not dest:
+                return
+        items = [
+            {
+                "page": min(a.spans) + 1 if a.spans else None,
+                "kind": a.kind,
+                "color": a.color,
+                "text": a.text,
+                "note": a.note,
+            }
+            for a in self.anns
+        ]
+        tex = build_annotations_latex(
+            title=row["title"] or "",
+            author=row["author"] or "",
+            year=row["year"] or "",
+            bibkey=row["bibkey"] or "",
+            items=items,
+        )
+        Path(dest).write_text(tex, encoding="utf-8")
+        self.statusBar().showMessage(f"Reporte LaTeX exportado: {dest}", 6000)
 
     def export_markdown(self, dest=None):
         if not self.doc or not self.anns:
@@ -1497,3 +2164,73 @@ class MainWindow(QMainWindow):
         cur = self.doc_theme if self.doc_theme in THEME_ORDER else "night"
         nxt = THEME_ORDER[(THEME_ORDER.index(cur) + 1) % len(THEME_ORDER)]
         self.set_doc_theme(nxt)
+
+    def _editor_is_dark(self) -> bool:
+        attr = getattr(self, "_dark", None)
+        if isinstance(attr, bool):
+            return attr
+        return self.palette().window().color().lightness() < 128
+
+    def _setup_editor_action(self):
+        if hasattr(self, "act_open_editor"):
+            return
+        self.act_open_editor = QAction("Editor de texto…", self)
+        self.act_open_editor.setShortcut(QKeySequence("Ctrl+Shift+E"))
+        self.act_open_editor.setShortcutContext(Qt.ShortcutContext.WindowShortcut)
+        self.act_open_editor.setToolTip(
+            "Abrir el editor de texto ligero en una ventana aparte (Ctrl+Shift+E)"
+        )
+        self.act_open_editor.triggered.connect(
+            lambda _checked=False: self.open_text_editor()
+        )
+        self.addAction(self.act_open_editor)
+
+        mb = self.menuWidget()
+        if isinstance(mb, QMenuBar) and mb.actions():
+            target = None
+            for act in mb.actions():
+                m = act.menu()
+                if m is not None and m.title().replace("&", "").strip().lower() in (
+                    "herramientas", "archivo", "tools", "file"
+                ):
+                    target = m
+                    break
+            if target is None:
+                target = mb.addMenu("Herramientas")
+            target.addAction(self.act_open_editor)
+            return
+
+        toolbars = self.findChildren(QToolBar)
+        if toolbars:
+            toolbars[0].addSeparator()
+            toolbars[0].addAction(self.act_open_editor)
+
+    def open_text_editor(self, path: str | Path | None = None):
+        """Abre ui/editor.py como ventana independiente."""
+        if path is not None and not isinstance(path, (str, Path)):
+            path = None
+        try:
+            from ui.editor import EditorWindow
+        except Exception as ex:
+            QMessageBox.warning(
+                self, "Lumen", f"No se pudo cargar ui/editor.py:\n{ex}"
+            )
+            return
+
+        win = getattr(self, "_editor_win", None)
+        if win is None:
+            win = EditorWindow(
+                path=path,
+                dark=self._editor_is_dark(),
+                parent=None,
+            )
+            self._editor_win = win
+        elif path:
+            win.editor.load_path(path)
+
+        if win.isMinimized():
+            win.showNormal()
+        else:
+            win.show()
+        win.raise_()
+        win.activateWindow()

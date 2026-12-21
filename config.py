@@ -4,4 +4,7 @@ from __future__ import annotations
 
 APP = "Lumen"
 
-EXTS = {".pdf", ".epub", ".mobi", ".fb2", ".xps", ".cbz", ".txt"}
+PDF_EXTS = {".pdf"}
+BOOK_EXTS = {".epub", ".mobi", ".fb2"}
+TEXT_EXTS = {".tex"}
+EXTS = PDF_EXTS | BOOK_EXTS | {".xps", ".cbz", ".txt"} | TEXT_EXTS

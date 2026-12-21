@@ -5,7 +5,7 @@ import os
 from PySide6.QtGui import QColor, QIcon, QPalette
 from PySide6.QtWidgets import QApplication
 
-from paths import ICONS_DIR
+import icon_loader
 
 
 UI_FONT_PX = int(os.environ.get("LUMEN_FONT_PX", "13"))
@@ -47,16 +47,53 @@ THEME_NAMES = {"night": "Noche", "day": "Día", "sepia": "Sepia"}
 THEME_ORDER = ["night", "day"]  # "sepia" desactivado temporalmente
 
 
+# Nombres semánticos históricos de Lumen (p. ej. "add_files.svg") que no
+# coinciden con el set de íconos actual de assets/icons/ (nombres estilo
+# Lucide). Cuando no hay entrada aquí, se intenta name.replace("_", "-")
+# antes de darse por vencido — así un ícono nuevo que ya nazca en kebab-case
+# no necesita entrada en este diccionario.
+# NOTA: font_dec/font_inc no tienen un equivalente claro en el set actual
+# (no hay íconos de A-/A+); quedaron con un ícono neutro como placeholder.
+_SEMANTIC_ICON_MAP = {
+    "add_files": "file-plus",
+    "add_folder": "folder-plus",
+    "annotations": "message-square",
+    "back_library": "arrow-left",
+    "category_folder": "folder",
+    "delete": "trash",
+    "double_page": "columns-2",
+    "export_bib": "download",
+    "export_file": "save",
+    "font_dec": "text-cursor",
+    "font_inc": "text-cursor",
+    "goto_page": "arrow-up-down",
+    "highlight": "highlighter",
+    "import_file": "folder-open",
+    "metadata": "info",
+    "nav_back": "chevron-left",
+    "nav_forward": "chevron-right",
+    "note_latex": "pencil",
+    "ocr": "file-search",
+    "pending_task": "clock",
+    "reindex": "refresh-cw",
+    "search_library": "search",
+    "sidebar_panel": "panel-left",
+    "strike": "strikethrough",
+    "study_review": "book-open",
+    "theme_day": "sun",
+    "theme_night": "moon",
+    "theme_sepia": "contrast",
+    "toc_index": "list-tree",
+}
+
+
 def load_icon(name: str, theme: str = "day") -> QIcon:
-    """Carga un SVG desde lumen_icons_svg/night/ o day/ (con respaldo en la raíz)."""
-    folder = "night" if theme == "night" else "day"
-    candidate = ICONS_DIR / folder / name
-    if candidate.exists():
-        return QIcon(str(candidate))
-    fallback = ICONS_DIR / name
-    if fallback.exists():
-        return QIcon(str(fallback))
-    return QIcon()
+    """Recolorea en tiempo real un SVG de assets/icons/ para el tema dado
+    (ver icon_loader.py). Sigue aceptando los nombres semánticos históricos
+    de Lumen (p. ej. "add_files.svg") vía _SEMANTIC_ICON_MAP."""
+    stem = name.removesuffix(".svg")
+    mapped = _SEMANTIC_ICON_MAP.get(stem, stem.replace("_", "-"))
+    return icon_loader.get_icon(mapped, theme)
 
 
 LUMEN_QSS_TEMPLATE = """
@@ -365,6 +402,197 @@ QScrollBar::handle:horizontal:hover {{
 QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{
     width: 0;
 }}
+
+/* Vista de biblioteca y barra lateral */
+#librarySidebar {{
+    background-color: {surface};
+    border-right: 1px solid {border};
+}}
+#sidebarHeader {{
+    background: transparent;
+    color: {text_muted};
+    font-size: {font_xs}px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+}}
+#libraryFilters {{
+    background-color: {surface};
+    border: none;
+    padding: 2px 6px;
+}}
+#sidebarFooter {{
+    background-color: {surface};
+    border-top: 1px solid {border};
+}}
+#sidebarFooter QToolButton {{
+    background: transparent;
+    color: {text_muted};
+    border: none;
+    border-radius: 6px;
+    padding: 5px 18px 5px 8px;
+    font-size: {font_sm}px;
+    font-weight: 500;
+}}
+#sidebarFooter QToolButton:hover {{
+    background-color: {surface_hover};
+    color: {text};
+}}
+#sidebarFooter QToolButton::menu-indicator {{
+    subcontrol-position: right center;
+    right: 6px;
+    width: 8px;
+}}
+#sidebarFooter QToolButton#sidebarIconBtn {{
+    padding: 4px;
+    font-size: {font_px}px;
+}}
+#libraryTopBar {{
+    background: transparent;
+    border: none;
+}}
+#iconToolBtn {{
+    background-color: {surface};
+    color: {text};
+    border: 1px solid {border};
+    border-radius: 6px;
+    padding: 4px;
+}}
+#iconToolBtn:hover {{
+    background-color: {surface_hover};
+}}
+#primaryToolBtn {{
+    background-color: {accent};
+    color: {on_accent};
+    border: 1px solid {accent};
+    border-radius: 6px;
+    padding: 6px 22px 6px 12px;
+    font-weight: 600;
+}}
+#primaryToolBtn:hover {{
+    background-color: {accent_hover};
+    border-color: {accent_hover};
+}}
+#primaryToolBtn::menu-indicator {{
+    subcontrol-position: right center;
+    right: 7px;
+    width: 8px;
+}}
+#libraryTitle {{
+    background: transparent;
+    color: {text};
+    font-size: {font_lg}px;
+    font-weight: 600;
+    padding: 2px 0;
+}}
+#libraryGrid {{
+    background-color: {bg};
+    border: none;
+    padding: 4px;
+}}
+#libraryGrid::item {{
+    background: transparent;
+    border-radius: 8px;
+    padding: 6px;
+}}
+#libraryGrid::item:hover {{
+    background-color: {surface};
+}}
+#libraryGrid::item:selected {{
+    background-color: {accent};
+    color: {on_accent};
+}}
+
+/* Barra superior de lectura sin encimamiento */
+QToolBar#readerToolbar {{
+    background-color: {surface};
+    border: none;
+    border-bottom: 1px solid {border};
+    spacing: 3px;
+    padding: 4px 8px;
+}}
+QToolBar#readerToolbar::separator {{
+    background-color: {border};
+    width: 1px;
+    margin: 5px 5px;
+}}
+QToolBar#readerToolbar QToolButton {{
+    background: transparent;
+    color: {text};
+    border: 1px solid transparent;
+    border-radius: 6px;
+    padding: 4px 6px;
+    min-height: 24px;
+}}
+QToolBar#readerToolbar QToolButton:hover {{
+    background-color: {surface_hover};
+}}
+QToolBar#readerToolbar QToolButton:checked {{
+    background-color: {accent};
+    color: {on_accent};
+}}
+QToolBar#readerToolbar QToolButton#toolbarMenuBtn {{
+    padding: 4px 20px 4px 8px;
+    font-size: {font_sm}px;
+}}
+QToolBar#readerToolbar QToolButton#toolbarMenuBtn::menu-indicator {{
+    subcontrol-position: right center;
+    right: 6px;
+    width: 8px;
+}}
+QToolBar#readerToolbar QToolButton#toolbarTextBtn {{
+    padding: 4px 9px;
+    border: 1px solid {border};
+    background-color: {bg};
+    font-size: {font_sm}px;
+}}
+QToolBar#readerToolbar QToolButton#toolbarTextBtn:hover {{
+    background-color: {surface_hover};
+}}
+QToolBar#readerToolbar QToolButton#toolbarMoreBtn {{
+    padding: 4px 8px;
+    font-size: {font_lg}px;
+}}
+QToolBar#readerToolbar QToolButton#toolbarMoreBtn::menu-indicator {{
+    image: none;
+    width: 0;
+}}
+#pageSpin {{
+    padding: 3px 6px;
+    min-height: 22px;
+}}
+#pageTotalLabel {{
+    background: transparent;
+    color: {text_muted};
+    padding: 0 6px 0 2px;
+}}
+#readerSpacer {{
+    background: transparent;
+}}
+#sidebarFooter QToolButton#sidebarTextBtn {{
+    padding: 5px 8px;
+}}
+
+/* Chips de filtro por tipo de archivo */
+#typeFilterBar {{
+    background: transparent;
+}}
+QToolButton#typeChip {{
+    background-color: {surface};
+    color: {text_muted};
+    border: 1px solid {border};
+    border-radius: 12px;
+    padding: 3px 11px;
+    font-size: {font_sm}px;
+}}
+QToolButton#typeChip:hover {{
+    background-color: {surface_hover};
+    color: {text};
+}}
+QToolButton#typeChip:checked {{
+    background-color: {accent};
+    color: {on_accent};
+    border-color: {accent};
+}}
 """
 
 
@@ -376,6 +604,7 @@ def build_qss(theme: str) -> str:
         font_px=UI_FONT_PX,
         font_sm=font_sm,
         font_xs=font_xs,
+        font_lg=UI_FONT_PX + 4,
         **pal,
     )
 

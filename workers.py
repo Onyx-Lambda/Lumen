@@ -10,7 +10,7 @@ from PySide6.QtCore import QObject, QRunnable, QThread, Signal
 
 from covers import download_cover_online
 from lumen_core import fetch_metadata_online
-from store import compute_file_hash
+from store import Store, compute_file_hash
 
 
 class TaskWorker(QThread):
@@ -42,6 +42,8 @@ class TaskWorker(QThread):
 def index_books_bg(db_path: str, use_fts: bool, paths: list[str],
                    emit_cb=None, cancel_cb=None) -> int:
     """Indexa una lista de libros usando su propia conexión SQLite (seguro para hilos)."""
+    from config import TEXT_EXTS
+
     conn = sqlite3.connect(db_path)
     conn.execute("PRAGMA journal_mode=WAL;")
     conn.execute("PRAGMA busy_timeout=5000;")
@@ -53,29 +55,47 @@ def index_books_bg(db_path: str, use_fts: bool, paths: list[str],
             if cancel_cb and cancel_cb():
                 break
             conn.execute(f"DELETE FROM {table} WHERE path=?", (path,))
-            try:
-                doc = fitz.open(path)
-            except Exception:
-                continue
-            name = Path(path).name
-            try:
-                n = doc.page_count
-                for i in range(n):
-                    if cancel_cb and cancel_cb():
-                        break
+            p_obj = Path(path)
+            name = p_obj.name
+            if p_obj.suffix.lower() in TEXT_EXTS:
+                try:
+                    raw = p_obj.read_bytes()
                     try:
-                        body = doc.load_page(i).get_text("text")
-                    except Exception:
-                        body = ""
-                    if body.strip():
-                        conn.execute(
-                            f"INSERT INTO {table}(path,page,body) VALUES(?,?,?)",
-                            (path, i, body),
-                        )
-                    if emit_cb and (i % 5 == 0 or i + 1 == n):
-                        emit_cb(i + 1, n, f"Indexando ({bi}/{total_books}): {name} — pág. {i + 1}/{n}")
-            finally:
-                doc.close()
+                        body = raw.decode("utf-8")
+                    except UnicodeDecodeError:
+                        body = raw.decode("latin-1", errors="replace")
+                except Exception:
+                    continue
+                if body.strip():
+                    conn.execute(
+                        f"INSERT INTO {table}(path,page,body) VALUES(?,?,?)",
+                        (path, 0, body),
+                    )
+                if emit_cb:
+                    emit_cb(1, 1, f"Indexando ({bi}/{total_books}): {name}")
+            else:
+                try:
+                    doc = fitz.open(path)
+                except Exception:
+                    continue
+                try:
+                    n = doc.page_count
+                    for i in range(n):
+                        if cancel_cb and cancel_cb():
+                            break
+                        try:
+                            body = doc.load_page(i).get_text("text")
+                        except Exception:
+                            body = ""
+                        if body.strip():
+                            conn.execute(
+                                f"INSERT INTO {table}(path,page,body) VALUES(?,?,?)",
+                                (path, i, body),
+                            )
+                        if emit_cb and (i % 5 == 0 or i + 1 == n):
+                            emit_cb(i + 1, n, f"Indexando ({bi}/{total_books}): {name} — pág. {i + 1}/{n}")
+                finally:
+                    doc.close()
             if cancel_cb and cancel_cb():
                 conn.rollback()
                 break
@@ -93,6 +113,67 @@ def index_books_bg(db_path: str, use_fts: bool, paths: list[str],
     finally:
         conn.close()
     return done_books
+
+def hash_and_dedupe_bg(candidates: list[tuple[str, str, str]],
+                       backfill_paths: list[str],
+                       emit_cb=None, cancel_cb=None) -> dict:
+    """Calcula el hash SHA-256 de cada archivo —lo costoso: lee el archivo
+    completo— fuera del hilo de la interfaz, usando su propia conexión SQLite
+    (Store() abre una conexión nueva, segura entre hilos, igual que
+    index_books_bg). Decide agregar, omitir duplicados vivos, o marcar como
+    candidato a reubicación (el usuario confirma eso desde la UI, porque
+    requiere un diálogo). También rellena content_hash en libros ya
+    registrados que no lo tenían (backfill_paths).
+
+    candidates: lista de (ruta_resuelta, título, autor) para archivos cuya
+    ruta aún no está en la biblioteca — esos metadatos ya se leyeron en el
+    hilo principal (es barato: no requiere leer el archivo completo).
+    """
+    store = Store()
+    added = skipped_dup = 0
+    new_paths: list[str] = []
+    relink_candidates: list[tuple[str, str, str, str, str]] = []
+    total = len(candidates) + len(backfill_paths)
+    done = 0
+    try:
+        for resolved in backfill_paths:
+            if cancel_cb and cancel_cb():
+                break
+            done += 1
+            if emit_cb:
+                emit_cb(done, total, f"Calculando hash ({done}/{total}): {Path(resolved).name}")
+            digest = compute_file_hash(resolved)
+            if digest:
+                store.set_content_hash(resolved, digest)
+
+        for resolved, title, author in candidates:
+            if cancel_cb and cancel_cb():
+                break
+            done += 1
+            if emit_cb:
+                emit_cb(done, total, f"Verificando duplicados ({done}/{total}): {Path(resolved).name}")
+            digest = compute_file_hash(resolved)
+            matches = store.find_by_hash(digest, exclude_path=resolved) if digest else []
+            alive_dup = [m for m in matches if Path(m["path"]).exists()]
+            missing_dup = [m for m in matches if not Path(m["path"]).exists()]
+            if alive_dup:
+                skipped_dup += 1
+                continue
+            if missing_dup:
+                relink_candidates.append((missing_dup[0]["path"], resolved, digest, title, author))
+                continue
+            store.upsert(resolved, title, author, content_hash=digest)
+            new_paths.append(resolved)
+            added += 1
+    finally:
+        store.db.close()
+    return {
+        "added": added,
+        "skipped_dup": skipped_dup,
+        "new_paths": new_paths,
+        "relink_candidates": relink_candidates,
+    }
+
 
 class _NoteRenderSignals(QObject):
     done = Signal(int, str)  # generation, html

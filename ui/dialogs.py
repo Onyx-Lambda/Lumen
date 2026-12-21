@@ -1,19 +1,22 @@
 """Diálogos de notas, detalles de libro, búsqueda global y repaso."""
 from __future__ import annotations
 
+import re
 import html
 import time
 from pathlib import Path
 
 from PySide6.QtCore import QDate, QThreadPool, QTimer, Qt, Signal
 from PySide6.QtWidgets import (
-    QApplication, QCheckBox, QComboBox, QDateEdit, QDialog, QDialogButtonBox,
-    QFileDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget,
-    QListWidgetItem, QMessageBox, QPlainTextEdit, QPushButton, QSplitter,
-    QTextBrowser, QTreeWidget, QTreeWidgetItem, QVBoxLayout,
+    QApplication, QCheckBox, QComboBox, QDateEdit,
+    QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
+    QHBoxLayout, QLabel, QLineEdit, QListWidget,
+    QListWidgetItem, QMessageBox, QPlainTextEdit, QPushButton,
+    QSplitter, QTabWidget, QTextBrowser, QTreeWidget,
+    QTreeWidgetItem, QVBoxLayout, QWidget,
 )
 
-from config import APP
+from config import APP, TEXT_EXTS
 from covers import detect_identifier_in_doc, make_cover, store_custom_cover
 from latex import render_note_html
 from lumen_core import (
@@ -23,6 +26,7 @@ from lumen_core import (
 from store import Store
 from theme import THEMES
 from workers import _FetchMetaTask, _NoteRenderTask
+from PySide6.QtGui import QColor, QFont, QFontDatabase, QSyntaxHighlighter, QTextCharFormat
 
 
 class NoteDialog(QDialog):
@@ -102,8 +106,50 @@ class NoteDialog(QDialog):
     def text(self) -> str:
         return self.edit.toPlainText().strip()
 
+
+
+class _TexSourceHighlighter(QSyntaxHighlighter):
+    """Resaltado ligero de sintaxis LaTeX compatible con temas Noche y Día."""
+
+    def __init__(self, doc, day_mode: bool = False):
+        super().__init__(doc)
+        self._rules: list[tuple[re.Pattern, QTextCharFormat, bool]] = []
+
+        def fmt(hex_color: str, bold: bool = False, italic: bool = False) -> QTextCharFormat:
+            f = QTextCharFormat()
+            f.setForeground(QColor(hex_color))
+            if bold:
+                f.setFontWeight(QFont.Bold)
+            if italic:
+                f.setFontItalic(True)
+            return f
+
+        if day_mode:
+            c_cmd, c_com, c_math, c_brace = "#6E1423", "#6B7280", "#9A5B13", "#1E6073"
+        else:
+            c_cmd, c_com, c_math, c_brace = "#E08E9C", "#8A8F98", "#E5C07B", "#7FB5B5"
+
+        self._rules.append((re.compile(r"\\[a-zA-Z@]+\*?"), fmt(c_cmd, bold=True), False))
+        self._rules.append((re.compile(r"\$\$[^$]*\$\$|\$[^$]*\$"), fmt(c_math), False))
+        self._rules.append((re.compile(r"[{}]"), fmt(c_brace), False))
+        # Comentarios % al final de línea (respetando \% y \\% correctamente)
+        self._rules.append((re.compile(r"(?<!\\)(?:\\\\)*%.*$"), fmt(c_com, italic=True), True))
+
+    def highlightBlock(self, text: str):
+        for rx, tf, is_comment in self._rules:
+            for m in rx.finditer(text):
+                start, end = m.span()
+                if is_comment:
+                    idx = text.find("%", start, end)
+                    if idx >= 0:
+                        start = idx
+                if end > start:
+                    self.setFormat(start, end - start, tf)
+
 class BookDetailDialog(QDialog):
     readRequested = Signal(str)
+    openEditorRequested = Signal(str)
+    compileRequested = Signal(str)
 
     def __init__(self, parent, store: Store, path: str):
         super().__init__(parent)
@@ -111,8 +157,10 @@ class BookDetailDialog(QDialog):
         self.path = path
         self.row = store.get(path)
         self._cover_path = self.row["custom_cover"] or ""
+        self._is_text = Path(path).suffix.lower() in TEXT_EXTS
+        self._sibling_pdf = ""
         self.setWindowTitle(self.row["title"])
-        self.resize(680, 560)
+        self.resize(780, 620) if self._is_text else self.resize(680, 560)
 
         self.cover_lbl = QLabel()
         self.cover_lbl.setFixedSize(150, 210)
@@ -150,8 +198,12 @@ class BookDetailDialog(QDialog):
         self.identifier_e = QLineEdit(self.row["identifier"] or "")
         self.identifier_e.setPlaceholderText("ISBN o DOI (opcional)")
         b_detect = QPushButton("Detectar")
-        b_detect.setToolTip("Busca un ISBN o DOI en las primeras páginas del archivo")
-        b_detect.clicked.connect(self._detect_identifier)
+        if self._is_text:
+            b_detect.setEnabled(False)
+            b_detect.setToolTip("No aplica a archivos fuente (.tex); puedes escribir el ISBN/DOI manualmente.")
+        else:
+            b_detect.setToolTip("Busca un ISBN o DOI en las primeras páginas del archivo")
+            b_detect.clicked.connect(self._detect_identifier)
         self.b_fetch = QPushButton("Buscar en línea")
         self.b_fetch.setToolTip("Rellena título, autor, año y portada (CrossRef / Google Books / OpenLibrary)")
         self.b_fetch.clicked.connect(self._fetch_online)
@@ -201,37 +253,155 @@ class BookDetailDialog(QDialog):
         form.addRow("Fecha límite:", self.due_e)
         form.addRow(self.done_chk)
 
-        pct = int(round((self.row["progress"] or 0) * 100))
-        info = QLabel(f"Progreso de lectura: {pct} %")
-        info.setObjectName("mutedInfo")
+        self.info_lbl = QLabel()
+        self.info_lbl.setObjectName("mutedInfo")
+        self.info_lbl.setWordWrap(True)
 
         top = QHBoxLayout()
         top.addLayout(cover_col)
         col2 = QVBoxLayout()
         col2.addLayout(form)
-        col2.addWidget(info)
+        col2.addWidget(self.info_lbl)
         top.addLayout(col2, 1)
 
+        lay = QVBoxLayout(self)
+        if self._is_text:
+            tabs = QTabWidget()
+            meta_tab = QWidget()
+            meta_tab.setLayout(top)
+            tabs.addTab(meta_tab, "Detalles")
+
+            code_tab = QWidget()
+            code_lay = QVBoxLayout(code_tab)
+            code_hdr = QHBoxLayout()
+            self._code_info_lbl = QLabel()
+            self._code_info_lbl.setObjectName("mutedInfo")
+            b_reload_src = QPushButton("Recargar")
+            b_reload_src.setToolTip("Vuelve a leer el archivo y comprueba si ya existe el PDF hermano")
+            b_reload_src.clicked.connect(self._refresh_source_and_sibling)
+            b_copy_src = QPushButton("Copiar código")
+            b_copy_src.clicked.connect(self._copy_source)
+            self._wrap_chk = QCheckBox("Ajustar líneas")
+            self._wrap_chk.setChecked(True)
+            self._wrap_chk.toggled.connect(self._toggle_source_wrap)
+            code_hdr.addWidget(self._code_info_lbl, 1)
+            code_hdr.addWidget(self._wrap_chk)
+            code_hdr.addWidget(b_reload_src)
+            code_hdr.addWidget(b_copy_src)
+
+            self.source_view = QPlainTextEdit()
+            self.source_view.setReadOnly(True)
+            mono = QFontDatabase.systemFont(QFontDatabase.FixedFont)
+            mono.setPointSize(max(9, mono.pointSize()))
+            self.source_view.setFont(mono)
+            self.source_view.setLineWrapMode(QPlainTextEdit.WidgetWidth)
+            day_mode = getattr(getattr(parent, "library", None), "_theme", None) == "day"
+            self._highlighter = _TexSourceHighlighter(self.source_view.document(), day_mode=day_mode)
+
+            code_lay.addLayout(code_hdr)
+            code_lay.addWidget(self.source_view, 1)
+            tabs.addTab(code_tab, "Código fuente")
+            lay.addWidget(tabs, 1)
+        else:
+            pct = int(round((self.row["progress"] or 0) * 100))
+            self.info_lbl.setText(f"Progreso de lectura: {pct} %")
+            lay.addLayout(top)
+
         self.b_read = QPushButton("Leer")
-        self.b_read.setDefault(True)
         b_save = QPushButton("Guardar")
         b_close = QPushButton("Cerrar")
         btns = QHBoxLayout()
         btns.addWidget(b_save)
         btns.addStretch(1)
         btns.addWidget(b_close)
-        btns.addWidget(self.b_read)
 
-        lay = QVBoxLayout(self)
-        lay.addLayout(top)
+        if self._is_text:
+            self.b_read.setVisible(False)
+            self.b_read.setDefault(False)
+            self.b_read.setAutoDefault(False)
+            b_compile = QPushButton("Compilar .tex…")
+            b_compile.clicked.connect(lambda: self.compileRequested.emit(self.path))
+            b_editor = QPushButton("Abrir en editor")
+            b_editor.setToolTip("Abre el archivo fuente en tu editor externo o predeterminado del sistema")
+            b_editor.clicked.connect(lambda: self.openEditorRequested.emit(self.path))
+            self.b_open_pdf = QPushButton("Abrir PDF hermano")
+            self.b_open_pdf.clicked.connect(self._open_sibling_pdf)
+            btns.addWidget(b_compile)
+            btns.addWidget(b_editor)
+            btns.addWidget(self.b_open_pdf)
+            self._refresh_source_and_sibling()
+        else:
+            self.b_read.setDefault(True)
+            btns.addWidget(self.b_read)
+
         lay.addLayout(btns)
 
         b_save.clicked.connect(self._save)
         b_close.clicked.connect(self.reject)
-        self.b_read.clicked.connect(self._read)
+        if not self._is_text:
+            self.b_read.clicked.connect(self._read)
 
         self._alive = True
         self.finished.connect(lambda _res: setattr(self, "_alive", False))
+
+    def _toggle_source_wrap(self, on: bool):
+        if hasattr(self, "source_view"):
+            self.source_view.setLineWrapMode(
+                QPlainTextEdit.WidgetWidth if on else QPlainTextEdit.NoWrap
+            )
+
+    def _copy_source(self):
+        if hasattr(self, "source_view"):
+            QApplication.clipboard().setText(self.source_view.toPlainText())
+            QMessageBox.information(self, APP, "Código fuente copiado al portapapeles.")
+
+    def _refresh_source_and_sibling(self):
+        p = Path(self.path)
+        sib = p.with_suffix(".pdf")
+        if sib.is_file():
+            self._sibling_pdf = str(sib.resolve())
+            self.info_lbl.setText(f"Archivo fuente LaTeX · PDF hermano: {sib.name}")
+            self.b_open_pdf.setEnabled(True)
+            self.b_open_pdf.setToolTip(f"Abrir {sib}")
+            self.b_open_pdf.setDefault(True)
+        else:
+            self._sibling_pdf = ""
+            self.info_lbl.setText(f"Archivo fuente LaTeX · Sin PDF hermano ({sib.name} no encontrado)")
+            self.b_open_pdf.setEnabled(False)
+            self.b_open_pdf.setToolTip(f"Compila este .tex para generar {sib.name}")
+            self.b_open_pdf.setDefault(False)
+
+        if not hasattr(self, "source_view"):
+            return
+        max_bytes = 512_000
+        try:
+            raw = p.read_bytes()
+            truncated = len(raw) > max_bytes
+            chunk = raw[:max_bytes] if truncated else raw
+            try:
+                text = chunk.decode("utf-8")
+                enc = "UTF-8"
+            except UnicodeDecodeError:
+                text = chunk.decode("latin-1", errors="replace")
+                enc = "Latin-1"
+            self.source_view.setPlainText(text)
+            n_lines = text.count("\n") + (1 if text else 0)
+            size_kb = len(raw) / 1024
+            note = f"{p.name} · {size_kb:.1f} KB · {n_lines} líneas · {enc}"
+            if truncated:
+                note += " · vista previa limitada a 500 KB"
+            self._code_info_lbl.setText(note)
+        except OSError as ex:
+            self.source_view.setPlainText("")
+            self._code_info_lbl.setText(f"No se pudo leer el archivo: {ex}")
+
+    def _open_sibling_pdf(self):
+        if not self._sibling_pdf or not Path(self._sibling_pdf).is_file():
+            self._refresh_source_and_sibling()
+            return
+        target = self._sibling_pdf
+        self._save()
+        self.readRequested.emit(target)
 
     def _generate_bibkey(self):
         key = make_bibkey(self.author_e.text(), self.year_e.text(), self.title_e.text())
