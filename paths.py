@@ -5,8 +5,18 @@ import os
 import sys
 from pathlib import Path
 
-BASE_DIR = Path(__file__).resolve().parent
+
+def _resolve_base_dir() -> Path:
+    """Devuelve la raíz de recursos tanto en ejecución normal como empaquetado con PyInstaller."""
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        return Path(meipass)
+    return Path(__file__).resolve().parent
+
+
+BASE_DIR = _resolve_base_dir()
 ICONS_DIR = BASE_DIR / "assets"  # PNG de marca (lumen_task.png, lumen_desktop.png); los SVG de UI viven en assets/icons/ y se cargan vía icon_loader.py
+FONTS_DIR = BASE_DIR / "fonts"
 
 
 def _app_data_dir(name: str = "lumen") -> Path:
