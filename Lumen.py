@@ -30,6 +30,11 @@ def load_bundled_fonts():
 
 
 def main():
+    try:  # [lumen-hardening-4a]
+        from crash_log import install_crash_logging  # noqa: PLC0415
+        install_crash_logging()
+    except Exception:
+        pass
     app = QApplication(sys.argv)
     load_bundled_fonts()
     app.setApplicationName(APP)
@@ -51,7 +56,8 @@ def main():
         if should_show_first_run_wizard(opened_cli_file=opened_cli):
             FirstRunSetupDialog(win).exec()
     except Exception:
-        pass
+        import logging  # noqa: PLC0415
+        logging.getLogger("lumen").exception("Error al abrir el asistente inicial")
     sys.exit(app.exec())
 
 

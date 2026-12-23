@@ -598,7 +598,7 @@ def load_config_detailed(
     try:
         raw_text = target.read_text(encoding="utf-8")
         data = json.loads(raw_text)
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:  # [lumen-hardening-4a]
         return (
             EnvConfig(),
             True,
@@ -683,7 +683,11 @@ def parse_requirements_file(path: Path | str) -> list[str]:
         return []
     packages: list[str] = []
     seen: set[str] = set()
-    for raw_line in p.read_text(encoding="utf-8", errors="ignore").splitlines():
+    try:
+        content = p.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return []
+    for raw_line in content.splitlines():
         line = raw_line.split("#", 1)[0].strip()
         if not line or line.startswith("-"):
             continue
@@ -707,15 +711,18 @@ def _default_runner(cmd: Sequence[str], timeout: float) -> tuple[int, str, str]:
     try:
         proc = subprocess.run(
             list(cmd),
+            stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=timeout,
             check=False,
         )
         return proc.returncode, proc.stdout or "", proc.stderr or ""
     except subprocess.TimeoutExpired:
         return 124, "", f"Tiempo de espera agotado ({timeout:.1f}s)."
-    except OSError as exc:
+    except (OSError, UnicodeError) as exc:
         return 127, "", str(exc)
 
 
