@@ -49,9 +49,9 @@ jobs:
 
       - name: Construir paquete con PyInstaller
         run: |
-          EXTRA_DATA=""
-          if [ -d "fonts" ]; then
-            EXTRA_DATA="--add-data fonts:fonts"
+          if [ -z "$(find fonts -type f \( -iname '*.ttf' -o -iname '*.otf' -o -iname '*.ttc' \) 2>/dev/null)" ]; then
+            echo "ERROR: No hay fuentes en fonts/"
+            exit 1
           fi
           pyinstaller \
             --noconfirm \
@@ -60,7 +60,7 @@ jobs:
             --onedir \
             --name Lumen \
             --add-data "assets:assets" \
-            $EXTRA_DATA \
+            --add-data "fonts:fonts" \
             --hidden-import PySide6.QtSvg \
             --hidden-import ui.quant_ide \
             --hidden-import ui.thesis_studio \
@@ -71,6 +71,8 @@ jobs:
             --hidden-import proyectos \
             --hidden-import reportes \
             Lumen.py
+          find dist/Lumen -type f \( -iname '*.ttf' -o -iname '*.otf' -o -iname '*.ttc' \) | grep -q . \
+            || { echo "ERROR: Las fuentes no quedaron dentro de dist/Lumen"; exit 1; }
 
       - name: Comprimir distribución y generar SHA256
         run: |
@@ -108,18 +110,17 @@ jobs:
       - name: Construir paquete con PyInstaller
         shell: pwsh
         run: |
+          if (-not (Get-ChildItem -Path "fonts" -File -Recurse -ErrorAction SilentlyContinue | Where-Object { $_.Extension -in ".ttf", ".otf", ".ttc" })) {
+            throw "No hay fuentes en fonts/"
+          }
           $pyiArgs = @(
             "--noconfirm",
             "--clean",
             "--windowed",
             "--onedir",
             "--name", "Lumen",
-            "--add-data", "assets;assets"
-          )
-          if (Test-Path "fonts") {
-            $pyiArgs += @("--add-data", "fonts;fonts")
-          }
-          $pyiArgs += @(
+            "--add-data", "assets;assets",
+            "--add-data", "fonts;fonts",
             "--hidden-import", "PySide6.QtSvg",
             "--hidden-import", "ui.quant_ide",
             "--hidden-import", "ui.thesis_studio",
@@ -137,6 +138,9 @@ jobs:
           }
           if (-not (Test-Path "dist\Lumen\Lumen.exe")) {
             throw "No se generó dist\Lumen\Lumen.exe"
+          }
+          if (-not (Get-ChildItem -Path "dist\Lumen" -File -Recurse | Where-Object { $_.Extension -in ".ttf", ".otf", ".ttc" })) {
+            throw "Las fuentes no quedaron dentro de dist\Lumen"
           }
 
       - name: Comprimir distribución y generar SHA256
