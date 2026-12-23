@@ -293,6 +293,8 @@ def _ensure_probe_quit_hook() -> None:
 
 def _retire_probe_worker(worker) -> None:
     _ensure_probe_quit_hook()
+    if worker in _ACTIVE_PROBE_WORKERS:
+        return
     _ACTIVE_PROBE_WORKERS.add(worker)
 
     def _cleanup() -> None:
@@ -304,7 +306,7 @@ def _retire_probe_worker(worker) -> None:
 
     try:
         worker.finished.connect(_cleanup)
-        if not worker.isRunning():
+        if worker.isFinished() and not worker.isRunning():
             _cleanup()
     except RuntimeError:
         _cleanup()
@@ -340,6 +342,7 @@ def _load_qt_classes() -> dict[str, Any]:
 
         def __init__(self, config: env_manager.EnvConfig, parent=None):
             super().__init__(parent)
+            self.setObjectName("EnvProbeWorker")
             self._config = _clone_config(config)
 
         def run(self) -> None:
@@ -730,9 +733,9 @@ def _load_qt_classes() -> dict[str, Any]:
             worker = _EnvProbeWorker(cfg, parent=None)
             worker.finished_probe.connect(self._on_probe_done)
             worker.failed_probe.connect(self._on_probe_failed)
-            _retire_probe_worker(worker)
             self._worker = worker
             worker.start()
+            _retire_probe_worker(worker)
 
         def _on_probe_done(self, report: env_manager.EnvironmentReport) -> None:
             sender = self.sender()
@@ -922,9 +925,9 @@ def _load_qt_classes() -> dict[str, Any]:
             worker = _EnvProbeWorker(env_manager.default_config_for_profile("completo"), parent=None)
             worker.finished_probe.connect(self._on_probe_done)
             worker.failed_probe.connect(self._on_probe_failed)
-            _retire_probe_worker(worker)
             self._worker = worker
             worker.start()
+            _retire_probe_worker(worker)
 
         def _on_probe_done(self, report: env_manager.EnvironmentReport) -> None:
             sender = self.sender()
