@@ -237,28 +237,47 @@ def _run_tex_cmd(
         if sys.platform == "win32" else {}
     )
     deadline = _time.monotonic() + timeout
-    with tempfile.TemporaryFile(mode="w+b") as out_f:
-        proc = subprocess.Popen(
-            cmd,
-            cwd=cwd,
-            stdout=out_f,
-            stderr=subprocess.STDOUT,
-            env=env if env is not None else _compile_env(),
-            **extra_kw,
-        )
-        while proc.poll() is None:
-            if cancel_cb and cancel_cb():
-                proc.terminate()
-                try:
-                    proc.wait(timeout=3)
-                except subprocess.TimeoutExpired:
+    with tempfile.TemporaryFile(mode="w+b") as out_f:  # [lumen-hardening-4b]
+        try:
+            proc = subprocess.Popen(
+                cmd,
+                cwd=cwd,
+                stdin=subprocess.DEVNULL,
+                stdout=out_f,
+                stderr=subprocess.STDOUT,
+                env=env if env is not None else _compile_env(),
+                **extra_kw,
+            )
+        except OSError as exc:
+            return 127, f"No se pudo ejecutar {cmd[0]}: {exc}", False
+        try:
+            while proc.poll() is None:
+                if cancel_cb and cancel_cb():
+                    proc.terminate()
+                    try:
+                        proc.wait(timeout=3)
+                    except subprocess.TimeoutExpired:
+                        proc.kill()
+                        try:
+                            proc.wait(timeout=2)
+                        except subprocess.TimeoutExpired:
+                            pass
+                    return -1, "Compilación cancelada por el usuario.", True
+                if _time.monotonic() > deadline:
                     proc.kill()
-                return -1, "Compilación cancelada por el usuario.", True
-            if _time.monotonic() > deadline:
+                    try:
+                        proc.wait(timeout=2)
+                    except subprocess.TimeoutExpired:
+                        pass
+                    return -2, f"Tiempo de espera agotado ({int(timeout)} s).", False
+                _time.sleep(0.15)
+        finally:
+            if proc.poll() is None:
                 proc.kill()
-                proc.wait()
-                return -2, f"Tiempo de espera agotado ({int(timeout)} s).", False
-            _time.sleep(0.15)
+                try:
+                    proc.wait(timeout=2)
+                except subprocess.TimeoutExpired:
+                    pass
         out_f.seek(0)
         raw = out_f.read()
     text = raw.decode("utf-8", errors="replace")

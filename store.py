@@ -126,13 +126,13 @@ class Store:
         cuántas páginas quedaron indexadas. progress_cb(i, n), si se da, se
         llama tras cada página para refrescar la interfaz."""
         table = "fts_pages" if self.fts else "plain_pages"
-        self.db.execute(f"DELETE FROM {table} WHERE path=?", (path,))
-        try:
+        try:  # [lumen-hardening-4b]
             doc = fitz.open(path)
         except Exception:
             return 0
-        n = doc.page_count
         try:
+            n = doc.page_count
+            self.db.execute(f"DELETE FROM {table} WHERE path=?", (path,))
             for i in range(n):
                 try:
                     body = doc.load_page(i).get_text("text")
@@ -145,10 +145,16 @@ class Store:
                     )
                 if progress_cb:
                     progress_cb(i + 1, n)
+            self.db.execute("UPDATE books SET indexed_at=? WHERE path=?", (time.time(), path))
+            self.db.commit()
+        except Exception:
+            try:
+                self.db.rollback()
+            except sqlite3.Error:
+                pass
+            raise
         finally:
             doc.close()
-        self.db.execute("UPDATE books SET indexed_at=? WHERE path=?", (time.time(), path))
-        self.db.commit()
         return n
 
     def search_library(self, query: str, limit: int = 300):

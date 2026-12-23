@@ -1,8 +1,10 @@
 """Detección de Tesseract/tessdata y OCR no destructivo sobre PDFs."""
 from __future__ import annotations
 
+import logging  # [lumen-hardening-4b]
 import os
 import sys
+import tempfile
 from pathlib import Path
 
 import pymupdf as fitz
@@ -42,23 +44,51 @@ def ocr_pdf_to_file(src_path: str, dst_path: str, lang: str = "spa+eng",
     cfg = env_manager.load_config()
     if not _tesseract_exe(cfg):
         raise RuntimeError(_missing_tesseract_message(cfg))
-    src = fitz.open(src_path)
-    out = fitz.open()
-    n = src.page_count
+    if dpi <= 0:
+        raise ValueError(f"DPI inválido para OCR: {dpi}")
+    dst = Path(dst_path)
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=".lumen_ocr_", suffix=".pdf", dir=str(dst.parent))
+    os.close(fd)
+    tmp_path = Path(tmp_name)
+    src = None
+    out = None
     try:
+        src = fitz.open(src_path)
+        out = fitz.open()
+        n = src.page_count
         for i in range(n):
             page = src.load_page(i)
             pix = page.get_pixmap(dpi=dpi, alpha=False)
             pdf_bytes = pix.pdfocr_tobytes(language=lang)
+            pix = None
             part = fitz.open("pdf", pdf_bytes)
-            out.insert_pdf(part)
-            part.close()
+            try:
+                out.insert_pdf(part)
+            finally:
+                part.close()
             if progress_cb:
                 progress_cb(i + 1, n)
-        out.save(dst_path, garbage=3, deflate=True)
+        out.save(str(tmp_path), garbage=3, deflate=True)
+    except Exception:
+        try:
+            tmp_path.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
     finally:
-        out.close()
-        src.close()
+        if out is not None:
+            out.close()
+        if src is not None:
+            src.close()
+    try:
+        os.replace(tmp_path, dst)
+    except Exception:
+        try:
+            tmp_path.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
     return n
 
 def find_tessdata() -> tuple[str | None, list[str]]:
@@ -68,7 +98,7 @@ def find_tessdata() -> tuple[str | None, list[str]]:
         if td:
             candidates.append(td)
     except Exception:
-        pass
+        logging.getLogger("lumen.ocr").debug("fitz.get_tessdata() falló", exc_info=True)
     if os.environ.get("TESSDATA_PREFIX"):
         candidates.append(os.environ["TESSDATA_PREFIX"])
     cfg = env_manager.load_config()

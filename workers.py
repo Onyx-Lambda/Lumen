@@ -36,6 +36,8 @@ class TaskWorker(QThread):
             if not self._cancelled:
                 self.finished_ok.emit(result)
         except Exception as ex:
+            import logging  # [lumen-hardening-4b]
+            logging.getLogger("lumen.workers").exception("Error en TaskWorker")
             if not self._cancelled:
                 self.failed.emit(str(ex))
 
@@ -54,7 +56,6 @@ def index_books_bg(db_path: str, use_fts: bool, paths: list[str],
         for bi, path in enumerate(paths, 1):
             if cancel_cb and cancel_cb():
                 break
-            conn.execute(f"DELETE FROM {table} WHERE path=?", (path,))
             p_obj = Path(path)
             name = p_obj.name
             if p_obj.suffix.lower() in TEXT_EXTS:
@@ -66,6 +67,7 @@ def index_books_bg(db_path: str, use_fts: bool, paths: list[str],
                         body = raw.decode("latin-1", errors="replace")
                 except Exception:
                     continue
+                conn.execute(f"DELETE FROM {table} WHERE path=?", (path,))
                 if body.strip():
                     conn.execute(
                         f"INSERT INTO {table}(path,page,body) VALUES(?,?,?)",
@@ -80,6 +82,7 @@ def index_books_bg(db_path: str, use_fts: bool, paths: list[str],
                     continue
                 try:
                     n = doc.page_count
+                    conn.execute(f"DELETE FROM {table} WHERE path=?", (path,))
                     for i in range(n):
                         if cancel_cb and cancel_cb():
                             break

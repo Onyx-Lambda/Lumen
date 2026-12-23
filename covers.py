@@ -52,14 +52,31 @@ def make_cover(path: str, title: str, custom_cover: str = "") -> QPixmap:
         return pm
     f = COVERS / (hashlib.md5(path.encode()).hexdigest() + ".png")
     if not f.exists():
+        import logging as _logging, os as _os, tempfile as _tempfile  # [lumen-hardening-4b]
+        tmp_cover = None
+        doc = None
         try:
+            COVERS.mkdir(parents=True, exist_ok=True)
             doc = fitz.open(path)
             page = doc.load_page(0)
             s = 320 / max(page.rect.width, 1)
-            page.get_pixmap(matrix=fitz.Matrix(s, s), alpha=False).save(str(f))
-            doc.close()
+            pix = page.get_pixmap(matrix=fitz.Matrix(s, s), alpha=False)
+            fd, tmp_name = _tempfile.mkstemp(prefix=".cover_", suffix=".png", dir=str(COVERS))
+            _os.close(fd)
+            tmp_cover = Path(tmp_name)
+            pix.save(str(tmp_cover))
+            _os.replace(tmp_cover, f)
+            tmp_cover = None
         except Exception:
-            pass
+            _logging.getLogger("lumen.covers").debug("No se pudo generar portada para %s", path, exc_info=True)
+        finally:
+            if doc is not None:
+                doc.close()
+            if tmp_cover is not None:
+                try:
+                    tmp_cover.unlink(missing_ok=True)
+                except OSError:
+                    pass
     if f.exists():
         pm = QPixmap(str(f))
         if not pm.isNull():
