@@ -200,7 +200,52 @@ def _load_lumen_fonts() -> None:
                 try:
                     QFontDatabase.addApplicationFont(str(font_path))
                 except Exception:
-                    pass
+                    import logging as _logging
+                    _logging.getLogger("lumen.editor").debug("No se pudo cargar fuente %s", font_path, exc_info=True)
+
+
+_ACTIVE_TEX_WORKERS: set = set()  # [lumen-hardening-4c]
+_TEX_QUIT_HOOK_INSTALLED = False
+
+
+def _ensure_tex_quit_hook() -> None:
+    global _TEX_QUIT_HOOK_INSTALLED
+    if _TEX_QUIT_HOOK_INSTALLED:
+        return
+    try:
+        from PySide6.QtWidgets import QApplication
+        app = QApplication.instance()
+        if app is not None:
+            def _wait_all_tex() -> None:
+                for _w in list(_ACTIVE_TEX_WORKERS):
+                    try:
+                        if _w.isRunning():
+                            _w.wait(3000)
+                    except RuntimeError:
+                        pass
+            app.aboutToQuit.connect(_wait_all_tex)
+            _TEX_QUIT_HOOK_INSTALLED = True
+    except Exception:
+        pass
+
+
+def _retire_tex_worker(worker) -> None:
+    _ensure_tex_quit_hook()
+    _ACTIVE_TEX_WORKERS.add(worker)
+
+    def _cleanup() -> None:
+        _ACTIVE_TEX_WORKERS.discard(worker)
+        try:
+            worker.deleteLater()
+        except RuntimeError:
+            pass
+
+    try:
+        worker.finished.connect(_cleanup)
+        if not worker.isRunning():
+            _cleanup()
+    except RuntimeError:
+        _cleanup()
 
 
 def _pick_font_family(candidates: tuple[str, ...], fallback: str = "") -> str:
@@ -2459,8 +2504,14 @@ class TextEditorWidget(QWidget):
         old_worker = self._compile_worker
         self._compile_worker = None
         if old_worker is not None:
-            old_worker.wait(500)
-            old_worker.deleteLater()
+            try:
+                if old_worker.isRunning() and not old_worker.wait(500):
+                    old_worker.setParent(None)
+                    _retire_tex_worker(old_worker)
+                else:
+                    old_worker.deleteLater()
+            except RuntimeError:
+                pass
 
         self.btn_compile.setEnabled(True)
 
@@ -2495,9 +2546,18 @@ class TextEditorWidget(QWidget):
 
     def stop_compile_if_running(self) -> None:
         worker = self._compile_worker
-        if worker is not None and worker.isRunning():
-            worker.cancel()
-            worker.wait(2000)
+        self._compile_worker = None
+        if worker is not None:
+            try:
+                worker.cancel()
+            except Exception:
+                pass
+            try:
+                if worker.isRunning() and not worker.wait(2000):
+                    worker.setParent(None)
+                    _retire_tex_worker(worker)
+            except RuntimeError:
+                pass
 
     def cleanup(self) -> None:
         self._auto_compile_timer.stop()

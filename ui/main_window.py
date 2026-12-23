@@ -53,6 +53,49 @@ from workers import TaskWorker, hash_and_dedupe_bg, index_books_bg
 _VALID_ANN_KINDS = ("highlight", "underline", "strike")
 
 
+_ACTIVE_BG_WORKERS: set = set()  # [lumen-hardening-4c]
+_BG_QUIT_HOOK_INSTALLED = False
+
+
+def _ensure_bg_quit_hook() -> None:
+    global _BG_QUIT_HOOK_INSTALLED
+    if _BG_QUIT_HOOK_INSTALLED:
+        return
+    try:
+        from PySide6.QtWidgets import QApplication
+        app = QApplication.instance()
+        if app is not None:
+            def _wait_all_bg() -> None:
+                for _w in list(_ACTIVE_BG_WORKERS):
+                    try:
+                        if _w.isRunning():
+                            _w.wait(3000)
+                    except RuntimeError:
+                        pass
+            app.aboutToQuit.connect(_wait_all_bg)
+            _BG_QUIT_HOOK_INSTALLED = True
+    except Exception:
+        pass
+
+
+def _retire_bg_worker(worker) -> None:
+    _ensure_bg_quit_hook()
+    _ACTIVE_BG_WORKERS.add(worker)
+
+    def _cleanup() -> None:
+        _ACTIVE_BG_WORKERS.discard(worker)
+        try:
+            worker.deleteLater()
+        except RuntimeError:
+            pass
+
+    try:
+        worker.finished.connect(_cleanup)
+        if not worker.isRunning():
+            _cleanup()
+    except RuntimeError:
+        _cleanup()
+
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
@@ -373,16 +416,26 @@ class MainWindow(QMainWindow):
         src_path = self.path
 
         def task(emit_cb, cancel_cb):
-            src = fitz.open(src_path)
-            out = fitz.open()
-            n = src.page_count
+            import os as _os
+            import tempfile as _tempfile
+            dst_p = Path(dest)
+            dst_p.parent.mkdir(parents=True, exist_ok=True)
+            fd, tmp_name = _tempfile.mkstemp(prefix=".lumen_ocr_", suffix=".pdf", dir=str(dst_p.parent))
+            _os.close(fd)
+            tmp_p = Path(tmp_name)
+            src = None
+            out = None
             try:
+                src = fitz.open(src_path)
+                out = fitz.open()
+                n = src.page_count
                 for i in range(n):
                     if cancel_cb():
                         break
                     page = src.load_page(i)
                     pix = page.get_pixmap(dpi=dpi, alpha=False)
                     pdf_bytes = pix.pdfocr_tobytes(language=lang, tessdata=tessdata)
+                    pix = None
                     part = fitz.open("pdf", pdf_bytes)
                     try:
                         out.insert_pdf(part)
@@ -390,11 +443,31 @@ class MainWindow(QMainWindow):
                         part.close()
                     emit_cb(i + 1, n, f"Aplicando OCR: página {i + 1} de {n}…")
                 if cancel_cb() or out.page_count == 0:
+                    try:
+                        tmp_p.unlink(missing_ok=True)
+                    except OSError:
+                        pass
                     return 0
-                out.save(dest, garbage=3, deflate=True)
+                out.save(str(tmp_p), garbage=3, deflate=True)
+            except Exception:
+                try:
+                    tmp_p.unlink(missing_ok=True)
+                except OSError:
+                    pass
+                raise
             finally:
-                out.close()
-                src.close()
+                if out is not None:
+                    out.close()
+                if src is not None:
+                    src.close()
+            try:
+                _os.replace(tmp_p, dst_p)
+            except Exception:
+                try:
+                    tmp_p.unlink(missing_ok=True)
+                except OSError:
+                    pass
+                raise
             return n
 
         def done(n):
@@ -1020,7 +1093,8 @@ class MainWindow(QMainWindow):
                 import latex as _latex  # noqa: PLC0415
                 _latex.reset_latex_engine_cache()
             except Exception:
-                pass
+                import logging as _logging
+                _logging.getLogger("lumen.main_window").debug("No se pudo limpiar caché LaTeX", exc_info=True)
             self._refresh_editor_tooltips()
             self.statusBar().showMessage("Ajustes guardados.", 3000)
 
@@ -1718,9 +1792,19 @@ class MainWindow(QMainWindow):
         self.settings.setValue("library/sidebar_visible", self.library.is_sidebar_visible())
         self.settings.sync()
         self._bg_queue.clear()
-        if self._active_worker is not None and self._active_worker.isRunning():
-            self._active_worker.cancel()
-            self._active_worker.wait(2000)
+        worker = self._active_worker
+        self._active_worker = None
+        if worker is not None:
+            try:
+                worker.cancel()
+            except Exception:
+                pass
+            try:
+                if worker.isRunning() and not worker.wait(2500):
+                    worker.setParent(None)
+                    _retire_bg_worker(worker)
+            except RuntimeError:
+                pass
         self.close_book()
         super().closeEvent(e)
 

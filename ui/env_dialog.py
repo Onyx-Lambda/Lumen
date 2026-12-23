@@ -258,11 +258,56 @@ def _reset_latex_cache() -> None:
         import latex as _latex  # noqa: PLC0415
         _latex.reset_latex_engine_cache()
     except Exception:
-        pass
+        import logging as _logging
+        _logging.getLogger("lumen.env_dialog").debug("No se pudo limpiar caché LaTeX", exc_info=True)
 
 
 def _clone_config(cfg: env_manager.EnvConfig) -> env_manager.EnvConfig:
     return env_manager.EnvConfig.from_dict(cfg.to_dict())
+
+
+_ACTIVE_PROBE_WORKERS: set = set()  # [lumen-hardening-4c]
+_PROBE_QUIT_HOOK_INSTALLED = False
+
+
+def _ensure_probe_quit_hook() -> None:
+    global _PROBE_QUIT_HOOK_INSTALLED
+    if _PROBE_QUIT_HOOK_INSTALLED:
+        return
+    try:
+        from PySide6.QtWidgets import QApplication
+        app = QApplication.instance()
+        if app is not None:
+            def _wait_all_probe() -> None:
+                for _w in list(_ACTIVE_PROBE_WORKERS):
+                    try:
+                        if _w.isRunning():
+                            _w.wait(3000)
+                    except RuntimeError:
+                        pass
+            app.aboutToQuit.connect(_wait_all_probe)
+            _PROBE_QUIT_HOOK_INSTALLED = True
+    except Exception:
+        pass
+
+
+def _retire_probe_worker(worker) -> None:
+    _ensure_probe_quit_hook()
+    _ACTIVE_PROBE_WORKERS.add(worker)
+
+    def _cleanup() -> None:
+        _ACTIVE_PROBE_WORKERS.discard(worker)
+        try:
+            worker.deleteLater()
+        except RuntimeError:
+            pass
+
+    try:
+        worker.finished.connect(_cleanup)
+        if not worker.isRunning():
+            _cleanup()
+    except RuntimeError:
+        _cleanup()
 
 
 _QT_EXPORTS = ("InstallPlanDialog", "EnvManagerDialog", "FirstRunSetupDialog")
@@ -651,19 +696,23 @@ def _load_qt_classes() -> dict[str, Any]:
 
         def _stop_worker(self) -> None:
             w = self._worker
+            self._worker = None
             if w is None:
                 return
+            for _sig, _slot in (
+                ("finished_probe", self._on_probe_done),
+                ("failed_probe", self._on_probe_failed),
+            ):
+                try:
+                    getattr(w, _sig).disconnect(_slot)
+                except (RuntimeError, TypeError):
+                    pass
             try:
-                w.finished_probe.disconnect(self._on_probe_done)
-            except (RuntimeError, TypeError):
+                w.setParent(None)
+                if w.isRunning() and not w.wait(400):
+                    _retire_probe_worker(w)
+            except RuntimeError:
                 pass
-            try:
-                w.failed_probe.disconnect(self._on_probe_failed)
-            except (RuntimeError, TypeError):
-                pass
-            if w.isRunning():
-                w.wait(3000)
-            self._worker = None
 
         def _start_probe(self) -> None:
             self._stop_worker()
@@ -678,13 +727,17 @@ def _load_qt_classes() -> dict[str, Any]:
             for cap in env_manager.VALID_CAPABILITIES:
                 self._cards[cap]["badge"].setText("Detectando…")
 
-            worker = _EnvProbeWorker(cfg, parent=self)
+            worker = _EnvProbeWorker(cfg, parent=None)
             worker.finished_probe.connect(self._on_probe_done)
             worker.failed_probe.connect(self._on_probe_failed)
+            _retire_probe_worker(worker)
             self._worker = worker
             worker.start()
 
         def _on_probe_done(self, report: env_manager.EnvironmentReport) -> None:
+            sender = self.sender()
+            if sender is not None and sender is not self._worker:
+                return
             self._report = report
             self._probe_btn.setEnabled(True)
             self._export_btn.setEnabled(True)
@@ -714,6 +767,9 @@ def _load_qt_classes() -> dict[str, Any]:
             self._worker = None
 
         def _on_probe_failed(self, msg: str) -> None:
+            sender = self.sender()
+            if sender is not None and sender is not self._worker:
+                return
             self._probe_btn.setEnabled(True)
             self._probe_status.setText(f"Error al diagnosticar: {msg}")
             self._worker = None
@@ -843,30 +899,50 @@ def _load_qt_classes() -> dict[str, Any]:
 
         def _stop_worker(self) -> None:
             w = self._worker
+            self._worker = None
             if w is None:
                 return
+            for _sig, _slot in (
+                ("finished_probe", self._on_probe_done),
+                ("failed_probe", self._on_probe_failed),
+            ):
+                try:
+                    getattr(w, _sig).disconnect(_slot)
+                except (RuntimeError, TypeError):
+                    pass
             try:
-                w.finished_probe.disconnect(self._on_probe_done)
-            except (RuntimeError, TypeError):
+                w.setParent(None)
+                if w.isRunning() and not w.wait(400):
+                    _retire_probe_worker(w)
+            except RuntimeError:
                 pass
-            if w.isRunning():
-                w.wait(3000)
-            self._worker = None
 
         def _start_probe(self) -> None:
             self._stop_worker()
-            worker = _EnvProbeWorker(env_manager.default_config_for_profile("completo"), parent=self)
+            worker = _EnvProbeWorker(env_manager.default_config_for_profile("completo"), parent=None)
             worker.finished_probe.connect(self._on_probe_done)
+            worker.failed_probe.connect(self._on_probe_failed)
+            _retire_probe_worker(worker)
             self._worker = worker
             worker.start()
 
         def _on_probe_done(self, report: env_manager.EnvironmentReport) -> None:
+            sender = self.sender()
+            if sender is not None and sender is not self._worker:
+                return
             self._report = report
             parts = [
                 f"{CAPABILITY_META[c]['label']}: {STATUS_LABELS.get(report.get_capability(c).status, '?')}"
                 for c in env_manager.VALID_CAPABILITIES
             ]
             self._detect_lbl.setText("Detectado ahora — " + " · ".join(parts))
+            self._worker = None
+
+        def _on_probe_failed(self, msg: str) -> None:
+            sender = self.sender()
+            if sender is not None and sender is not self._worker:
+                return
+            self._detect_lbl.setText(f"No se pudo completar la detección: {msg}")
             self._worker = None
 
         def _open_profile_guide(self) -> None:

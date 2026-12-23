@@ -785,6 +785,52 @@ def _resolve_script_python() -> tuple[str | None, str | None]:  # [lumen-env-pha
     return py_exe, None
 
 
+_ACTIVE_QUANT_WORKERS: set = set()  # [lumen-hardening-4c]
+_QUANT_QUIT_HOOK_INSTALLED = False
+
+
+def _ensure_quant_quit_hook() -> None:
+    global _QUANT_QUIT_HOOK_INSTALLED
+    if _QUANT_QUIT_HOOK_INSTALLED:
+        return
+    try:
+        from PySide6.QtWidgets import QApplication
+        app = QApplication.instance()
+        if app is not None:
+            def _wait_all_quant() -> None:
+                for _w in list(_ACTIVE_QUANT_WORKERS):
+                    try:
+                        if _w.isRunning():
+                            _w.wait(3000)
+                    except RuntimeError:
+                        pass
+            app.aboutToQuit.connect(_wait_all_quant)
+            _QUANT_QUIT_HOOK_INSTALLED = True
+    except Exception:
+        pass
+
+
+def _retire_quant_worker(worker, plot_dir: str | None = None) -> None:
+    _ensure_quant_quit_hook()
+    _ACTIVE_QUANT_WORKERS.add(worker)
+
+    def _cleanup() -> None:
+        _ACTIVE_QUANT_WORKERS.discard(worker)
+        if plot_dir:
+            shutil.rmtree(plot_dir, ignore_errors=True)
+        try:
+            worker.deleteLater()
+        except RuntimeError:
+            pass
+
+    try:
+        worker.finished.connect(_cleanup)
+        if not worker.isRunning():
+            _cleanup()
+    except RuntimeError:
+        _cleanup()
+
+
 class ScriptWorker(QThread):
     finished_run = Signal(dict)
 
@@ -803,19 +849,31 @@ class ScriptWorker(QThread):
         self._cwd = cwd
         self._timeout = timeout
         self._python_exe = python_exe
+        import threading as _threading
         self._proc: subprocess.Popen | None = None
         self._cancelled = False
+        self._proc_lock = _threading.Lock()
 
     def cancel(self):
-        self._cancelled = True
-        proc = self._proc
+        import signal as _signal
+        with self._proc_lock:
+            self._cancelled = True
+            proc = self._proc
         if proc is not None and proc.poll() is None:
+            pid = getattr(proc, "pid", None)
+            use_pg = (sys.platform != "win32" and isinstance(pid, int) and hasattr(os, "killpg"))
             try:
-                proc.terminate()
+                if use_pg and os.getpgid(pid) == pid:
+                    os.killpg(pid, _signal.SIGTERM)
+                else:
+                    proc.terminate()
                 proc.wait(timeout=1.5)
             except Exception:
                 try:
-                    proc.kill()
+                    if use_pg and os.getpgid(pid) == pid:
+                        os.killpg(pid, _signal.SIGKILL)
+                    else:
+                        proc.kill()
                 except Exception:
                     pass
 
@@ -833,6 +891,19 @@ class ScriptWorker(QThread):
                 "returncode": -1,
                 "stdout": "",
                 "stderr": py_err or "El motor cuantitativo Python está deshabilitado o no disponible.",
+                "latex_blocks": [],
+                "plot_paths": [],
+                "elapsed_ms": (time.perf_counter() - t0) * 1000.0,
+            })
+            return
+        if self._cancelled:
+            self.finished_run.emit({
+                "ok": False,
+                "cancelled": True,
+                "timed_out": False,
+                "returncode": -1,
+                "stdout": "",
+                "stderr": "",
                 "latex_blocks": [],
                 "plot_paths": [],
                 "elapsed_ms": (time.perf_counter() - t0) * 1000.0,
@@ -856,23 +927,49 @@ class ScriptWorker(QThread):
         returncode = -1
 
         try:
-            self._proc = subprocess.Popen(
-                [py_exe, str(script_path)],
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                cwd=run_cwd,
-                env=env,
-            )
+            import signal as _signal
+            extra_kw = {"start_new_session": True} if sys.platform != "win32" else {}
+            with self._proc_lock:
+                if self._cancelled:
+                    self.finished_run.emit({
+                        "ok": False,
+                        "cancelled": True,
+                        "timed_out": False,
+                        "returncode": -1,
+                        "stdout": "",
+                        "stderr": "",
+                        "latex_blocks": [],
+                        "plot_paths": [],
+                        "elapsed_ms": (time.perf_counter() - t0) * 1000.0,
+                    })
+                    return
+                proc = subprocess.Popen(
+                    [py_exe, str(script_path)],
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    cwd=run_cwd,
+                    env=env,
+                    **extra_kw,
+                )
+                self._proc = proc
             try:
-                stdout_raw, stderr_raw = self._proc.communicate(timeout=self._timeout)
-                returncode = self._proc.returncode
+                stdout_raw, stderr_raw = proc.communicate(timeout=self._timeout)
+                returncode = proc.returncode
             except subprocess.TimeoutExpired:
                 timed_out = True
-                self._proc.kill()
-                stdout_raw, stderr_raw = self._proc.communicate()
+                pid = getattr(proc, "pid", None)
+                try:
+                    if sys.platform != "win32" and isinstance(pid, int) and hasattr(os, "killpg") and os.getpgid(pid) == pid:
+                        os.killpg(pid, _signal.SIGKILL)
+                    else:
+                        proc.kill()
+                except OSError:
+                    proc.kill()
+                stdout_raw, stderr_raw = proc.communicate()
         except Exception as ex:
             stderr_raw = str(ex)
         finally:
@@ -1469,7 +1566,8 @@ class QuantIdeWindow(QMainWindow):
             try:
                 cb(proj_dir)
             except Exception:
-                pass
+                import logging as _logging
+                _logging.getLogger("lumen.quant_ide").exception("Error en callback _on_asset_saved")
 
     def _available_plot_sources(self, plot_path: Path) -> dict[str, Path]:
         sources: dict[str, Path] = {}
@@ -1599,9 +1697,21 @@ class QuantIdeWindow(QMainWindow):
         if not self._confirm_discard():
             event.ignore()
             return
-        if self._worker is not None and self._worker.isRunning():
-            self._worker.cancel()
-            self._worker.wait(1500)
+        worker = self._worker
+        self._worker = None
+        if worker is not None:
+            try:
+                worker.cancel()
+            except Exception:
+                pass
+            try:
+                worker.setParent(None)
+                if worker.isRunning() and not worker.wait(2500):
+                    _retire_quant_worker(worker, self._plot_dir)
+                    super().closeEvent(event)
+                    return
+            except RuntimeError:
+                pass
         shutil.rmtree(self._plot_dir, ignore_errors=True)
         super().closeEvent(event)
 

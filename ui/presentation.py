@@ -564,13 +564,15 @@ class PresentationWindow(QWidget):
         self._emitted_finish = False
         self._hud_stacked: bool | None = None
 
-        doc = fitz.open(self.path)
-        if doc.needs_pass and not doc.authenticate(password or ""):
+        doc = fitz.open(self.path)  # [lumen-hardening-4c]
+        try:
+            if doc.needs_pass and not doc.authenticate(password or ""):
+                raise RuntimeError("El PDF requiere contraseña para abrirse en modo presentación.")
+            if doc.page_count <= 0:
+                raise RuntimeError("El documento no tiene páginas para presentar.")
+        except Exception:
             doc.close()
-            raise RuntimeError("El PDF requiere contraseña para abrirse en modo presentación.")
-        if doc.page_count <= 0:
-            doc.close()
-            raise RuntimeError("El documento no tiene páginas para presentar.")
+            raise
         self._doc = doc
         self._page_count = doc.page_count
         self.current_page = max(0, min(int(start_page), self._page_count - 1))
