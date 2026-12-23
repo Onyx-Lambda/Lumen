@@ -40,10 +40,18 @@ def main():
     app.setStyle("Fusion")
     win = MainWindow()
     win.show()
+    opened_cli = False  # [lumen-env-phase3]
     for arg in sys.argv[1:]:
         if Path(arg).is_file():
             win.open_path(arg)
+            opened_cli = True
             break
+    try:
+        from ui.env_dialog import FirstRunSetupDialog, should_show_first_run_wizard  # noqa: PLC0415
+        if should_show_first_run_wizard(opened_cli_file=opened_cli):
+            FirstRunSetupDialog(win).exec()
+    except Exception:
+        pass
     sys.exit(app.exec())
 
 

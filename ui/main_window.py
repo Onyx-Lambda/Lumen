@@ -959,17 +959,47 @@ class MainWindow(QMainWindow):
         if idx >= 0:
             tex_combo.setCurrentIndex(idx)
 
-        detected = [e for e in ("xelatex", "pdflatex", "lualatex") if shutil.which(e)]
-        tex_info = QLabel(
-            f"Detectados: {', '.join(detected)}" if detected else "Sin motor LaTeX en PATH"
-        )
+        def _compute_tex_info() -> str:  # [lumen-env-phase3]
+            try:
+                import env_manager as _em  # noqa: PLC0415
+                from ui.env_dialog import format_latex_info_line  # noqa: PLC0415
+                return format_latex_info_line(_em.detect_latex(_em.load_config()))
+            except Exception:
+                det = [e for e in ("xelatex", "pdflatex", "lualatex") if shutil.which(e)]
+                return f"Detectados: {', '.join(det)}" if det else "Sin motor LaTeX en PATH"
+
+        tex_info = QLabel(_compute_tex_info())
         tex_info.setObjectName("mutedSmall")
+        tex_info.setWordWrap(True)
+
+        env_row = QHBoxLayout()
+        env_btn = QPushButton("Entorno y motores…")
+        wizard_btn = QPushButton("Asistente inicial…")
+
+        def _open_env_mgr():
+            from ui.env_dialog import EnvManagerDialog  # noqa: PLC0415
+            env_dlg = EnvManagerDialog(dlg)
+            if env_dlg.exec() == QDialog.Accepted:
+                tex_info.setText(_compute_tex_info())
+
+        def _open_wizard():
+            from ui.env_dialog import FirstRunSetupDialog  # noqa: PLC0415
+            wiz_dlg = FirstRunSetupDialog(dlg)
+            if wiz_dlg.exec() == QDialog.Accepted:
+                tex_info.setText(_compute_tex_info())
+
+        env_btn.clicked.connect(_open_env_mgr)
+        wizard_btn.clicked.connect(_open_wizard)
+        env_row.addWidget(env_btn)
+        env_row.addWidget(wizard_btn)
+        env_row.addStretch(1)
 
         form.addRow("Editor para .tex:", ed_row)
         form.addRow("", ed_status)
         form.addRow("", ed_hint)
         form.addRow("Motor LaTeX:", tex_combo)
         form.addRow("", tex_info)
+        form.addRow("Entorno:", env_row)
 
         btns = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
         save_btn = btns.button(QDialogButtonBox.Save)
@@ -986,6 +1016,11 @@ class MainWindow(QMainWindow):
         if dlg.exec() == QDialog.Accepted:
             self.settings.setValue("editor/command", ed_edit.text().strip())
             self.settings.setValue("tex/engine", tex_combo.currentText())
+            try:
+                import latex as _latex  # noqa: PLC0415
+                _latex.reset_latex_engine_cache()
+            except Exception:
+                pass
             self._refresh_editor_tooltips()
             self.statusBar().showMessage("Ajustes guardados.", 3000)
 
