@@ -2895,12 +2895,74 @@ class EditorWindow(QMainWindow):
         if path:
             self.editor.load_path(path)
         self._sync_title()
+        self._setup_tour_help()
         self.editor.editor.setFocus()
 
     def _sync_title(self) -> None:
         name = self.editor.current_path.name if self.editor.current_path else "Sin título"
         mark = "• " if self.editor.is_dirty else ""
         self.setWindowTitle(f"{mark}{name} — Lumen Editor")
+
+    def _setup_tour_help(self) -> None:
+        from PySide6.QtCore import Qt as _Qt  # noqa: PLC0415
+        from PySide6.QtGui import QAction as _QAction, QKeySequence as _QKeySequence  # noqa: PLC0415
+        from PySide6.QtWidgets import QMenu as _QMenu, QToolButton as _QToolButton  # noqa: PLC0415
+        self._act_guide = _QAction("Guía de botones…", self)
+        self._act_guide.setShortcut(_QKeySequence("F1"))
+        self._act_guide.setShortcutContext(_Qt.ShortcutContext.WindowShortcut)
+        self._act_guide.triggered.connect(self.open_button_guide)
+        self.addAction(self._act_guide)
+
+        act_ed_tour = _QAction("Tutorial del editor", self)
+        act_ed_tour.triggered.connect(self.start_editor_tour)
+
+        tb = getattr(self.editor, "toolbar", None)
+        if tb is not None:
+            btn = _QToolButton(tb)
+            btn.setText("?")
+            btn.setToolTip("Tutorial del editor y guía de botones (F1)")
+            btn.setPopupMode(_QToolButton.ToolButtonPopupMode.InstantPopup)
+            menu = _QMenu(btn)
+            menu.addAction(act_ed_tour)
+            menu.addAction(self._act_guide)
+            btn.setMenu(menu)
+            tb.addWidget(btn)
+            self._btn_help = btn
+        else:
+            help_menu = self.menuBar().addMenu("Ayuda")
+            help_menu.addAction(act_ed_tour)
+            help_menu.addAction(self._act_guide)
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        if not getattr(self, "_tour_checked", False):
+            self._tour_checked = True
+            from PySide6.QtCore import QTimer as _QTimer  # noqa: PLC0415
+            _QTimer.singleShot(200, self._maybe_show_tour)
+
+    def _maybe_show_tour(self) -> None:
+        if not self.isVisible():
+            return
+        from ui.tour import maybe_start_first_time_tour  # noqa: PLC0415
+        from ui.tour_catalog import SCOPE_EDITOR, ensure_registered, tour_state_path  # noqa: PLC0415
+        ensure_registered()
+        maybe_start_first_time_tour(self, SCOPE_EDITOR, tour_state_path())
+
+    def start_editor_tour(self) -> None:
+        from ui.tour import start_tour  # noqa: PLC0415
+        from ui.tour_catalog import SCOPE_EDITOR, ensure_registered, tour_state_path  # noqa: PLC0415
+        ensure_registered()
+        start_tour(self, SCOPE_EDITOR, state_path=tour_state_path())
+
+    def open_button_guide(self) -> None:
+        from ui.tour import show_button_guide  # noqa: PLC0415
+        from ui.tour_catalog import ensure_registered, tour_state_path  # noqa: PLC0415
+        ensure_registered()
+        show_button_guide(
+            self,
+            state_path=tour_state_path(),
+            on_start_scope=lambda _sc: self.start_editor_tour(),
+        )
 
     def closeEvent(self, event) -> None:
         if self.editor.maybe_save():

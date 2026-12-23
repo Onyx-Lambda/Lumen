@@ -210,6 +210,7 @@ class MainWindow(QMainWindow):
         self.library.set_sidebar_visible(sb_vis)
         self.show_library()
         self._setup_editor_action()
+        self._setup_tour_ui()
 
     def _build_top_nav(self) -> QFrame:
         bar = QFrame()
@@ -259,7 +260,7 @@ class MainWindow(QMainWindow):
 
     def _open_reader_tab(self):
         if self.doc and self.path:
-            self._last_book_path = path
+            self._last_book_path = self.path
             self._nav_reader.setChecked(True)
             self._btn_sb_toggle.setVisible(False)
             self.stack.setCurrentWidget(self.view)
@@ -954,7 +955,8 @@ class MainWindow(QMainWindow):
     def open_settings_dialog(self):
         """Ajustes generales: editor externo multiplataforma para .tex y motor LaTeX."""
         dlg = QDialog(self)
-        dlg.setWindowTitle(f"{APP} — Ajustes")
+        from config import VERSION as _VERSION  # noqa: PLC0415
+        dlg.setWindowTitle(f"{APP} {_VERSION} — Ajustes")
         dlg.setMinimumWidth(420)
         form = QFormLayout(dlg)
         form.setContentsMargins(16, 16, 16, 16)
@@ -1048,6 +1050,8 @@ class MainWindow(QMainWindow):
         env_row = QHBoxLayout()
         env_btn = QPushButton("Entorno y motores…")
         wizard_btn = QPushButton("Asistente inicial…")
+        tour_btn = QPushButton("Guía y tutorial…")
+        tour_btn.clicked.connect(lambda: (dlg.accept(), self.open_button_guide()))
 
         def _open_env_mgr():
             from ui.env_dialog import EnvManagerDialog  # noqa: PLC0415
@@ -1065,6 +1069,7 @@ class MainWindow(QMainWindow):
         wizard_btn.clicked.connect(_open_wizard)
         env_row.addWidget(env_btn)
         env_row.addWidget(wizard_btn)
+        env_row.addWidget(tour_btn)
         env_row.addStretch(1)
 
         form.addRow("Editor para .tex:", ed_row)
@@ -2818,3 +2823,166 @@ class MainWindow(QMainWindow):
             win.editor.setFocus(Qt.FocusReason.ActiveWindowFocusReason)
 
         QTimer.singleShot(0, _present)
+
+    def _setup_tour_ui(self) -> None:
+        """Conecta botón ?, atajo F1 y referencias para el spotlight sin alterar los builders."""
+        from PySide6.QtGui import QAction as _QAction  # noqa: PLC0415
+        from PySide6.QtWidgets import QMenu as _QMenu, QPushButton as _QPushButton, QToolButton as _QToolButton  # noqa: PLC0415
+
+        self.act_help_guide = self._act(
+            "Guía de botones…", self.open_button_guide, "F1",
+            "Abrir la guía buscable de botones, controles y atajos",
+        )
+        self._act_start_tour = _QAction("Tutorial guiado de Lumen", self)
+        self._act_start_tour.triggered.connect(self.start_guided_tour)
+
+        self._btn_help = _QToolButton()
+        self._btn_help.setObjectName("navTabBtn")
+        self._btn_help.setText("?")
+        self._btn_help.setToolTip("Tutorial guiado y guía de botones (F1)")
+        self._btn_help.setPopupMode(_QToolButton.InstantPopup)
+        help_menu = _QMenu(self._btn_help)
+        help_menu.addAction(self._act_start_tour)
+        help_menu.addAction(self.act_help_guide)
+        self._btn_help.setMenu(help_menu)
+
+        top_nav = getattr(self, "_top_nav", None)
+        if top_nav is not None and top_nav.layout() is not None:
+            top_nav.layout().addWidget(self._btn_help)
+
+        self._tb_actions = {}
+        tb = getattr(self, "tb", None)
+        if tb is not None:
+            for act in tb.actions():
+                label = act.text().replace("&", "").strip().casefold()
+                if label == "biblioteca":
+                    self._tb_actions["library"] = act
+                elif label == "panel":
+                    self._tb_actions["panel"] = act
+                elif label == "subrayar":
+                    self._tb_actions["underline"] = act
+            for btn in tb.findChildren(_QToolButton):
+                name = btn.objectName()
+                if name == "toolbarMenuBtn":
+                    self._view_btn = btn
+                elif name == "toolbarMoreBtn":
+                    self._more_btn = btn
+                    more_menu = btn.menu()
+                    if more_menu is not None:
+                        more_menu.addSeparator()
+                        more_menu.addAction(self._act_start_tour)
+                        more_menu.addAction(self.act_help_guide)
+
+        dock = getattr(self, "dock", None)
+        if dock is not None:
+            for btn in dock.findChildren(_QPushButton):
+                label = btn.text().replace("&", "").strip()
+                if label == "Markdown":
+                    self._btn_ann_md = btn
+                elif label == "Guardar PDF anotado":
+                    self._btn_ann_pdf = btn
+
+    def _tour_capture_chrome(self) -> None:
+        self._tour_saved_chrome = {
+            "in_reader": self._nav_reader.isChecked() if hasattr(self, "_nav_reader") else False,
+            "tb_vis": self.tb.isVisible() if hasattr(self, "tb") else False,
+            "dock_vis": self.dock.isVisible() if hasattr(self, "dock") else False,
+            "tab_idx": self.tabs.currentIndex() if hasattr(self, "tabs") else 0,
+            "sb_vis": self._btn_sb_toggle.isVisible() if hasattr(self, "_btn_sb_toggle") else True,
+        }
+
+    def _tour_show_library_chrome(self) -> None:
+        if not getattr(self, "doc", None):
+            self.stack.setCurrentWidget(self.library)
+            if hasattr(self, "_btn_sb_toggle"):
+                self._btn_sb_toggle.setVisible(True)
+            if hasattr(self, "tb"):
+                self.tb.hide()
+            if hasattr(self, "dock"):
+                self.dock.hide()
+
+    def _tour_show_reader_chrome(self) -> None:
+        if hasattr(self, "tb"):
+            self.tb.show()
+
+    def _tour_show_annot_tab(self) -> None:
+        if hasattr(self, "dock"):
+            self.dock.show()
+        if hasattr(self, "tabs") and self.tabs.count() > 3:
+            self.tabs.setCurrentIndex(3)
+
+    def _tour_restore_chrome(self, _outcome: str = "") -> None:
+        saved = getattr(self, "_tour_saved_chrome", None)
+        if not saved:
+            return
+        self._tour_saved_chrome = None
+        if not getattr(self, "doc", None) and not saved["in_reader"]:
+            self.stack.setCurrentWidget(self.library)
+            if hasattr(self, "_nav_library"):
+                self._nav_library.setChecked(True)
+            if hasattr(self, "_btn_sb_toggle"):
+                self._btn_sb_toggle.setVisible(saved["sb_vis"])
+        if hasattr(self, "tb"):
+            self.tb.setVisible(saved["tb_vis"])
+        if hasattr(self, "dock"):
+            self.dock.setVisible(saved["dock_vis"])
+        if hasattr(self, "tabs") and 0 <= saved["tab_idx"] < self.tabs.count():
+            self.tabs.setCurrentIndex(saved["tab_idx"])
+
+    def start_guided_tour(self) -> None:
+        """Inicia el recorrido guiado bajo demanda de la ventana principal."""
+        from ui.tour import start_tour  # noqa: PLC0415
+        from ui.tour_catalog import SCOPE_MAIN, ensure_registered, tour_state_path  # noqa: PLC0415
+
+        ensure_registered()
+        self._tour_capture_chrome()
+        start_tour(
+            self,
+            SCOPE_MAIN,
+            state_path=tour_state_path(),
+            on_finished=self._tour_restore_chrome,
+        )
+
+    def _launch_child_tour(self, attr: str, scope) -> None:
+        from ui.tour import start_tour  # noqa: PLC0415
+        from ui.tour_catalog import tour_state_path  # noqa: PLC0415
+
+        win = getattr(self, attr, None)
+        if win is None:
+            return
+        win._tour_checked = True
+        start_tour(win, scope, state_path=tour_state_path())
+
+    def _start_scope_from_guide(self, scope) -> None:
+        from PySide6.QtCore import QTimer as _QTimer  # noqa: PLC0415
+        from ui.tour_catalog import (  # noqa: PLC0415
+            SCOPE_EDITOR,
+            SCOPE_MAIN,
+            SCOPE_QUANT_IDE,
+            SCOPE_THESIS_STUDIO,
+        )
+
+        if scope.scope_id == SCOPE_MAIN:
+            _QTimer.singleShot(0, self.start_guided_tour)
+        elif scope.scope_id == SCOPE_EDITOR and hasattr(self, "open_text_editor"):
+            self.open_text_editor()
+            _QTimer.singleShot(250, lambda: self._launch_child_tour("_editor_win", scope))
+        elif scope.scope_id == SCOPE_QUANT_IDE and hasattr(self, "open_quant_ide"):
+            self.open_quant_ide()
+            _QTimer.singleShot(250, lambda: self._launch_child_tour("_quant_ide_win", scope))
+        elif scope.scope_id == SCOPE_THESIS_STUDIO and hasattr(self, "open_thesis_studio"):
+            self.open_thesis_studio()
+            _QTimer.singleShot(250, lambda: self._launch_child_tour("_thesis_studio_win", scope))
+
+    def open_button_guide(self) -> None:
+        """Abre la guía buscable de botones, controles y atajos."""
+        from ui.tour import show_button_guide  # noqa: PLC0415
+        from ui.tour_catalog import ensure_registered, tour_state_path  # noqa: PLC0415
+
+        ensure_registered()
+        show_button_guide(
+            self,
+            state_path=tour_state_path(),
+            on_start_scope=self._start_scope_from_guide,
+        )
+

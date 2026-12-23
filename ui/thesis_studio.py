@@ -937,3 +937,53 @@ class ThesisStudioWindow(QMainWindow):
     def _open_project_folder(self) -> None:
         if self._current_dir is not None:
             QDesktopServices.openUrl(QUrl.fromLocalFile(str(self._current_dir)))
+
+    def _ensure_tour_ui(self) -> None:
+        if getattr(self, "_tour_ui_ready", False):
+            return
+        self._tour_ui_ready = True
+        from PySide6.QtCore import Qt as _Qt  # noqa: PLC0415
+        from PySide6.QtGui import QAction as _QAction, QKeySequence as _QKeySequence  # noqa: PLC0415
+        self._act_guide = _QAction("Guía de botones…", self)
+        self._act_guide.setShortcut(_QKeySequence("F1"))
+        self._act_guide.setShortcutContext(_Qt.ShortcutContext.WindowShortcut)
+        self._act_guide.triggered.connect(self.open_button_guide)
+        self.addAction(self._act_guide)
+        act_ts_tour = _QAction("Tutorial de Proyectos", self)
+        act_ts_tour.triggered.connect(self.start_studio_tour)
+        help_menu = self.menuBar().addMenu("Ayuda")
+        help_menu.addAction(act_ts_tour)
+        help_menu.addAction(self._act_guide)
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        self._ensure_tour_ui()
+        if not getattr(self, "_tour_checked", False):
+            self._tour_checked = True
+            from PySide6.QtCore import QTimer as _QTimer  # noqa: PLC0415
+            _QTimer.singleShot(200, self._maybe_show_tour)
+
+    def _maybe_show_tour(self) -> None:
+        if not self.isVisible():
+            return
+        from ui.tour import maybe_start_first_time_tour  # noqa: PLC0415
+        from ui.tour_catalog import SCOPE_THESIS_STUDIO, ensure_registered, tour_state_path  # noqa: PLC0415
+        ensure_registered()
+        maybe_start_first_time_tour(self, SCOPE_THESIS_STUDIO, tour_state_path())
+
+    def start_studio_tour(self) -> None:
+        from ui.tour import start_tour  # noqa: PLC0415
+        from ui.tour_catalog import SCOPE_THESIS_STUDIO, ensure_registered, tour_state_path  # noqa: PLC0415
+        ensure_registered()
+        start_tour(self, SCOPE_THESIS_STUDIO, state_path=tour_state_path())
+
+    def open_button_guide(self) -> None:
+        from ui.tour import show_button_guide  # noqa: PLC0415
+        from ui.tour_catalog import ensure_registered, tour_state_path  # noqa: PLC0415
+        ensure_registered()
+        show_button_guide(
+            self,
+            state_path=tour_state_path(),
+            on_start_scope=lambda _sc: self.start_studio_tour(),
+        )
+

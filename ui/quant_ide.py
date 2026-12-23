@@ -1055,7 +1055,7 @@ class QuantIdeWindow(QMainWindow):
         self._refresh_deps_notice()
 
     def _build_ui(self):
-        tb = QToolBar("IDE cuantitativo")
+        tb = self._tb = QToolBar("IDE cuantitativo")
         tb.setMovable(False)
         tb.setFloatable(False)
         self.addToolBar(tb)
@@ -1070,7 +1070,7 @@ class QuantIdeWindow(QMainWindow):
         act_open.triggered.connect(self._open_dialog)
         tb.addAction(act_open)
 
-        act_save = QAction("Guardar", self)
+        act_save = self._act_save = QAction("Guardar", self)
         act_save.setShortcut(QKeySequence.StandardKey.Save)
         act_save.triggered.connect(lambda: self._save_file(save_as=False))
         tb.addAction(act_save)
@@ -1098,6 +1098,26 @@ class QuantIdeWindow(QMainWindow):
         self.ctx_lbl = QLabel("")
         self.ctx_lbl.setContentsMargins(12, 0, 8, 0)
         tb.addWidget(self.ctx_lbl)
+
+        from PySide6.QtCore import Qt as _Qt  # noqa: PLC0415
+        from PySide6.QtWidgets import QMenu as _QMenu, QToolButton as _QToolButton  # noqa: PLC0415
+        self._act_guide = QAction("Guía de botones…", self)
+        self._act_guide.setShortcut(QKeySequence("F1"))
+        self._act_guide.setShortcutContext(_Qt.ShortcutContext.WindowShortcut)
+        self._act_guide.triggered.connect(self.open_button_guide)
+        self.addAction(self._act_guide)
+        _act_ide_tour = QAction("Tutorial del IDE", self)
+        _act_ide_tour.triggered.connect(self.start_ide_tour)
+        self._btn_help = _QToolButton(tb)
+        self._btn_help.setText("?")
+        self._btn_help.setToolTip("Tutorial del IDE y guía de botones (F1)")
+        self._btn_help.setPopupMode(_QToolButton.ToolButtonPopupMode.InstantPopup)
+        _help_menu = _QMenu(self._btn_help)
+        _help_menu.addAction(_act_ide_tour)
+        _help_menu.addAction(self._act_guide)
+        self._btn_help.setMenu(_help_menu)
+        tb.addSeparator()
+        tb.addWidget(self._btn_help)
 
         self.editor = CodeEditor(dark=self._dark)
         self.editor.textChanged.connect(lambda: self._set_dirty(True))
@@ -1714,6 +1734,38 @@ class QuantIdeWindow(QMainWindow):
                 pass
         shutil.rmtree(self._plot_dir, ignore_errors=True)
         super().closeEvent(event)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if not getattr(self, "_tour_checked", False):
+            self._tour_checked = True
+            from PySide6.QtCore import QTimer as _QTimer  # noqa: PLC0415
+            _QTimer.singleShot(200, self._maybe_show_tour)
+
+    def _maybe_show_tour(self):
+        if not self.isVisible():
+            return
+        from ui.tour import maybe_start_first_time_tour  # noqa: PLC0415
+        from ui.tour_catalog import SCOPE_QUANT_IDE, ensure_registered, tour_state_path  # noqa: PLC0415
+        ensure_registered()
+        maybe_start_first_time_tour(self, SCOPE_QUANT_IDE, tour_state_path())
+
+    def start_ide_tour(self):
+        from ui.tour import start_tour  # noqa: PLC0415
+        from ui.tour_catalog import SCOPE_QUANT_IDE, ensure_registered, tour_state_path  # noqa: PLC0415
+        ensure_registered()
+        start_tour(self, SCOPE_QUANT_IDE, state_path=tour_state_path())
+
+    def open_button_guide(self):
+        from ui.tour import show_button_guide  # noqa: PLC0415
+        from ui.tour_catalog import ensure_registered, tour_state_path  # noqa: PLC0415
+        ensure_registered()
+        show_button_guide(
+            self,
+            state_path=tour_state_path(),
+            on_start_scope=lambda _sc: self.start_ide_tour(),
+        )
+
 
 
 def _main():
