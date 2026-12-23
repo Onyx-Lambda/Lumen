@@ -2,14 +2,35 @@
 from __future__ import annotations
 
 import os
-import shutil
+import sys
 from pathlib import Path
 
 import pymupdf as fitz
 
+import env_manager  # [lumen-env-phase2]
+
+
+def _tesseract_exe(cfg=None) -> str | None:
+    config = cfg if cfg is not None else env_manager.load_config()
+    return env_manager.resolve_tesseract(config)
+
+
+def _missing_tesseract_message(cfg=None) -> str:
+    config = cfg if cfg is not None else env_manager.load_config()
+    if config.ocr.mode == "disabled":
+        return "El OCR está deshabilitado en la configuración de Lumen (env_config.json)."
+    plan = env_manager.build_ocr_plan(sys_platform=sys.platform)
+    lines = [
+        "No se encontró 'tesseract' en la ruta configurada ni en el sistema.",
+        "Opciones sugeridas para tu sistema:",
+    ]
+    for step in plan.steps:
+        lines.append(f"  [{step.title}] {step.command}")
+    return "\n".join(lines)
+
 
 def has_tesseract() -> bool:
-    return shutil.which("tesseract") is not None
+    return _tesseract_exe() is not None
 
 def ocr_pdf_to_file(src_path: str, dst_path: str, lang: str = "spa+eng",
                     dpi: int = 200, progress_cb=None) -> int:
@@ -18,12 +39,9 @@ def ocr_pdf_to_file(src_path: str, dst_path: str, lang: str = "spa+eng",
     un nuevo PDF con capa de texto buscable y seleccionable en `dst_path`.
     Devuelve el número de páginas procesadas.
     """
-    if not has_tesseract():
-        raise RuntimeError(
-            "No se encontró 'tesseract' en el sistema.\n"
-            "Instálalo en Linux con:\n"
-            "  sudo apt install tesseract-ocr tesseract-ocr-spa tesseract-ocr-eng"
-        )
+    cfg = env_manager.load_config()
+    if not _tesseract_exe(cfg):
+        raise RuntimeError(_missing_tesseract_message(cfg))
     src = fitz.open(src_path)
     out = fitz.open()
     n = src.page_count
@@ -53,6 +71,14 @@ def find_tessdata() -> tuple[str | None, list[str]]:
         pass
     if os.environ.get("TESSDATA_PREFIX"):
         candidates.append(os.environ["TESSDATA_PREFIX"])
+    cfg = env_manager.load_config()
+    exe = _tesseract_exe(cfg)
+    exe_dirs: list[str] = []
+    if exe:
+        exe_dir = Path(exe).resolve().parent
+        exe_dirs = [str(exe_dir / "tessdata"), str(exe_dir.parent / "share" / "tessdata")]
+    if cfg.ocr.custom_path and exe_dirs:
+        candidates = exe_dirs + candidates
     candidates += [
         "/usr/share/tesseract-ocr/5/tessdata",
         "/usr/share/tesseract-ocr/4.00/tessdata",
@@ -62,9 +88,8 @@ def find_tessdata() -> tuple[str | None, list[str]]:
         r"C:\Program Files\Tesseract-OCR\tessdata",
         r"C:\Program Files (x86)\Tesseract-OCR\tessdata",
     ]
-    exe = shutil.which("tesseract")
-    if exe:
-        candidates.append(str(Path(exe).resolve().parent / "tessdata"))
+    if not cfg.ocr.custom_path and exe_dirs:
+        candidates += exe_dirs
     for base in candidates:
         for p in (Path(base), Path(base) / "tessdata"):
             if p.is_dir():

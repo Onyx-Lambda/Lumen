@@ -1136,8 +1136,9 @@ def detect_latex(
     )
 
     version: str | None = None
-    if primary and runner is not None:
-        rc, out, _ = runner([primary, "--version"], 5.0)
+    if primary:
+        run = runner or _default_runner  # [lumen-env-phase2]
+        rc, out, _ = run([primary, "--version"], 5.0)
         if rc == 0:
             version = _first_nonempty_line(out)
 

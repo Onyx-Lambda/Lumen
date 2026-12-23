@@ -772,15 +772,37 @@ del _lumen_install_pdf_companion
 """
 
 
+def _resolve_script_python() -> tuple[str | None, str | None]:  # [lumen-env-phase2]
+    """Resuelve el intérprete Python para ScriptWorker usando env_manager."""
+    try:
+        import env_manager as _em  # noqa: PLC0415
+    except ImportError:
+        return sys.executable, None
+    cfg = _em.load_config()
+    py_exe = _em.resolve_quant_python(cfg)
+    if not py_exe:
+        return None, _em.diagnose_capability("quant_python", cfg)
+    return py_exe, None
+
+
 class ScriptWorker(QThread):
     finished_run = Signal(dict)
 
-    def __init__(self, code: str, plot_dir: str, cwd: str | None = None, timeout: float = 20.0, parent=None):
+    def __init__(
+        self,
+        code: str,
+        plot_dir: str,
+        cwd: str | None = None,
+        timeout: float = 20.0,
+        parent=None,
+        python_exe: str | None = None,
+    ):
         super().__init__(parent)
         self._code = code
         self._plot_dir = plot_dir
         self._cwd = cwd
         self._timeout = timeout
+        self._python_exe = python_exe
         self._proc: subprocess.Popen | None = None
         self._cancelled = False
 
@@ -799,6 +821,23 @@ class ScriptWorker(QThread):
 
     def run(self):
         t0 = time.perf_counter()
+        if self._python_exe:
+            py_exe, py_err = self._python_exe, None
+        else:
+            py_exe, py_err = _resolve_script_python()
+        if not py_exe:
+            self.finished_run.emit({
+                "ok": False,
+                "cancelled": False,
+                "timed_out": False,
+                "returncode": -1,
+                "stdout": "",
+                "stderr": py_err or "El motor cuantitativo Python está deshabilitado o no disponible.",
+                "latex_blocks": [],
+                "plot_paths": [],
+                "elapsed_ms": (time.perf_counter() - t0) * 1000.0,
+            })
+            return
         script_path = Path(self._plot_dir) / "_lumen_run.py"
         script_path.write_text(
             _RUNNER_PREAMBLE + "\n\n" + _LUMEN_PDF_COMPANION_HOOK + "\n\n" + self._code + "\n",
@@ -818,7 +857,7 @@ class ScriptWorker(QThread):
 
         try:
             self._proc = subprocess.Popen(
-                [sys.executable, str(script_path)],
+                [py_exe, str(script_path)],
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 text=True,

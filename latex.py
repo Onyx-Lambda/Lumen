@@ -15,6 +15,7 @@ from pathlib import Path
 
 import pymupdf as fitz
 
+import env_manager  # [lumen-env-phase2]
 from lumen_core import split_math
 from theme import THEMES
 
@@ -29,28 +30,60 @@ _LATEX_ENGINE_CHECKED = False
 
 _LATEX_ENGINE: str | None = None
 
+_LATEX_ENGINE_CACHE_KEY: tuple[str, str | None] | None = None
+
 def _normalize_hex_color(color: str | None, default: str = "111111") -> str:
     c = (color or "").strip().lstrip("#")
     if len(c) == 6 and all(ch in "0123456789abcdefABCDEF" for ch in c):
         return c.upper()
     return default
 
-def _latex_env() -> dict:
-    env = dict(os.environ)
-    env.update(openin_any="p", openout_any="p")
+def _prepend_bin_dir(env: dict, engine_path: str | None) -> dict:
+    if not engine_path:
+        return env
+    bin_dir = str(Path(engine_path).parent)
+    cur_path = env.get("PATH", "")
+    parts = cur_path.split(os.pathsep) if cur_path else []
+    if bin_dir and bin_dir not in parts:
+        env["PATH"] = f"{bin_dir}{os.pathsep}{cur_path}" if cur_path else bin_dir
     return env
 
-def _find_latex_engine() -> str | None:
-    global _LATEX_ENGINE_CHECKED, _LATEX_ENGINE
+def _latex_env(engine_path: str | None = None) -> dict:
+    env = dict(os.environ)
+    env.update(openin_any="p", openout_any="p")
+    return _prepend_bin_dir(env, engine_path)
+
+def reset_latex_engine_cache() -> None:
+    """Invalida la caché del motor LaTeX (p. ej. tras actualizar env_config.json)."""
+    global _LATEX_ENGINE_CHECKED, _LATEX_ENGINE, _LATEX_ENGINE_CACHE_KEY
     with _LATEX_LOCK:
-        if _LATEX_ENGINE_CHECKED:
+        _LATEX_ENGINE_CHECKED = False
+        _LATEX_ENGINE = None
+        _LATEX_ENGINE_CACHE_KEY = None
+
+def _resolve_explicit_or_named_bin(name: str, cfg: env_manager.EnvConfig) -> str | None:
+    if os.sep in name or "/" in name or "\\" in name:
+        p = Path(name).expanduser()
+        if p.is_file():
+            return str(p)
+        return shutil.which(name)
+    return env_manager.resolve_latex_bin(name, cfg)
+
+def _find_latex_engine() -> str | None:
+    global _LATEX_ENGINE_CHECKED, _LATEX_ENGINE, _LATEX_ENGINE_CACHE_KEY
+    cfg = env_manager.load_config()
+    cache_key = (cfg.latex.mode, cfg.latex.custom_path)
+    with _LATEX_LOCK:
+        if _LATEX_ENGINE_CHECKED and _LATEX_ENGINE_CACHE_KEY == cache_key:
             return _LATEX_ENGINE
+        _LATEX_ENGINE = None
         for engine in ("xelatex", "pdflatex"):
-            found = shutil.which(engine)
+            found = env_manager.resolve_latex_bin(engine, cfg)
             if found:
                 _LATEX_ENGINE = found
                 break
         _LATEX_ENGINE_CHECKED = True
+        _LATEX_ENGINE_CACHE_KEY = cache_key
         return _LATEX_ENGINE
 
 def _render_latex_via_engine(expr: str, display: bool, engine: str, fg_color: str = "#111111") -> str | None:
@@ -83,7 +116,7 @@ def _render_latex_via_engine(expr: str, display: bool, engine: str, fg_color: st
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
                 timeout=15,
-                env=_latex_env(),
+                env=_latex_env(engine),
                 **extra_kw,
             )
             pdf_path = workdir / "formula.pdf"
@@ -170,25 +203,32 @@ def render_note_html(text: str, theme: str | None = None,
                 out.append(f"<code>{html.escape('$' + content + '$')}</code>")
     return "".join(out)
 def resolve_tex_engine(preferred: str = "auto") -> str | None:
-    """Devuelve la ruta del ejecutable LaTeX según preferencia ('auto' u otro)."""
+    """Devuelve la ruta del ejecutable LaTeX según preferencia y env_config.json."""
+    cfg = env_manager.load_config()
     pref = (preferred or "auto").strip()
     if pref and pref != "auto":
-        return shutil.which(pref)
+        return _resolve_explicit_or_named_bin(pref, cfg)
     for cand in ("xelatex", "pdflatex", "lualatex"):
-        found = shutil.which(cand)
+        found = env_manager.resolve_latex_bin(cand, cfg)
         if found:
             return found
     return None
 
 
-def _compile_env() -> dict:
+def _compile_env(engine_path: str | None = None) -> dict:
     """Entorno seguro para compilar .tex del usuario: impide escribir fuera de cwd."""
     env = dict(os.environ)
     env.update(openout_any="p")
-    return env
+    return _prepend_bin_dir(env, engine_path)
 
 
-def _run_tex_cmd(cmd: list[str], cwd: Path, timeout: float, cancel_cb=None) -> tuple[int, str, bool]:
+def _run_tex_cmd(
+    cmd: list[str],
+    cwd: Path,
+    timeout: float,
+    cancel_cb=None,
+    env: dict | None = None,
+) -> tuple[int, str, bool]:
     """Ejecuta un comando TeX sin bloquear pipes; soporta cancelación cooperativa."""
     import time as _time
 
@@ -203,7 +243,7 @@ def _run_tex_cmd(cmd: list[str], cwd: Path, timeout: float, cancel_cb=None) -> t
             cwd=cwd,
             stdout=out_f,
             stderr=subprocess.STDOUT,
-            env=_compile_env(),
+            env=env if env is not None else _compile_env(),
             **extra_kw,
         )
         while proc.poll() is None:
@@ -250,23 +290,68 @@ def compile_tex_file(
     """
     src = Path(tex_path).resolve()
     if not src.is_file():
-        return {"ok": False, "cancelled": False, "pdf": "", "engine": "", "log": f"No existe el archivo: {src}"}
+        return {
+            "ok": False, "cancelled": False, "pdf": "", "engine": "",
+            "log": f"No existe el archivo: {src}", "missing_packages": [],
+        }
 
+    cfg = env_manager.load_config()
     engine_path = resolve_tex_engine(preferred_engine)
     if not engine_path:
+        if cfg.latex.mode == "disabled":
+            msg = "LaTeX está deshabilitado en la configuración de Lumen (env_config.json)."
+        elif preferred_engine and preferred_engine != "auto":
+            msg = f"No se encontró el motor LaTeX «{preferred_engine}» en la ruta configurada ni en PATH."
+        else:
+            msg = env_manager.diagnose_capability("latex", cfg)
         return {
             "ok": False,
             "cancelled": False,
             "pdf": "",
             "engine": "",
-            "log": (
-                f"No se encontró el motor LaTeX «{preferred_engine}» en PATH."
-                if preferred_engine and preferred_engine != "auto"
-                else "No se detectó ningún motor LaTeX (xelatex, pdflatex o lualatex) en PATH."
-            ),
+            "log": msg,
+            "missing_packages": [],
+        }
+
+    def _failure_result(engine_nm: str, log_p: Path, fallback_out: str) -> dict:
+        full_log = fallback_out
+        if log_p.is_file():
+            try:
+                full_log = log_p.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                pass
+        tail = _read_log_tail(log_p, fallback_out)
+        tlmgr_path = env_manager.resolve_latex_bin("tlmgr", cfg)
+        missing = env_manager.parse_missing_latex_packages(full_log, tlmgr_path=tlmgr_path)
+        missing_payload = [
+            {
+                "filename": m.filename,
+                "kind": m.kind,
+                "suggestion_search_cmd": m.suggestion_search_cmd,
+                "suggestion_install_cmd": m.suggestion_install_cmd,
+            }
+            for m in missing
+        ]
+        if missing:
+            hints = [
+                "",
+                "---",
+                "Archivos TeX faltantes detectados (verifica el paquete exacto antes de instalar):",
+            ]
+            for m in missing[:6]:
+                hints.append(f"  - {m.filename}: {m.suggestion_search_cmd}")
+            tail = tail + "\n" + "\n".join(hints)
+        return {
+            "ok": False,
+            "cancelled": False,
+            "pdf": "",
+            "engine": engine_nm,
+            "log": tail,
+            "missing_packages": missing_payload,
         }
 
     engine_name = Path(engine_path).name
+    compile_env = _compile_env(engine_path)
     workdir = src.parent
     pdf_path = src.with_suffix(".pdf")
     aux_path = src.with_suffix(".aux")
@@ -282,34 +367,34 @@ def compile_tex_file(
 
     if emit_cb:
         emit_cb(1, 3, f"Compilando {src.name} con {engine_name} (pasada 1)…")
-    rc, out, cancelled = _run_tex_cmd(cmd, workdir, timeout, cancel_cb)
+    rc, out, cancelled = _run_tex_cmd(cmd, workdir, timeout, cancel_cb, env=compile_env)
     if cancelled:
-        return {"ok": False, "cancelled": True, "pdf": "", "engine": engine_name, "log": out}
+        return {"ok": False, "cancelled": True, "pdf": "", "engine": engine_name, "log": out, "missing_packages": []}
     if rc != 0:
-        return {"ok": False, "cancelled": False, "pdf": "", "engine": engine_name, "log": _read_log_tail(log_path, out)}
+        return _failure_result(engine_name, log_path, out)
 
     warnings: list[str] = []
     needs_rerun = False
     aux_txt = aux_path.read_text(encoding="utf-8", errors="ignore") if aux_path.is_file() else ""
     if bcf_path.is_file() and "\\abx@aux@" in aux_txt:
-        biber = shutil.which("biber")
+        biber = env_manager.resolve_latex_bin("biber", cfg)
         if biber:
             if emit_cb:
                 emit_cb(2, 3, f"Ejecutando biber para {src.stem}…")
-            b_rc, b_out, cancelled = _run_tex_cmd([biber, src.stem], workdir, timeout, cancel_cb)
+            b_rc, b_out, cancelled = _run_tex_cmd([biber, src.stem], workdir, timeout, cancel_cb, env=compile_env)
             if cancelled:
-                return {"ok": False, "cancelled": True, "pdf": "", "engine": engine_name, "log": b_out}
+                return {"ok": False, "cancelled": True, "pdf": "", "engine": engine_name, "log": b_out, "missing_packages": []}
             if b_rc != 0:
                 warnings.append("biber reportó avisos; revisa el archivo .blg si faltan citas.")
             needs_rerun = True
     elif "\\bibdata{" in aux_txt and "\\abx@aux@" not in aux_txt:
-        bibtex = shutil.which("bibtex")
+        bibtex = env_manager.resolve_latex_bin("bibtex", cfg)
         if bibtex:
             if emit_cb:
                 emit_cb(2, 3, f"Ejecutando bibtex para {src.stem}…")
-            b_rc, b_out, cancelled = _run_tex_cmd([bibtex, src.stem], workdir, timeout, cancel_cb)
+            b_rc, b_out, cancelled = _run_tex_cmd([bibtex, src.stem], workdir, timeout, cancel_cb, env=compile_env)
             if cancelled:
-                return {"ok": False, "cancelled": True, "pdf": "", "engine": engine_name, "log": b_out}
+                return {"ok": False, "cancelled": True, "pdf": "", "engine": engine_name, "log": b_out, "missing_packages": []}
             if b_rc != 0:
                 warnings.append("bibtex reportó avisos; revisa el archivo .blg si faltan citas.")
             needs_rerun = True
@@ -321,15 +406,15 @@ def compile_tex_file(
     if needs_rerun:
         if emit_cb:
             emit_cb(3, 3, f"Actualizando referencias con {engine_name} (pasada 2)…")
-        rc2, out2, cancelled = _run_tex_cmd(cmd, workdir, timeout, cancel_cb)
+        rc2, out2, cancelled = _run_tex_cmd(cmd, workdir, timeout, cancel_cb, env=compile_env)
         if cancelled:
-            return {"ok": False, "cancelled": True, "pdf": "", "engine": engine_name, "log": out2}
+            return {"ok": False, "cancelled": True, "pdf": "", "engine": engine_name, "log": out2, "missing_packages": []}
         if rc2 != 0:
-            return {"ok": False, "cancelled": False, "pdf": "", "engine": engine_name, "log": _read_log_tail(log_path, out2)}
+            return _failure_result(engine_name, log_path, out2)
         out = out2
 
     if not pdf_path.is_file():
-        return {"ok": False, "cancelled": False, "pdf": "", "engine": engine_name, "log": _read_log_tail(log_path, out)}
+        return _failure_result(engine_name, log_path, out)
 
     return {
         "ok": True,
@@ -337,4 +422,5 @@ def compile_tex_file(
         "pdf": str(pdf_path),
         "engine": engine_name,
         "log": "\n".join(warnings),
+        "missing_packages": [],
     }
