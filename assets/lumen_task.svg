@@ -1,9 +1,42 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" fill="none">
-  <title>Lumen — Ícono barra de tareas y favicon</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-labelledby="lumen-title" aria-describedby="lumen-desc">
+  <title id="lumen-title">Lumen — Busto del cuervo</title>
+  <desc id="lumen-desc">Ícono de busto estilizado de un cuervo en tonos vino y crema con ojo de destello.</desc>
+
   
-  <path fill="#F4F1EA" d="M435 192 L599 262 L639 323 L825 363 L949 456 L607 535 L567 607 L611 831 L75 626 L237 269 Z" />
+  <g id="capa-sombra-vino" fill="#570F1B" stroke="#570F1B" stroke-width="2" stroke-linejoin="round">
+    <polygon id="sombra-cuello-izq" points="75,625 331,803 428,815 338,726" />
+    <polygon id="sombra-cuello-der" points="585,687 554,830 624,742" />
+  </g>
+
   
-  <path fill="#6E1423" d="M75 626 L332 804 L611 831 Z" />
+  <g id="capa-cuello" fill="#6E1423" stroke="#6E1423" stroke-width="2" stroke-linejoin="round">
+    <polygon id="cuello-frente-vino" points="117,555 384,668 554,830 428,815 338,726 75,625" />
+  </g>
+
   
-  <path fill="#6E1423" d="M452 293 Q476 375 558 399 Q476 423 452 505 Q428 423 346 399 Q428 375 452 293 Z" />
+  <g id="capa-cabeza" fill="#F4F1EA" stroke="#F4F1EA" stroke-width="2" stroke-linejoin="round">
+    <polygon id="silueta-cabeza" points="156,271 263,252 435,192 579,247 640,322 538,452 579,510 480,581 454,675 495,633 554,830 384,668 117,555 181,384 220,315" />
+  </g>
+
+  
+  <g id="capa-facetas-cabeza" fill="#E3DCCF" stroke="#E3DCCF" stroke-width="2" stroke-linejoin="round">
+    <polygon id="faceta-cresta" points="220,315 286,315 181,384" />
+    <polygon id="faceta-ceja-izq" points="369,304 442,325 422,361" />
+    <polygon id="faceta-puente-ceja" points="464,333 568,363 640,322 746,345 699,386 590,408 538,452 469,452 451,398.5" />
+    <polygon id="faceta-mandibula-cuello" points="538,452 774,447 917,463 616,523 566,607 585,687 554,830 495,633 454,675 480,581 579,510" />
+  </g>
+
+  
+  <g id="capa-pico-superior" fill="#F4F1EA" stroke="#F4F1EA" stroke-width="2" stroke-linejoin="round">
+    <polygon id="pico-superior" points="538,452 590,408 699,386 746,345 814,359 884,393 947,455 772,428" />
+  </g>
+
+  
+  <g id="capa-ojo" fill="#6E1423">
+    <path id="ojo-destello" d="M 451,304
+             A 122,122 0 0 0 545.5,398.5
+             A 122,122 0 0 0 451,493
+             A 122,122 0 0 0 356.5,398.5
+             A 122,122 0 0 0 451,304 Z" />
+  </g>
 </svg>

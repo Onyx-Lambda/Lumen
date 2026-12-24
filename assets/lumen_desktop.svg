@@ -1,11 +1,65 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" fill="none">
-  <title>Lumen — Isotipo</title>
-  
-  <path fill="#6E1423" d="M711 351 L725 448 L621 607 L420 674 L379 742 L455 724 L552 879 L504 883 L480 912 L584 900 L690 919 L660 883 L582 879 L518 777 L545 717 L670 842 L632 842 L608 871 L804 877 L774 841 L702 842 L625 765 L671 647 L743 599 L819 444 Z" />
-  
-  <path fill="#F4F1EA" d="M420 674 L231 737 L51 911 L172 900 L313 853 Z" />
-  
-  <path fill="#F4F1EA" d="M973 165 L906 133 L813 133 L731 102 L627 145 L560 284 L75 755 L600 580 L692 440 L675 320 L819 444 L793 297 L821 230 Z" />
-  
-  <path fill="#6E1423" d="M737 140 Q749 180 789 192 Q749 204 737 244 Q725 204 685 192 Q725 180 737 140 Z" />
-</svg>
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg"
+     viewBox="0 0 1024 1024"
+     width="1024" height="1024"
+     role="img"
+     aria-labelledby="lumen-title"
+     aria-describedby="lumen-desc">
+  <title id="lumen-title">Lumen — Isotipo del cuervo</title>
+  <desc id="lumen-desc">Isotipo estilizado de un cuervo en tonos vino y crema.</desc>
+
+  <!-- Sombra vino -->
+  <g id="capa-sombra-vino" fill="#570F1B" stroke="#570F1B" stroke-width="2" stroke-linejoin="round">
+    <polygon id="sombra-ala-cola" points="676,324 692,439 599,580 484,618 510,577 486,584 453,629 283,685 233,735 342,700 292,760 311,757 359,693 418,674 379,741 463,719 446,665 616,608 718,451"/>
+    <polygon id="pata-trasera" points="670,647 624,764 702,842 773,841 802,876 773,864 755,866 764,885 746,875 691,865 643,865 634,860 609,869 631,842 669,842 576,752 567,712 544,718 579,656"/>
+  </g>
+
+  <!-- Cola -->
+  <g id="capa-cola" stroke-linejoin="round">
+    <polygon id="cola-externa" fill="#F4F1EA" stroke="#F4F1EA" stroke-width="2" points="342,700 232,735 52,910 173,899"/>
+    <polygon id="cola-externa-sombra" fill="#E3DCCF" stroke="#E3DCCF" stroke-width="2" points="342,700 232,735 201,767 311,737"/>
+    <polygon id="cola-interna" fill="#E3DCCF" stroke="#E3DCCF" stroke-width="2" points="418,674 359,694 216,884 313,851"/>
+  </g>
+
+  <!-- Cuerpo -->
+  <g id="capa-cuerpo" fill="#6E1423" stroke="#6E1423" stroke-width="2" stroke-linejoin="round">
+    <polygon id="torso-pata-delantera" points="807,382 776,467 739,381 675,321 719,451 616,609 446,665 464,719 467,757 495,788 551,877 544,880 504,883 480,911 506,901 517,906 567,901 632,920 627,906 644,910 658,904 688,918 659,883 582,879 517,775 545,714 579,656 569,711 743,597 797,510 818,445"/>
+  </g>
+
+  <!-- Ala -->
+  <g id="capa-ala" stroke-linejoin="round">
+    <polygon id="ala-sombra-oscura" fill="#D0C4B2" stroke="#D0C4B2" stroke-width="2" points="509,434 407,513 315,525 288,552 408,529 357,583 323,608 513,545 487,582 511,576 591,456 500,540 401,559"/>
+    <polygon id="ala-faceta-trasera" fill="#E3DCCF" stroke="#E3DCCF" stroke-width="2" points="688,444 581,550 513,573 484,617 599,579"/>
+    <polygon id="ala-bajo-inferior" fill="#E3DCCF" stroke="#E3DCCF" stroke-width="2" points="513,545 187,655 484,585"/>
+    <polygon id="ala-pluma-media" fill="#F4F1EA" stroke="#F4F1EA" stroke-width="2" points="407,529 287,552 201,634 357,582"/>
+    <polygon id="ala-pluma-inferior" fill="#F4F1EA" stroke="#F4F1EA" stroke-width="2" points="483,585 176,659 77,753 453,628"/>
+  </g>
+
+  <!-- Cabeza -->
+  <g id="capa-cabeza" fill="#F4F1EA" stroke="#F4F1EA" stroke-width="2" stroke-linejoin="round">
+    <polygon id="silueta-cabeza-ala" points="813,133 769,108 698,102 632,138 582,153 614,170 594,205 560,282 488,349 465,357 282,528 407,512 508,434 401,559 503,538 590,457 513,574 581,549 691,439 675,320 740,381 776,466 806,382 828,393 794,296 820,230 805,226 779,203 782,163"/>
+  </g>
+
+  <!-- Facetas cabeza -->
+  <g id="capa-facetas-cabeza" fill="#E3DCCF" stroke="#E3DCCF" stroke-width="2" stroke-linejoin="round">
+    <polygon id="faceta-cresta" points="649,168 613,172 594,205"/>
+    <polygon id="faceta-nuca" points="659,334 603,291 545,296 492,347 591,311"/>
+    <polygon id="faceta-ceja-puente" points="697,151 739,157 782,164 814,133 865,134 848,156 798,178 780,202 747,208 736,192 727,172 722,172"/>
+    <polygon id="faceta-mandibula-cuello" points="780,202 889,178 956,171 820,230 794,296 828,393 806,382 777,464 774,397 752,310 734,328 746,285 806,226"/>
+  </g>
+
+  <!-- Pico -->
+  <g id="capa-pico-superior" fill="#F4F1EA" stroke="#F4F1EA" stroke-width="2" stroke-linejoin="round">
+    <polygon id="pico-superior" points="781,201 887,168 971,164 933,141 900,133 865,134 848,157 801,177"/>
+  </g>
+
+  <!-- Ojo en estrella de 4 puntas (destello) -->
+  <g id="capa-ojo" fill="#6E1423">
+    <path id="ojo-destello"
+          d="M 736.5,152
+          A 45.3,45.3 0 0 0 776,191.5
+          A 45.3,45.3 0 0 0 736.5,231
+          A 45.3,45.3 0 0 0 697,191.5
+          A 45.3,45.3 0 0 0 736.5,152 Z"/>
+    </g>
+  </svg>
