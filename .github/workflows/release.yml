@@ -63,6 +63,9 @@ jobs:
             --add-data "fonts:fonts" \
             --hidden-import PySide6.QtSvg \
             --hidden-import ui.quant_ide \
+            --hidden-import PySide6.QtSvgWidgets \
+            --hidden-import ui.tikz_panel \
+            --hidden-import econ_tikz_macros \
             --hidden-import ui.thesis_studio \
             --hidden-import ui.sources_panel \
             --hidden-import ui.export_dialogs \
@@ -123,6 +126,9 @@ jobs:
             "--add-data", "fonts;fonts",
             "--hidden-import", "PySide6.QtSvg",
             "--hidden-import", "ui.quant_ide",
+            "--hidden-import", "PySide6.QtSvgWidgets",
+            "--hidden-import", "ui.tikz_panel",
+            "--hidden-import", "econ_tikz_macros",
             "--hidden-import", "ui.thesis_studio",
             "--hidden-import", "ui.sources_panel",
             "--hidden-import", "ui.export_dialogs",
@@ -181,6 +187,7 @@ jobs:
       - name: Crear borrador de Release en GitHub (solo en tags v*)
         uses: softprops/action-gh-release@v3
         with:
-          draft: true
+          draft: false
+          prerelease: ${{ contains(github.ref_name, '-') }}
           generate_release_notes: true
           files: release-assets/*

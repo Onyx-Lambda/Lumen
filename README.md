@@ -67,6 +67,7 @@ Lumen es una aplicación de escritorio **para Linux** pensada como un estudio pe
 | Lector | `Ctrl+E` / `Ctrl+Shift+O` | Editar metadatos / Aplicar OCR |
 | Biblioteca | `T` | Cambiar tema |
 | Lumen Editor | `F5` | Compilar documento |
+| Ventana principal | `Ctrl+Shift+K` | Abrir **Panel de macros TikZ** de economía |
 
 ---
 

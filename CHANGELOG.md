@@ -2,7 +2,7 @@
 
 Todos los cambios relevantes de **Lumen** se documentan en este archivo.
 
-## [Unreleased]
+## [0.2.0-beta] - 2026-12-24
 
 ### Agregado
 - **Panel y catálogo de macros TikZ para economía (`econ_tikz_macros.py`, `ui/tikz_panel.py`)**:

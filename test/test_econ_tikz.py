@@ -215,6 +215,7 @@ def test_edgeworth_fpp_tikz_uses_lumen_colors_and_two_axes():
         },
     )
     assert tikz.count(r"\begin{axis}[") == 2
+    assert "name=edgeworth_ax," in tikz
     assert r"\definecolor{lumenAccent}{HTML}{FF5533}" in tikz
     assert "groupplot" not in tikz
     assert "gnuplot" not in tikz.lower()

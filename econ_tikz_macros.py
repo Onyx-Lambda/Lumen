@@ -2295,7 +2295,7 @@ def _edgeworth_axis_lines(
     k_bar, l_bar = data["k_bar"], data["l_bar"]
     k0, l0 = data["k0"], data["l0"]
     opts = [
-        f"name={name}" if name else "",
+        f"name={name}," if name else "",
         f"width={width}, height={height},",
         f"xmin=0, xmax={_fmt(k_bar, 2)},",
         f"ymin=0, ymax={_fmt(l_bar, 2)},",

@@ -1254,6 +1254,21 @@ class QuantIdeWindow(QMainWindow):
         t_lay.addWidget(self.tex_out, 1)
         t_lay.addLayout(t_btns)
         self.tabs.addTab(tex_w, "LaTeX")
+        self.tikz_panel = None
+        try:
+            from ui.tikz_panel import TikzEconomyPanel
+            self.tikz_panel = TikzEconomyPanel(parent=self)
+            self.tikz_panel.insert_requested.connect(self._on_insert_tikz)
+            self.tabs.addTab(self.tikz_panel, "Macros TikZ")
+            self._sync_tikz_theme()
+            self._tikz_combo_seen = getattr(self.tikz_panel, "_lumen_theme_combo", None) is not None
+            if hasattr(self.tikz_panel, "_macro_combo"):
+                self.tikz_panel._macro_combo.currentIndexChanged.connect(self._on_tikz_macro_changed)
+        except Exception as _tikz_ex:
+            from PySide6.QtWidgets import QLabel as _TikzQLabel
+            _tikz_err = _TikzQLabel(f"No se pudo cargar Macros TikZ:\n{_tikz_ex}")
+            _tikz_err.setWordWrap(True)
+            self.tabs.addTab(_tikz_err, "Macros TikZ")
 
         split = QSplitter(Qt.Orientation.Horizontal)
         split.addWidget(self.editor)
@@ -1290,6 +1305,7 @@ class QuantIdeWindow(QMainWindow):
 
     def set_theme(self, dark: bool):
         self._dark = bool(dark)
+        self._sync_tikz_theme()
         self.editor.set_dark(self._dark)
         pal = _LUMEN_THEMES.get("night" if self._dark else "day", _FALLBACK_THEMES["night"])
         self.setStyleSheet(
@@ -1300,6 +1316,38 @@ class QuantIdeWindow(QMainWindow):
             f"border: 1px solid {pal['border']}; border-radius: 4px; padding: 5px 10px; }}"
             f"QPushButton:hover {{ background: {pal['surface_hover']}; }}"
         )
+
+    def _on_insert_tikz(self, code: str) -> None:
+        if self._on_insert_tex is not None:
+            self._on_insert_tex(code)
+
+    def _sync_tikz_theme(self) -> None:
+        tp = getattr(self, "tikz_panel", None)
+        if tp is None:
+            return
+        if getattr(tp, "_lumen_color_overrides", None):
+            return
+        target = "noche" if self._dark else "claro"
+        combo = getattr(tp, "_lumen_theme_combo", None)
+        if combo is not None:
+            idx = combo.findData(target)
+            if idx >= 0 and combo.currentIndex() != idx:
+                combo.setCurrentIndex(idx)
+
+    def _on_tikz_macro_changed(self) -> None:
+        tp = getattr(self, "tikz_panel", None)
+        if tp is None:
+            return
+        has_combo = getattr(tp, "_lumen_theme_combo", None) is not None
+        was_present = getattr(self, "_tikz_combo_seen", False)
+        self._tikz_combo_seen = has_combo
+        if has_combo and not was_present:
+            self._sync_tikz_theme()
+
+    def show_tikz_tab(self) -> None:
+        tp = getattr(self, "tikz_panel", None)
+        if tp is not None:
+            self.tabs.setCurrentWidget(tp)
 
     def set_document_context(self, title: str = "", bibkey: str = "", page: int | None = None):
         self._doc_title = (title or "").strip()
@@ -1714,6 +1762,10 @@ class QuantIdeWindow(QMainWindow):
         self.statusBar().showMessage(f"Tabla exportada: {rel}", 5000)
 
     def closeEvent(self, event):
+        _tp = getattr(self, "tikz_panel", None)
+        _tw = getattr(_tp, "_worker", None) if _tp is not None else None
+        if _tw is not None and _tw.isRunning():
+            _tw.wait(1500)
         if not self._confirm_discard():
             event.ignore()
             return

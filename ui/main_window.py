@@ -645,9 +645,14 @@ class MainWindow(QMainWindow):
         self.ide_btn = QToolButton()
         self.ide_btn.setObjectName("toolbarTextBtn")
         self.ide_btn.setText("IDE")
-        self.ide_btn.setToolTip("Abrir IDE cuantitativo de Lumen (Ctrl+Shift+I)")
+        self.ide_btn.setToolTip("Abrir IDE cuantitativo y Macros TikZ (Ctrl+Shift+I · TikZ: Ctrl+Shift+K)")
         self.ide_btn.clicked.connect(lambda: self.open_quant_ide())
         tb.addWidget(self.ide_btn)
+
+        self.act_open_tikz = add_hidden(
+            "Macros TikZ de economía…", lambda: self.open_tikz_panel(), "Ctrl+Shift+K",
+            "Abrir panel de macros TikZ (Edgeworth, FPP, 2D/3D)",
+        )
 
         more_btn = QToolButton()
         more_btn.setObjectName("toolbarMoreBtn")
@@ -2772,6 +2777,13 @@ class MainWindow(QMainWindow):
             else:
                 win.editor.editor.insertPlainText(snippet + "\n")
             self.statusBar().showMessage("Resultado LaTeX insertado en el editor", 3000)
+
+    def open_tikz_panel(self) -> None:
+        """Abre el IDE cuantitativo directamente en la pestaña Macros TikZ."""
+        self.open_quant_ide()
+        win = getattr(self, "_quant_ide_win", None)
+        if win is not None and hasattr(win, "show_tikz_tab"):
+            win.show_tikz_tab()
 
     def open_quant_ide(self, path: str | Path | None = None):
         """Abre ui/quant_ide.py como ventana independiente sincronizada con el libro activo."""
