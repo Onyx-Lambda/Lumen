@@ -39,10 +39,14 @@ def main():
     load_bundled_fonts()
     app.setApplicationName(APP)
     app.setDesktopFileName("lumen")
-    icon_path = ICONS_DIR / "lumen_task.png"
-    if icon_path.exists():
+    icon_path = None
+    for candidate in ("lumen_task.svg", "lumen_launcher.svg", "lumen_task.png"):
+        p_cand = ICONS_DIR / candidate
+        if p_cand.exists():
+            icon_path = p_cand
+            break
+    if icon_path is not None:
         app.setWindowIcon(QIcon(str(icon_path)))
-    app.setStyle("Fusion")
     win = MainWindow()
     win.show()
     opened_cli = False  # [lumen-env-phase3]

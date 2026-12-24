@@ -238,6 +238,7 @@ class Library(QWidget):
         self.brand_logo.setFixedSize(20, 20)
         logo_pm = load_brand_icon("launcher", sizes=(20,)).pixmap(QSize(20, 20))
         self.brand_logo.setPixmap(logo_pm)
+        self.brand_logo.setScaledContents(True)
         self.brand_logo.setVisible(not logo_pm.isNull())
         sb_title = QLabel("BIBLIOTECA")
         sb_title.setObjectName("sidebarHeader")
