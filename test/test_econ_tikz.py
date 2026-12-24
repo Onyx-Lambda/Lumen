@@ -1,0 +1,222 @@
+"""Pruebas puras (sin Qt) para econ_tikz_macros."""
+import math
+import pytest
+
+import econ_tikz_macros as etm
+
+
+def test_build_tex_command_security_and_xdv():
+    cmd = etm.build_tex_command("xelatex", "a.tex", "/tmp/out", to_xdv=True)
+    assert "-no-shell-escape" in cmd
+    assert "-interaction=nonstopmode" in cmd
+    assert "-halt-on-error" in cmd
+    assert "-no-pdf" in cmd
+    with pytest.raises(ValueError):
+        etm.build_tex_command("pdflatex", "a.tex", "/tmp/out", to_xdv=True)
+    with pytest.raises(ValueError):
+        etm.build_tex_command("latex_evil", "a.tex", "/tmp/out")
+
+
+def test_wrap_standalone_uses_minipage_for_align():
+    snippet = "\\begin{tikzpicture}\\end{tikzpicture}\n\\begin{align*}\na&=b\n\\end{align*}"
+    doc = etm.wrap_standalone(snippet, engine="xelatex")
+    assert "\\begin{minipage}" in doc
+    assert "\\end{minipage}" in doc
+    assert "varwidth" not in doc
+
+
+def test_extract_tex_error_preserves_order():
+    log = (
+        "info line\n"
+        "! Undefined control sequence.\n"
+        "l.42 \\badcmd\n"
+        "! Package pgfplots Error: boom.\n"
+    )
+    lines = etm.extract_tex_error(log).splitlines()
+    assert lines[0] == "! Undefined control sequence."
+    assert lines[1] == "l.42 \\badcmd"
+    assert lines[2].startswith("! Package pgfplots Error:")
+
+
+def test_custom_notation_labels_and_tikz():
+    params = {
+        "fn_name": "Y",
+        "var_x": "K",
+        "var_y": "L",
+        "price_x_sym": "r",
+        "price_y_sym": "w",
+        "budget_sym": "C",
+        "A": 2.0,
+        "alpha": 0.3,
+        "beta": 0.7,
+        "px": 2.0,
+        "py": 1.5,
+        "income": 18.0,
+    }
+    info = etm.describe_macro("cobb_douglas_2d", params)
+    assert info["is_homogeneous"] is True
+    assert math.isclose(info["homogeneity_degree"], 1.0)
+    assert "Y(K, L)" in info["formula_latex"]
+    assert r"\frac{\partial Y}{\partial K}" in info["dx_latex"]
+    assert r"\frac{\partial Y}{\partial L}" in info["dy_latex"]
+    assert etm.format_param_label("{px} (precio de {vx})", info["notation"]) == "r (precio de K)"
+
+    tikz = etm.generate_macro("cobb_douglas_2d", params)
+    assert "xlabel={$K$}, ylabel={$L$}" in tikz
+    assert "gnuplot" not in tikz.lower()
+    assert "E^*(2.7,\\,8.4)" in tikz
+
+
+def test_non_homogeneous_extra_term_and_derivatives_block():
+    params = {
+        "fn_name": "Y",
+        "var_x": "K",
+        "var_y": "L",
+        "A": 1.0,
+        "alpha": 0.4,
+        "beta": 0.6,
+        "extra_term": "+ 0.5*K + gamma*Z + 2",
+        "extra_vars": {"gamma": 0.4, "Z": 3.0},
+        "include_derivatives": True,
+        "include_derivs_in_plot": True,
+    }
+    info = etm.describe_macro("cobb_douglas_2d", params)
+    assert info["is_homogeneous"] is False
+    assert "No homogénea" in info["homogeneity_label"]
+    assert "0.5" in info["dx_num_latex"]
+    assert "Z" in info["lhs_latex"]
+
+    tikz = etm.generate_macro("cobb_douglas_2d", params)
+    assert r"\begin{tikzpicture}" in tikz
+    assert r"\begin{align*}" in tikz
+    assert r"\frac{\partial Y}{\partial K}" in tikz
+    assert r"\frac{\partial Y}{\partial L}" in tikz
+    assert "rel axis cs:0.02,0.98" in tikz
+
+
+def test_constant_extra_term_preserves_exact_optimum_xy():
+    params = {
+        "A": 1.0, "alpha": 0.4, "beta": 0.6,
+        "px": 2.0, "py": 1.5, "income": 18.0,
+        "extra_term": "+ 5",
+    }
+    info = etm.describe_macro("cobb_douglas_2d", params)
+    assert info["is_homogeneous"] is False
+    assert "conserva RMS" in info["homogeneity_label"]
+    tikz = etm.generate_macro("cobb_douglas_2d", params)
+    assert "E^*(3.6,\\,7.2)" in tikz
+
+
+def test_quadratic_zero_coefficient_formatting():
+    info = etm.describe_macro("quadratic_2d", {"a": -1.0, "b": -1.0, "c": 0.0, "d": 0.0, "e": 4.0})
+    assert "0x" not in info["formula_num_latex"]
+    assert "xy" not in info["formula_num_latex"]
+    assert info["formula_num_latex"].endswith("+ 4y")
+
+
+def test_ast_differentiation_matches_finite_differences():
+    raw = "0.5*K + 0.1*K*L + gamma*ln(K) + exp(0.1*L)"
+    tree = etm._ast_simplify(etm._parse_expr_ast(raw))
+    dx_t = etm._ast_simplify(etm._ast_diff(tree, {"K", "x"}))
+    dy_t = etm._ast_simplify(etm._ast_diff(tree, {"L", "y"}))
+    env = {"K": 2.3, "L": 1.9, "x": 2.3, "y": 1.9, "gamma": 0.4}
+    h = 1e-6
+    num_dx = (
+        etm._eval_ast(tree, {**env, "K": 2.3 + h, "x": 2.3 + h})
+        - etm._eval_ast(tree, {**env, "K": 2.3 - h, "x": 2.3 - h})
+    ) / (2 * h)
+    num_dy = (
+        etm._eval_ast(tree, {**env, "L": 1.9 + h, "y": 1.9 + h})
+        - etm._eval_ast(tree, {**env, "L": 1.9 - h, "y": 1.9 - h})
+    ) / (2 * h)
+    assert math.isclose(etm._eval_ast(dx_t, env), num_dx, rel_tol=1e-6)
+    assert math.isclose(etm._eval_ast(dy_t, env), num_dy, rel_tol=1e-6)
+
+
+@pytest.mark.parametrize(
+    "bad_expr",
+    [
+        "__import__('os').system('echo 1')",
+        "open('/etc/passwd')",
+        "K.__class__",
+        "lambda x: x",
+    ],
+)
+def test_ast_rejects_unsafe_expressions(bad_expr):
+    with pytest.raises(ValueError):
+        etm._parse_expr_ast(bad_expr)
+
+
+def test_all_macros_generate_and_sample():
+    for mid in etm.MACROS_BY_ID:
+        out = etm.generate_macro(mid, {"fn_name": "Y", "var_x": "K", "var_y": "L", "include_derivatives": True})
+        assert r"\begin{tikzpicture}" in out
+        assert r"\begin{align*}" in out
+        data = etm.sample_for_matplotlib(mid, {"fn_name": "Y", "var_x": "K", "var_y": "L"}, grid_n=7, quiver_n=3)
+        assert len(data["Z"]) == 7
+        assert data["xlabel"] == "K"
+        assert data["ylabel"] == "L"
+
+
+def test_lumen_palette_themes_and_overrides():
+    claro = etm.get_lumen_palette("claro")
+    assert claro["bg"].startswith("#") and len(claro["bg"]) == 7
+
+    sepia = etm.get_lumen_palette("papel")  # alias
+    assert sepia == etm.get_lumen_palette("sepia")
+
+    custom = etm.get_lumen_palette("noche", {"contract": "#11aa99"})
+    assert custom["contract"] == "#11AA99"
+
+    with pytest.raises(ValueError):
+        etm.get_lumen_palette("tema_inexistente")
+    with pytest.raises(ValueError):
+        etm.get_lumen_palette("claro", {"bg": "no_es_hex"})
+
+
+def test_edgeworth_contract_curve_and_lens_properties():
+    params = {
+        "K_bar": 10.0, "L_bar": 10.0,
+        "A_x": 1.0, "alpha_x": 0.6, "beta_x": 0.4,
+        "A_y": 1.0, "alpha_y": 0.3, "beta_y": 0.7,
+        "K_x": 3.2, "L_x": 6.8,
+    }
+    d = etm._compute_edgeworth_fpp_data(params)
+
+    # Igualdad exacta de TMST en todos los puntos interiores de la curva de contrato
+    for k, l in d["contract_curve"][1:-1]:
+        _, _, _, tx = etm._cd_sector(k, l, 1.0, 0.6, 0.4)
+        _, _, _, ty = etm._cd_sector(10.0 - k, 10.0 - l, 1.0, 0.3, 0.7)
+        assert math.isclose(tx, ty, rel_tol=1e-6, abs_tol=1e-6)
+
+    # Punto ineficiente -> lente no vacía y eficiencia radial en (0, 1)
+    assert not d["is_efficient"]
+    assert d["lens_interval"] is not None
+    assert len(d["pareto_lens"]) >= 20
+    assert 0.0 < d["efficiency"] < 1.0
+    assert math.isclose(d["y_eff"] / d["x_eff"], d["y0"] / d["x0"], rel_tol=1e-5)
+
+    # Punto sobre la curva de contrato -> lente vacía y eficiencia radial == 1
+    l_star = etm._contract_curve_l(4.0, 10.0, 10.0, 0.6 / 0.4, 0.3 / 0.7)
+    d_eff = etm._compute_edgeworth_fpp_data({**params, "K_x": 4.0, "L_x": l_star})
+    assert d_eff["is_efficient"] is True
+    assert d_eff["pareto_lens"] == []
+    assert math.isclose(d_eff["efficiency"], 1.0, rel_tol=1e-5)
+
+
+def test_edgeworth_fpp_tikz_uses_lumen_colors_and_two_axes():
+    tikz = etm.generate_macro(
+        "edgeworth_fpp_2d",
+        {
+            "theme": "noche",
+            "lumen_colors": {"accent": "ff5533"},
+            "show_ref_fpp": True,
+            "include_derivatives": True,
+        },
+    )
+    assert tikz.count(r"\begin{axis}[") == 2
+    assert r"\definecolor{lumenAccent}{HTML}{FF5533}" in tikz
+    assert "groupplot" not in tikz
+    assert "gnuplot" not in tikz.lower()
+    assert r"\begin{align*}" in tikz
+    assert r"\text{TMT}" in tikz

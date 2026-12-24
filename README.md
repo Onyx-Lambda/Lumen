@@ -2,7 +2,7 @@
 
 **Menos pestañas abiertas, más foco.**
 
-Lumen es una aplicación de escritorio **para Linux** pensada como un estudio personal de lectura, escritura académica y cómputo cuantitativo. Reúne en una sola ventana tu biblioteca local, lectura atenta con notas y fórmulas, gestión de proyectos de tesis y artículos (**Thesis Studio**) con citas BibTeX/Biber, edición de archivos LaTeX y Markdown con vista previa lado a lado, un IDE cuantitativo en Python con exportación directa de figuras y tablas, OCR para PDFs escaneados y un modo de presentación.
+Lumen es una aplicación de escritorio **para Linux** pensada como un estudio personal de lectura, escritura académica y cómputo cuantitativo. Reúne en una sola ventana tu biblioteca local, lectura atenta con notas y fórmulas, gestión de proyectos de tesis y artículos (**Thesis Studio**) con citas BibTeX/Biber, edición de archivos LaTeX y Markdown con vista previa lado a lado, un IDE cuantitativo en Python con exportación directa de figuras y tablas, OCR para PDFs escaneados y un modo de presentación, un panel visual de macros TikZ/pgfplots para economía (incluyendo Caja de Edgeworth, FPP y paletas editables).
 
 ![Estado: Beta pública](https://img.shields.io/badge/estado-beta_p%C3%BAblica-6E1423)
 ![Plataforma: Linux](https://img.shields.io/badge/plataforma-Linux-181A1D)
@@ -47,7 +47,11 @@ Lumen es una aplicación de escritorio **para Linux** pensada como un estudio pe
 - **Metadatos y citas BibTeX:** detección automática de ISBN/DOI, búsqueda en línea, portada personalizada, exportación e importación de archivos `.bib` y copia rápida de citas BibTeX.
 - **OCR en segundo plano:** reconocimiento de texto con `tesseract-ocr` para buscar y subrayar documentos escaneados sin congelar la interfaz (`Ctrl+Shift+O`).
 - **Modo presentación:** barra flotante con navegación entre diapositivas, puntero láser, lápiz, resaltador, borrador, selector de color, deshacer/limpiar, pantalla negra o blanca, exportación a `PNG` y cronómetro (`F5`).
-
+- **Panel de macros TikZ para economía (`ui/tikz_panel.py`, `econ_tikz_macros.py`):** generador interactivo de gráficas 2D y 3D en TikZ/pgfplots sin dependencias de Qt en el núcleo puro.
+- **Catálogo 2D/3D:** funciones `Cobb-Douglas`, `CES`, cuadrática y personalizada, con notación editable (`U(x, y)`, `Y(K, L)`, `π(q₁, q₂)` o personalizada), términos extra no homogéneos y variables exógenas (*ceteris paribus*) evaluados y derivados mediante AST seguro (sin `eval()`), más curvas de nivel por Marching Squares puro.
+- **Caja de Edgeworth y FPP (`edgeworth_produccion_2d`, `fpp_2d`, `edgeworth_fpp_2d`):** curva de contrato exacta ($\text{TMST}^X = \text{TMST}^Y$), isocuantas, lente paretiana opcional, tangentes `TMST`/`TMT`, proyección radial, FPP de referencia, eficiencia radial y vista acoplada de ambos ejes lado a lado (sin `groupplots` ni `gnuplot`).
+- **Paletas Lumen editables:** tres temas (`claro`, `sepia`, `noche`), sincronización por luminancia con el tema activo de la app, edición individual de los 11 tokens de color (`bg`, `surface`, `border`, `text`, `muted`, `sector_x`, `sector_y`, `contract`, `lens`, `accent`, `efficient`) con selector visual y exportación a `\definecolor{...}{HTML}{...}` en TikZ.
+ - **Vista previa doble y bloque analítico:** renderizado instantáneo con **Matplotlib** (superficies 3D, contornos/gradiente, Edgeworth y FPP con paleta Lumen), compilación TeX real en segundo plano (`pdflatex`, `xelatex`, `lualatex`) con `-no-shell-escape`, caché por hash y salida PDF (`PyMuPDF`) o SVG (`dvisvgm`), y bloque opcional `align*` con derivadas parciales o resumen numérico (`TMST`, `TMT` y eficiencia radial).
 ---
 
 ## Atajos principales
@@ -73,6 +77,7 @@ Lumen es una aplicación de escritorio **para Linux** pensada como un estudio pe
 - Python 3.10+
 - `PySide6`
 - `PyMuPDF` (`pymupdf`)
+- **`dvisvgm`:** vista previa SVG embebida en el panel de macros TikZ cuando se compila con `xelatex`.
 
 ### Dependencias opcionales
 
@@ -133,6 +138,11 @@ python3 -m unittest -v test/test_proyectos.py test/test_citas.py test/test_expor
 ```
 
 ---
+Si estás en Arch Linux y prefieres usar el paquete del sistema:
+
+```bash
+sudo pacman -S python-pytest
+python3 -m pytest test/test_econ_tikz.py
 
 ## Estructura del proyecto
 
@@ -173,11 +183,12 @@ Lumen/
 ├── test/
 │   ├── test_lumen_core.py        # Pruebas unitarias de lumen_core
 │   ├── test_proyectos.py         # Pruebas de gestión de proyectos y bibliografía
+│   ├── tikz_panel.py             # Panel interactivo de macros TikZ de economía y vista previa Matplotlib/TeX
+│   ├── test_econ_tikz.py         # Pruebas de macros TikZ, Edgeworth/FPP, paletas Lumen y compilación segura
 │   ├── test_citas.py             # Pruebas de búsqueda de fuentes y citas LaTeX
 │   └── test_export_proyecto.py   # Pruebas de exportación de figuras y tablas
 ├── assets/                       # Recursos gráficos de marca e íconos SVG
-├── docs/ss/                      # Capturas de pantalla para la documentación
-└── Web Page/Lumen.html           # Página estática del proyecto
+├── econ_tikz_macros.py           # Catálogo puro de macros TikZ/pgfplots (2D/3D, Edgeworth, FPP) y paletas Lumen
 ```
 
 ---

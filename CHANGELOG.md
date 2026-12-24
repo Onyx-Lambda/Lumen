@@ -5,6 +5,12 @@ Todos los cambios relevantes de **Lumen** se documentan en este archivo.
 ## [Unreleased]
 
 ### Agregado
+- **Panel y catálogo de macros TikZ para economía (`econ_tikz_macros.py`, `ui/tikz_panel.py`)**:
+  - Nuevas macros microeconómicas 2D: `edgeworth_produccion_2d` (curva de contrato exacta, isocuantas, lente paretiana y tangentes `TMST`), `fpp_2d` (frontera derivada de la curva de contrato, proyección radial, pendiente `TMT`, FPP de referencia opcional y eficiencia radial) y `edgeworth_fpp_2d` (vista acoplada de dos ejes en TikZ sin `groupplots` ni `gnuplot`).
+  - Paletas temáticas **Lumen** editables (`claro`, `sepia` con alias `papel`, y `noche`): `get_lumen_palette()` con validación hexadecimal y overrides sobre los 11 tokens de color exportados a `\definecolor{...}{HTML}{...}`.
+  - Integración en `TikzEconomyPanel` (`ui/tikz_panel.py`): selector `QComboBox` de tema persistente entre macros, sección **Paleta Lumen (editable)** con `QColorDialog`, **Restablecer** y botón **Usar tema de Lumen** (sincronizado por luminancia desde `QPalette.Window`); ocultado contextual del término extra y derivadas dentro de la gráfica en macros Edgeworth/FPP; banner con asignación `A`, punto eficiente `E`, `TMST^X`, `TMST^Y`, `TMT(E)` y eficiencia radial; y renderizado de Edgeworth, FPP o ambos lado a lado en la vista previa rápida de **Matplotlib**.
+  - Bloque opcional `align*` y diálogo contextual al insertar para añadir el resumen numérico (`TMST`, `TMT` y eficiencia radial) junto al código TikZ.
+- **Pruebas (`test/test_econ_tikz.py`)**: suite de 16 pruebas puras (sin Qt) validando seguridad de comandos TeX (`-no-shell-escape`), `wrap_standalone`, extracción de errores, diferenciación AST, formateo de coeficientes cero en cuadráticas, temas y overrides Lumen, igualdad exacta de `TMST` en la curva de contrato, lente paretiana, eficiencia radial y salida TikZ de dos ejes.
 - **Thesis Studio y gestión de proyectos (`proyectos.py`, `ui/thesis_studio.py`, `reportes.py`)**:
   - Asistente para crear proyectos de tesis, artículos (APA/IEEE) y reportes rápidos con estructura estandarizada (`main.tex`, `referencias.bib`, `secciones/`, `figuras/`, `tablas/`, `reportes/`, `lumen_project.json`).
   - Alta de nuevas secciones enlazadas en `main.tex` y sincronización de `referencias.bib` preservando claves congeladas.
@@ -26,6 +32,8 @@ Todos los cambios relevantes de **Lumen** se documentan en este archivo.
   - Workflows de GitHub Actions para CI (`pytest` + verificación de sintaxis) y empaquetado de releases en Linux con PyInstaller.
 
 ### Corregido
+- **`ui/tikz_panel.py`**: el botón **Copiar LaTeX** ahora copia `deriv_block_latex` cuando `formula_num_latex` viene vacío (macros Edgeworth/FPP), evitando copiar `$$`.
+- **`test/test_econ_tikz.py`**: eliminada la copia antigua de `econ_tikz_macros.py` dentro de `test/` que ocultaba el módulo actualizado de la raíz durante la ejecución de `pytest`.
 - **`paths.py`**: soporte para `sys._MEIPASS` para resolver `assets/` y `fonts/` correctamente en compilaciones empaquetadas con PyInstaller.
 - **`README.md`**: corregido el comando `git clone`, actualizados los módulos y agregadas las capturas en `docs/ss/`.
 - **`assets/`**: optimizado el peso de `lumen_desktop.png` y `lumen_task.png` (512×512).
