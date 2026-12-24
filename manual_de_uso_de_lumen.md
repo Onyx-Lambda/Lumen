@@ -41,7 +41,7 @@ En la barra superior de Lumen encontrarás las secciones principales del entorno
 - **Presentación:** Modo de visualización de diapositivas con anotaciones y cronómetro para el documento activo (`F5`).
 - **Ayuda y recorrido (`F1`):** Tutorial interactivo y guía buscable de controles y atajos.
 
-Además, Lumen incluye el **Panel de macros TikZ de economía** (`ui/tikz_panel.py`) para generar gráficas 2D/3D, Caja de Edgeworth y FPP con vista previa instantánea y compilación TeX real (ver [sección 7](#7-panel-de-macros-tikz-para-economía-uitikz_panelpy)).
+Además, Lumen incluye el **Panel de macros TikZ de economía** (`ui/tikz_panel.py`), integrado como la pestaña **Macros TikZ** dentro del **IDE** (acceso directo con `Ctrl+Shift+K`), para generar gráficas 2D/3D, Caja de Edgeworth y FPP con vista previa instantánea y compilación TeX real (ver [sección 7](#7-panel-de-macros-tikz-para-economía-uitikz_panelpy)).
 
 *(Tip: Puedes alternar entre los temas **Día** y **Noche** desde la barra de herramientas; los cambios se sincronizan automáticamente con el Editor LaTeX y el Quant IDE. Aunque el tema **Sepia** está desactivado temporalmente en la interfaz general, el panel TikZ sí incluye las tres paletas de exportación: `claro`, `sepia` y `noche`.)*
 
@@ -142,7 +142,7 @@ Al seleccionar cualquiera de las tres macros de Edgeworth/FPP se activa el bloqu
   - **Vista previa rápida:** renderizado instantáneo con **Matplotlib** (superficies 3D, contornos/gradiente/restricción presupuestaria en 2D, o Edgeworth, FPP y vista acoplada con la paleta Lumen activa).
   - **TeX compilado:** compila en segundo plano con `-no-shell-escape`, `-interaction=nonstopmode`, `-halt-on-error` y tiempo límite de 20 s, guardando resultados en caché por hash. Muestra el PDF renderizado con `PyMuPDF` o SVG con `dvisvgm` (cuando se compila con `xelatex` y no está presente `PyMuPDF`).
 
-*(Nota: el enlace directo de `TikzEconomyPanel` dentro de la barra/menú del editor o la ventana principal debe conectarse antes de publicar un ejecutable final.)*
+*(Acceso: abre el botón **IDE** en la barra superior y entra a la pestaña **Macros TikZ**, o usa directamente `Ctrl+Shift+K`.)*
 
 ---
 
