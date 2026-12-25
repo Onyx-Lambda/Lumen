@@ -174,3 +174,16 @@ Cada proyecto de tesis o artículo creado con Lumen es una carpeta independiente
 - Mantén `.gitignore` actualizado para excluir `.venv/`, `__pycache__/`, `*.db`, `*.bak`, `covers/` y temporales de compilación LaTeX (`*.aux`, `*.log`, `*.bbl`, `*.synctex.gz`, etc.).
 - Revisa `git status` antes de confirmar para evitar subir copias duplicadas de archivos de prueba.
 - Usa ramas por funcionalidad (ej. `feat/thesis-studio`, `feat/tikz-panel`), realiza commits descriptivos y verifica que CI pase antes de etiquetar un release.
+
+<!-- lumen-doc-v0.2.0-beta.2 -->
+## Exportar la biblioteca y respaldar tus datos
+
+Puedes respaldar tu biblioteca local en cualquier momento desde **Exportar biblioteca…** (menú **Herramientas** / **Archivo** o barra de herramientas) o pulsando **`Ctrl+Shift+E`**.
+
+1. **Elige el modo de exportación:**
+   - **Exportación ligera (carpeta):** guarda solo metadatos, marcadores, subrayados, notas y citas en una subcarpeta `lumen_export_YYYYMMDD_HHMMSS/`.
+   - **Respaldo completo portable (`.zip`):** empaqueta además los documentos originales (deduplicados por SHA-256), las portadas personalizadas opcionales y, si lo marcas, una copia consistente de `library.db`.
+2. **Selecciona los formatos:** `JSON` (`library.json`), `CSV` (`library.csv`), `Markdown` (`notes/*.md`) y/o `BibTeX` (`references.bib`).
+3. **Opciones adicionales (solo `.zip`):** incluir portadas personalizadas, incluir copia de `library.db` (SQLite) y verificar integridad SHA-256.
+4. **Pulsa Exportar… y elige destino:** la operación corre en segundo plano. Si pulsas **Cancelar** durante un respaldo `.zip`, la tarea se detiene, el diálogo se cierra y se elimina el archivo `.zip` parcial.
+5. **Revisa el resumen final:** muestra el total de libros, subrayados/notas, marcadores, colecciones y cualquier aviso por archivos faltantes, portadas faltantes o discrepancias de SHA-256.
