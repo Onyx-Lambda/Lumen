@@ -2,16 +2,17 @@
 
 **Menos pestañas abiertas, más foco.**
 
-Lumen es una aplicación de escritorio **para Linux** pensada como un estudio personal de lectura, escritura académica y cómputo cuantitativo. Reúne en una sola ventana tu biblioteca local, lectura atenta con notas y fórmulas, gestión de proyectos de tesis y artículos (**Thesis Studio**) con citas BibTeX/Biber, edición de archivos LaTeX y Markdown con vista previa lado a lado, un IDE cuantitativo en Python con exportación directa de figuras y tablas, OCR para PDFs escaneados y un modo de presentación, un panel visual de macros TikZ/pgfplots para economía (incluyendo Caja de Edgeworth, FPP y paletas editables).
+Lumen es una aplicación de escritorio para **Linux y Windows** pensada como un estudio personal de lectura, escritura académica y cómputo cuantitativo. Reúne en una sola ventana tu biblioteca local, lectura atenta con notas y fórmulas, gestión de proyectos de tesis y artículos (**Thesis Studio**) con citas BibTeX/Biber, edición de archivos LaTeX y Markdown con vista previa lado a lado, un IDE cuantitativo en Python con exportación directa de figuras y tablas, OCR para PDFs escaneados, diccionario sin conexión, un modo de presentación y un panel visual de macros TikZ/pgfplots para economía (incluyendo Caja de Edgeworth, FPP y paletas editables).
 
 ![Estado: Beta pública](https://img.shields.io/badge/estado-beta_p%C3%BAblica-6E1423)
-![Plataforma: Linux](https://img.shields.io/badge/plataforma-Linux-181A1D)
+![Plataformas: Linux | Windows](https://img.shields.io/badge/plataformas-Linux%20%7C%20Windows-181A1D)
 ![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-2E3238)
 ![UI: PySide6](https://img.shields.io/badge/UI-PySide6-2E3238)
 ![Licencia: AGPL-3.0](https://img.shields.io/badge/licencia-AGPL--3.0-6E1423)
 
 > **Página del proyecto:** https://onyx-lambda.github.io/Lumen/  
 > **Manual completo:** [`manual_de_uso_de_lumen.md`](manual_de_uso_de_lumen.md)  
+> **Versionado:** [`VERSIONING.md`](VERSIONING.md)  
 > **Descargas:** [Último Release en GitHub](https://github.com/Onyx-Lambda/Lumen/releases/latest)
 
 ---
@@ -37,57 +38,77 @@ Lumen es una aplicación de escritorio **para Linux** pensada como un estudio pe
   - Barra lateral colapsable con **Categorías** (y subcarpetas), **Materias**, **Semestres**, **Etiquetas** y **Pendientes de tarea** con control de vencimiento.
   - Chips de filtro por tipo (`Todos`, `PDF`, `.tex`, `Pendientes`, `Libros`, `Otros`), ordenación (`Recientes`, `Título`, `Autor`, `Añadidos`), búsqueda instantánea y búsqueda global de texto dentro de la biblioteca (`Ctrl+Shift+F`).
   - Reubicación de archivos movidos con verificación de contenido mediante `SHA-256`.
-- **Tutorial guiado y guía de botones (`F1`):** recorrido interactivo bajo demanda en la ventana principal, mini-tours de primera vez con opción *Saltar* o *No volver a mostrar* en **Editor**, **IDE cuantitativo** y **Thesis Studio**, y guía buscable de controles y atajos (`ui/tour.py`, `ui/tour_catalog.py`).
-- **Navegación unificada:** barra superior para moverse entre **Biblioteca**, **Lector y notas**, **Proyectos (Thesis Studio)**, **Editor LaTeX**, **IDE** y **Presentación**, con sincronización automática de tema (`Noche` / `Día`).
-- **Lector de escritorio:** desplazamiento continuo, vista de doble página, panel lateral (índice, marcadores, búsqueda interna y anotaciones), temas de interfaz/lectura (`Noche`, `Día` y soporte `Sepia`), marcadores, subrayados y notas con renderizado de fórmulas.
+- **Gestor de entorno (`env_manager`) y asistente inicial:** detecta herramientas externas (LaTeX, Tesseract y dependencias del IDE cuantitativo), muestra guía de instalación y ofrece un asistente en la primera ejecución.
+- **Tutorial guiado y guía de botones (`F1`):** recorrido interactivo bajo demanda en la ventana principal, mini-tours de primera vez con opción *Saltar* o *No volver a mostrar* en **Editor**, **IDE cuantitativo** y **Thesis Studio**, y guía buscable de controles y atajos (`ui/tour.py`, `ui/tour_catalog.py`), incluyendo pasos de **Respaldo** y **Macros TikZ**.
+- **Navegación unificada e identidad visual:** barra superior para moverse entre **Biblioteca**, **Lector y notas**, **Proyectos (Thesis Studio)**, **Editor LaTeX**, **IDE** y **Presentación**, con sincronización automática de tema (`Noche` / `Día`), 116 iconos SVG y tipografías **Space Grotesk** y **Plus Jakarta Sans** empaquetadas en los releases.
+- **Lector de escritorio y diccionario sin conexión:** desplazamiento continuo, vista de doble página, panel lateral (índice, marcadores, búsqueda interna y anotaciones), temas de interfaz/lectura (`Noche`, `Día` y soporte `Sepia`), marcadores, subrayados, notas con renderizado de fórmulas y diccionario offline (`Ctrl+Shift+D`).
 - **Proyectos de escritura — Thesis Studio (`ui/thesis_studio.py`, `proyectos.py`):** asistente para crear y gestionar proyectos de tesis, artículos (APA/IEEE) y reportes rápidos (`reportes.py`) con estructura estandarizada (`main.tex`, `referencias.bib`, `secciones/`, `figuras/`, `tablas/`, `reportes/` y manifiesto `lumen_project.json`), creación de secciones y sincronización de bibliografía con claves congeladas.
 - **Panel de fuentes y citas (`ui/sources_panel.py`, `citas.py`):** conecta tus lecturas y anotaciones con el proyecto activo; ofrece búsqueda tolerante a acentos, indicador de sincronización con `referencias.bib`, inserción de citas simples o múltiples adaptadas a `bibtex` (`\citep`/`\citet`) o `biber` (`\parencite`/`\textcite`), y bloques `quote` desde subrayados preservando fórmulas matemáticas (`$...$`).
 - **Lumen Editor (LaTeX y Markdown):** ventana independiente con vista previa `PDF` o `MD` lado a lado, compilación con `F5`, opción de `Auto-compilar`, selector de motor LaTeX (`Automático`, `pdflatex`, `xelatex`, `lualatex`) y barra de estado (`UTF-8`, `LF`, conteo de palabras y caracteres).
 - **IDE cuantitativo (Python) y exportación al proyecto (`ui/quant_ide.py`, `export_proyecto.py`, `ui/export_dialogs.py`):** ventana independiente orientada a matemáticas y economía con editor con numeración de líneas y resaltado de sintaxis, ejecución en subproceso aislado con límite de tiempo, cálculo simbólico con **SymPy**, gráficas vectoriales (`.pdf` acompañante) y rasterizadas con **Matplotlib** (`Agg`), plantillas predefinidas de economía, y exportación directa de figuras a `figuras/` y tablas (`booktabs`) a `tablas/` con inserción automática en el Editor LaTeX.
+- **Panel de macros TikZ para economía (`ui/tikz_panel.py`, `econ_tikz_macros.py`):** generador interactivo de gráficas 2D y 3D en TikZ/pgfplots sin dependencias de Qt en el núcleo puro.
+  - **Catálogo 2D/3D:** funciones `Cobb-Douglas`, `CES`, cuadrática y personalizada, con notación editable (`U(x, y)`, `Y(K, L)`, `π(q₁, q₂)` o personalizada), términos extra no homogéneos y variables exógenas (*ceteris paribus*) evaluados y derivados mediante AST seguro (sin `eval()`), más curvas de nivel por Marching Squares puro.
+  - **Caja de Edgeworth y FPP (`edgeworth_produccion_2d`, `fpp_2d`, `edgeworth_fpp_2d`):** curva de contrato exacta ($\text{TMST}^X = \text{TMST}^Y$), isocuantas, lente paretiana opcional, tangentes `TMST`/`TMT`, proyección radial, FPP de referencia, eficiencia radial y vista acoplada de ambos ejes lado a lado (sin `groupplots` ni `gnuplot`).
+  - **Paletas Lumen editables:** tres temas (`claro`, `sepia`, `noche`), sincronización por luminancia con el tema activo de la app, edición individual de los 11 tokens de color (`bg`, `surface`, `border`, `text`, `muted`, `sector_x`, `sector_y`, `contract`, `lens`, `accent`, `efficient`) con selector visual y exportación a `\definecolor{...}{HTML}{...}` en TikZ.
+  - **Vista previa doble y bloque analítico:** renderizado instantáneo con **Matplotlib** (superficies 3D, contornos/gradiente, Edgeworth y FPP con paleta Lumen), compilación TeX real en segundo plano (`pdflatex`, `xelatex`, `lualatex`) con `-no-shell-escape`, caché por hash y salida PDF (`PyMuPDF`) o SVG (`dvisvgm`), y bloque opcional `align*` con derivadas parciales o resumen numérico (`TMST`, `TMT` y eficiencia radial).
+- **Exportación y respaldo local (`library_exporter.py`):** accesible desde **Configuración → Respaldo → Exportar biblioteca…** o con `Ctrl+Shift+B`. Se ejecuta en segundo plano con cancelación limpia:
+  - **Exportación ligera (carpeta):** genera `lumen_export_YYYYMMDD_HHMMSS/` con `manifest.json`, `library.json`, `library.csv` (con neutralización de fórmulas), `references.bib` (claves únicas y detección automática DOI/ISBN) y `notes/*.md` (metadatos, tareas, marcadores, subrayados con página y notas).
+  - **Respaldo completo portable (`.zip`):** añade los archivos originales en `files/` deduplicados por `SHA-256`, verificación opcional de integridad, portadas personalizadas opcionales en `covers/` y copia consistente opcional de `library.db` mediante `conn.backup()`.
 - **Metadatos y citas BibTeX:** detección automática de ISBN/DOI, búsqueda en línea, portada personalizada, exportación e importación de archivos `.bib` y copia rápida de citas BibTeX.
 - **OCR en segundo plano:** reconocimiento de texto con `tesseract-ocr` para buscar y subrayar documentos escaneados sin congelar la interfaz (`Ctrl+Shift+O`).
 - **Modo presentación:** barra flotante con navegación entre diapositivas, puntero láser, lápiz, resaltador, borrador, selector de color, deshacer/limpiar, pantalla negra o blanca, exportación a `PNG` y cronómetro (`F5`).
-- **Panel de macros TikZ para economía (`ui/tikz_panel.py`, `econ_tikz_macros.py`):** generador interactivo de gráficas 2D y 3D en TikZ/pgfplots sin dependencias de Qt en el núcleo puro.
-- **Catálogo 2D/3D:** funciones `Cobb-Douglas`, `CES`, cuadrática y personalizada, con notación editable (`U(x, y)`, `Y(K, L)`, `π(q₁, q₂)` o personalizada), términos extra no homogéneos y variables exógenas (*ceteris paribus*) evaluados y derivados mediante AST seguro (sin `eval()`), más curvas de nivel por Marching Squares puro.
-- **Caja de Edgeworth y FPP (`edgeworth_produccion_2d`, `fpp_2d`, `edgeworth_fpp_2d`):** curva de contrato exacta ($\text{TMST}^X = \text{TMST}^Y$), isocuantas, lente paretiana opcional, tangentes `TMST`/`TMT`, proyección radial, FPP de referencia, eficiencia radial y vista acoplada de ambos ejes lado a lado (sin `groupplots` ni `gnuplot`).
-- **Paletas Lumen editables:** tres temas (`claro`, `sepia`, `noche`), sincronización por luminancia con el tema activo de la app, edición individual de los 11 tokens de color (`bg`, `surface`, `border`, `text`, `muted`, `sector_x`, `sector_y`, `contract`, `lens`, `accent`, `efficient`) con selector visual y exportación a `\definecolor{...}{HTML}{...}` en TikZ.
- - **Vista previa doble y bloque analítico:** renderizado instantáneo con **Matplotlib** (superficies 3D, contornos/gradiente, Edgeworth y FPP con paleta Lumen), compilación TeX real en segundo plano (`pdflatex`, `xelatex`, `lualatex`) con `-no-shell-escape`, caché por hash y salida PDF (`PyMuPDF`) o SVG (`dvisvgm`), y bloque opcional `align*` con derivadas parciales o resumen numérico (`TMST`, `TMT` y eficiencia radial).
+
 ---
 
 ## Atajos principales
 
 | Contexto | Atajo | Acción |
 | :--- | :---: | :--- |
+| Ventana principal | `F1` | Abrir guía de botones y recorridos guiados |
 | Ventana principal | `F5` | Iniciar modo presentación del documento actual |
-| Ventana principal | `Ctrl+Shift+E` | Abrir **Lumen Editor** (texto / LaTeX / Markdown) |
-| Ventana principal | `Ctrl+Shift+I` | Abrir **IDE cuantitativo** |
 | Ventana principal | `Ctrl+Shift+F` | Buscar en toda la biblioteca |
+| Ventana principal | `Ctrl+Shift+E` | Abrir **Lumen Editor** (texto / LaTeX / Markdown) |
+| Ventana principal | `Ctrl+Alt+E` | Abrir editor de texto ligero en ventana aparte |
+| Ventana principal | `Ctrl+Shift+I` | Abrir **IDE cuantitativo** |
+| Ventana principal | `Ctrl+Shift+K` | Abrir **Panel de macros TikZ** de economía |
+| Ventana principal | `Ctrl+Shift+D` | Abrir **Diccionario** sin conexión |
+| Ventana principal | `Ctrl+Shift+B` | Exportar biblioteca (**Configuración → Respaldo**) |
+| Biblioteca | `T` | Cambiar tema |
 | Lector | `Ctrl+H` / `Ctrl+U` | Resaltar / Subrayar selección |
 | Lector | `Ctrl+D` / `Ctrl+Shift+A` | Añadir marcador / Ver anotaciones |
 | Lector | `Ctrl+E` / `Ctrl+Shift+O` | Editar metadatos / Aplicar OCR |
-| Biblioteca | `T` | Cambiar tema |
 | Lumen Editor | `F5` | Compilar documento |
-| Ventana principal | `Ctrl+Shift+K` | Abrir **Panel de macros TikZ** de economía |
-| Ventana principal | `Ctrl+Shift+B` | Exportar biblioteca (**Configuración → Respaldo**) |
-| Ventana principal | `Ctrl+Alt+E` | Abrir editor de texto ligero en ventana aparte |
-| Ventana principal | `Ctrl+Shift+D` | Abrir **Diccionario** |
 
 ---
 
-## Requisitos e instalación (Linux)
+## Descarga rápida (binarios compilados)
+
+En el [último Release en GitHub](https://github.com/Onyx-Lambda/Lumen/releases/latest) están disponibles paquetes compilados para **Linux (`x86_64`, `.tar.gz`)** y **Windows (`x86_64`, `.zip`)**, cada uno acompañado de su archivo `.sha256` para verificar integridad:
+
+```bash
+# Linux — verificar integridad y descomprimir
+sha256sum -c Lumen-*-linux-x86_64.tar.gz.sha256
+tar -xzf Lumen-*-linux-x86_64.tar.gz
+```
+
+*(En Windows puedes descomprimir el `.zip` y validar el hash con `certutil -hashfile <archivo>.zip SHA256`.)*
+
+---
+
+## Ejecutar desde el código fuente
 
 ### Dependencias principales
 
 - Python 3.10+
 - `PySide6`
-- `PyMuPDF` (`pymupdf`)
-- **`dvisvgm`:** vista previa SVG embebida en el panel de macros TikZ cuando se compila con `xelatex`.
+- `PyMuPDF` (`pymupdf`, centralizado en `pdf_engine.py`)
 
 ### Dependencias opcionales
 
 - **IDE cuantitativo (`requirements-quant.txt`):** `sympy`, `numpy`, `matplotlib`, `scipy`, `pandas`, `statsmodels`.
-- **`matplotlib`:** renderizado de fórmulas sin instalar LaTeX.
+- **`matplotlib`:** renderizado de fórmulas sin instalar LaTeX (también incluido en `requirements-quant.txt`).
 - **TeX Live:** compilación de documentos `.tex` y bibliografía (`pdflatex`, `xelatex`, `lualatex`, `bibtex`, `biber`).
+- **`dvisvgm`:** vista previa SVG embebida en el panel de macros TikZ cuando se compila con `xelatex`.
 - **`tesseract-ocr`:** OCR para PDFs escaneados (`tesseract-ocr-spa` y `tesseract-ocr-eng` recomendados).
 
 ### 1. Instalar herramientas del sistema (Debian/Ubuntu)
@@ -99,7 +120,7 @@ sudo apt install tesseract-ocr tesseract-ocr-spa tesseract-ocr-eng texlive-latex
 ### 2. Clonar e instalar dependencias en un entorno virtual
 
 ```bash
-git clone https://github.com/Onyx-Lambda/Lumen.git
+git clone [https://github.com/Onyx-Lambda/Lumen.git](https://github.com/Onyx-Lambda/Lumen.git)
 cd Lumen
 python3 -m venv .venv
 source .venv/bin/activate
@@ -110,9 +131,7 @@ pip install -r requirements-quant.txt
 
 *(Si ya tienes `PySide6` o `pymupdf` instalados a nivel de sistema, puedes crear el entorno con `python3 -m venv --system-site-packages .venv`.)*
 
----
-
-## Uso
+### 3. Iniciar Lumen
 
 ```bash
 python3 Lumen.py
@@ -129,24 +148,19 @@ LUMEN_FONT_PX=15 python3 Lumen.py
 
 ## Pruebas
 
-Los módulos de lógica pura (sin dependencia de Qt ni PyMuPDF) se prueban con `pytest`:
+La suite automatizada utiliza `unittest` de la biblioteca estándar de Python (sin necesidad de instalar `pytest`):
 
 ```bash
-python3 -m pytest -v test
+python3 -m unittest discover -s test
 ```
 
-Si prefieres ejecutar las suites basadas en la biblioteca estándar sin instalar `pytest`:
+Para ejecutar un módulo de pruebas concreto con más detalle:
 
 ```bash
-python3 -m unittest -v test/test_proyectos.py test/test_citas.py test/test_export_proyecto.py
+python3 -m unittest -v test.test_proyectos test.test_citas test.test_export_proyecto test.test_econ_tikz
 ```
 
 ---
-Si estás en Arch Linux y prefieres usar el paquete del sistema:
-
-```bash
-sudo pacman -S python-pytest
-python3 -m pytest test/test_econ_tikz.py
 
 ## Estructura del proyecto
 
@@ -155,14 +169,17 @@ Lumen/
 ├── Lumen.py                      # Punto de entrada de la aplicación
 ├── annotations.py                # Gestión de anotaciones
 ├── citas.py                      # Motor de búsqueda de fuentes y formateo de citas LaTeX
-├── config.py                     # Constantes y extensiones soportadas
+├── config.py                     # Constantes, versión y extensiones soportadas
 ├── covers.py                     # Generación y caché de portadas
+├── econ_tikz_macros.py           # Catálogo puro de macros TikZ/pgfplots (2D/3D, Edgeworth, FPP) y paletas Lumen
 ├── export_proyecto.py            # Exportación pura de figuras y tablas al proyecto activo
 ├── icon_loader.py                # Carga y tintado de íconos SVG e identidad visual
 ├── latex.py                      # Utilidades y compilación LaTeX
+├── library_exporter.py           # Exportación y respaldo local (carpeta / .zip)
 ├── lumen_core.py                 # Lógica pura (DOI, BibTeX, fórmulas, utilidades)
 ├── ocr.py                        # Integración con Tesseract OCR
 ├── paths.py                      # Rutas multiplataforma de datos y recursos (soporta PyInstaller)
+├── pdf_engine.py                 # Capa centralizada de acceso a PyMuPDF
 ├── proyectos.py                  # Creación y gestión de proyectos LaTeX (Thesis Studio)
 ├── reportes.py                   # Generación pura de reportes/reseñas/fichas en LaTeX
 ├── store.py                      # Persistencia SQLite y hashing SHA-256
@@ -171,6 +188,8 @@ Lumen/
 ├── requirements.txt              # Dependencias base (PySide6, PyMuPDF)
 ├── requirements-quant.txt        # Dependencias opcionales del IDE cuantitativo
 ├── manual_de_uso_de_lumen.md     # Manual detallado de usuario
+├── VERSIONING.md                 # Convención de versionado (SemVer 2.0.0)
+├── LICENSE                       # Licencia GNU AGPL-3.0
 ├── ui/
 │   ├── main_window.py            # Ventana principal y barra superior de navegación
 │   ├── library.py                # Biblioteca virtualizada (QListView + carga diferida)
@@ -183,16 +202,17 @@ Lumen/
 │   ├── quant_ide.py              # IDE cuantitativo en Python
 │   ├── thesis_studio.py          # Panel de proyectos de escritura (Thesis Studio)
 │   ├── sources_panel.py          # Panel de fuentes, citas y bloques desde anotaciones
-│   └── export_dialogs.py         # Diálogos de exportación de figuras y tablas
+│   ├── export_dialogs.py         # Diálogos de exportación de figuras y tablas
+│   ├── tikz_panel.py             # Panel interactivo de macros TikZ y vista previa Matplotlib/TeX
+│   ├── tour.py                   # Motor de recorridos guiados
+│   └── tour_catalog.py           # Catálogo de tutoriales y guía de botones (F1)
 ├── test/
 │   ├── test_lumen_core.py        # Pruebas unitarias de lumen_core
 │   ├── test_proyectos.py         # Pruebas de gestión de proyectos y bibliografía
-│   ├── tikz_panel.py             # Panel interactivo de macros TikZ de economía y vista previa Matplotlib/TeX
 │   ├── test_econ_tikz.py         # Pruebas de macros TikZ, Edgeworth/FPP, paletas Lumen y compilación segura
 │   ├── test_citas.py             # Pruebas de búsqueda de fuentes y citas LaTeX
 │   └── test_export_proyecto.py   # Pruebas de exportación de figuras y tablas
-├── assets/                       # Recursos gráficos de marca e íconos SVG
-├── econ_tikz_macros.py           # Catálogo puro de macros TikZ/pgfplots (2D/3D, Edgeworth, FPP) y paletas Lumen
+└── assets/                       # Recursos gráficos de marca, tipografías e íconos SVG
 ```
 
 ---
@@ -206,13 +226,3 @@ Lumen se distribuye bajo la licencia **GNU Affero General Public License v3.0 (A
 ### Dependencias de terceros
 - **PyMuPDF (`pymupdf`):** doble licencia GNU AGPL-3.0 / comercial (Artifex Software).
 - **PySide6:** licencia LGPLv3 (enlazado dinámicamente) / GPLv2 / GPLv3 / comercial.
-
-<!-- lumen-doc-v0.2.0 -->
-## Exportación de biblioteca (v0.2.0)
-
-Lumen incluye un exportador 100 % local (`library_exporter.py`) accesible desde **Configuración → Respaldo → Exportar biblioteca…** o con el atajo **`Ctrl+Shift+B`**. Se ejecuta en segundo plano mediante `TaskWorker` (`export_library_bg`) sin bloquear la interfaz y admite cancelación limpia.
-
-- **Exportación ligera (carpeta):** genera `lumen_export_YYYYMMDD_HHMMSS/` con `manifest.json`, `library.json`, `library.csv` (con neutralización de fórmulas), `references.bib` (claves únicas y detección automática DOI/ISBN) y `notes/*.md` (metadatos, tareas, marcadores, subrayados con número de página y notas).
-- **Respaldo completo portable (`.zip`):** añade los archivos originales en `files/` deduplicados por SHA-256, verificación opcional de integridad, portadas personalizadas opcionales en `covers/` y copia consistente opcional de `library.db` mediante `conn.backup()`.
-- **Motor PDF (`pymupdf`):** los imports legacy `fitz` fueron migrados a `pymupdf` y `pdf_engine.py` centraliza el acceso a la librería.
-- **Verificación:** `python3 -m unittest discover -s test` (91 pruebas aprobadas en `v0.2.0`).
