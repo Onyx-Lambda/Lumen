@@ -2,7 +2,10 @@
 
 Todos los cambios relevantes de **Lumen** se documentan en este archivo. El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto sigue [Semantic Versioning 2.0.0](VERSIONING.md).
 
-## [Sin publicar]
+## [0.2.4] - 2026-12-25
+
+### Corregido
+- Evitar que `env_manager.py` y `ui/quant_ide.py` reutilicen `sys.executable` como intérprete Python en binarios congelados (`sys.frozen`), corrigiendo la reapertura de una segunda ventana de `Lumen.exe` en Windows cuando no hay Python en el sistema.
 
 ## [0.2.3] - 2026-12-25
 
