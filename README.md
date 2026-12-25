@@ -19,15 +19,33 @@ Lumen es una aplicación de escritorio para **Linux y Windows** pensada como un 
 
 ## Capturas
 
-![Biblioteca principal de Lumen](docs/ss/Main_page.png)
+![Menú principal y biblioteca de Lumen](docs/ss/menu_principal.png)
 
-| Lector | Editor LaTeX y Markdown |
+| Barra lateral | Ajustes |
 | :---: | :---: |
-| ![Lector de documentos](docs/ss/lector.png) | ![Lumen Editor](docs/ss/editor%20de%20latex.png) |
+| ![Menú de la barra lateral](docs/ss/menu_barra_lateral.png) | ![Ajustes de Lumen](docs/ss/ajustes.png) |
 
-| Modo presentación | Metadatos, BibTeX y pendientes |
+| Guía de botones y controles | Lector |
 | :---: | :---: |
-| ![Modo presentación](docs/ss/presentaci%C3%B3n.png) | ![Ficha del documento](docs/ss/document%20menu.png) |
+| ![Guía de botones](docs/ss/botones.png) | ![Lector de documentos](docs/ss/lector.png) |
+
+| Modo presentación | Lumen Editor (LaTeX y Markdown) |
+| :---: | :---: |
+| ![Modo presentación](docs/ss/presentacion.png) | ![Lumen Editor](docs/ss/editor.png) |
+
+![Thesis Studio — Proyectos de escritura](docs/ss/proyectos.png)
+
+| Fuentes y citas | Reportes rápidos |
+| :---: | :---: |
+| ![Panel de fuentes y citas](docs/ss/proyectos_fuentes_citas.png) | ![Reportes rápidos de proyecto](docs/ss/proyectos_reportes_rapidos.png) |
+
+| IDE cuantitativo — Cálculo simbólico | IDE cuantitativo — Consola |
+| :---: | :---: |
+| ![Cálculo simbólico en el IDE](docs/ss/ide_simbolico.png) | ![Consola del IDE cuantitativo](docs/ss/ide_consola.png) |
+
+| IDE cuantitativo — Salida LaTeX | Panel de macros TikZ |
+| :---: | :---: |
+| ![Exportación LaTeX desde el IDE](docs/ss/ide_latex.png) | ![Macros TikZ para economía](docs/ss/ide_macros_tikz_1.png) |
 
 ---
 
@@ -46,9 +64,9 @@ Lumen es una aplicación de escritorio para **Linux y Windows** pensada como un 
 - **Panel de fuentes y citas (`ui/sources_panel.py`, `citas.py`):** conecta tus lecturas y anotaciones con el proyecto activo; ofrece búsqueda tolerante a acentos, indicador de sincronización con `referencias.bib`, inserción de citas simples o múltiples adaptadas a `bibtex` (`\citep`/`\citet`) o `biber` (`\parencite`/`\textcite`), y bloques `quote` desde subrayados preservando fórmulas matemáticas (`$...$`).
 - **Lumen Editor (LaTeX y Markdown):** ventana independiente con vista previa `PDF` o `MD` lado a lado, compilación con `F5`, opción de `Auto-compilar`, selector de motor LaTeX (`Automático`, `pdflatex`, `xelatex`, `lualatex`) y barra de estado (`UTF-8`, `LF`, conteo de palabras y caracteres).
 - **IDE cuantitativo (Python) y exportación al proyecto (`ui/quant_ide.py`, `export_proyecto.py`, `ui/export_dialogs.py`):** ventana independiente orientada a matemáticas y economía con editor con numeración de líneas y resaltado de sintaxis, ejecución en subproceso aislado con límite de tiempo, cálculo simbólico con **SymPy**, gráficas vectoriales (`.pdf` acompañante) y rasterizadas con **Matplotlib** (`Agg`), plantillas predefinidas de economía, y exportación directa de figuras a `figuras/` y tablas (`booktabs`) a `tablas/` con inserción automática en el Editor LaTeX.
-- **Panel de macros TikZ para economía (`ui/tikz_panel.py`, `econ_tikz_macros.py`):** generador interactivo de gráficas 2D y 3D en TikZ/pgfplots sin dependencias de Qt en el núcleo puro.
-  - **Catálogo 2D/3D:** funciones `Cobb-Douglas`, `CES`, cuadrática y personalizada, con notación editable (`U(x, y)`, `Y(K, L)`, `π(q₁, q₂)` o personalizada), términos extra no homogéneos y variables exógenas (*ceteris paribus*) evaluados y derivados mediante AST seguro (sin `eval()`), más curvas de nivel por Marching Squares puro.
-  - **Caja de Edgeworth y FPP (`edgeworth_produccion_2d`, `fpp_2d`, `edgeworth_fpp_2d`):** curva de contrato exacta ($\text{TMST}^X = \text{TMST}^Y$), isocuantas, lente paretiana opcional, tangentes `TMST`/`TMT`, proyección radial, FPP de referencia, eficiencia radial y vista acoplada de ambos ejes lado a lado (sin `groupplots` ni `gnuplot`).
+- **Panel de macros TikZ para economía (`ui/tikz_panel.py`, `econ_tikz_macros.py`):** generador interactivo de **11 macros** 2D y 3D en TikZ/pgfplots sin dependencias de Qt en el núcleo puro.
+  - **Catálogo 2D/3D (8 macros):** funciones `Cobb-Douglas`, `CES`, cuadrática y personalizada, con notación editable (`U(x, y)`, `Y(K, L)`, `π(q₁, q₂)` o personalizada), términos extra no homogéneos y variables exógenas (*ceteris paribus*) evaluados y derivados mediante AST seguro (sin `eval()`), más curvas de nivel por Marching Squares puro.
+  - **Caja de Edgeworth y FPP (3 macros: `edgeworth_produccion_2d`, `fpp_2d`, `edgeworth_fpp_2d`):** curva de contrato exacta ($\text{TMST}^X = \text{TMST}^Y$), isocuantas, lente paretiana opcional, tangentes `TMST`/`TMT`, proyección radial, FPP de referencia, eficiencia radial y vista acoplada de ambos ejes lado a lado (sin `groupplots` ni `gnuplot`).
   - **Paletas Lumen editables:** tres temas (`claro`, `sepia`, `noche`), sincronización por luminancia con el tema activo de la app, edición individual de los 11 tokens de color (`bg`, `surface`, `border`, `text`, `muted`, `sector_x`, `sector_y`, `contract`, `lens`, `accent`, `efficient`) con selector visual y exportación a `\definecolor{...}{HTML}{...}` en TikZ.
   - **Vista previa doble y bloque analítico:** renderizado instantáneo con **Matplotlib** (superficies 3D, contornos/gradiente, Edgeworth y FPP con paleta Lumen), compilación TeX real en segundo plano (`pdflatex`, `xelatex`, `lualatex`) con `-no-shell-escape`, caché por hash y salida PDF (`PyMuPDF`) o SVG (`dvisvgm`), y bloque opcional `align*` con derivadas parciales o resumen numérico (`TMST`, `TMT` y eficiencia radial).
 - **Exportación y respaldo local (`library_exporter.py`):** accesible desde **Configuración → Respaldo → Exportar biblioteca…** o con `Ctrl+Shift+B`. Se ejecuta en segundo plano con cancelación limpia:
@@ -120,7 +138,7 @@ sudo apt install tesseract-ocr tesseract-ocr-spa tesseract-ocr-eng texlive-latex
 ### 2. Clonar e instalar dependencias en un entorno virtual
 
 ```bash
-git clone [https://github.com/Onyx-Lambda/Lumen.git](https://github.com/Onyx-Lambda/Lumen.git)
+git clone https://github.com/Onyx-Lambda/Lumen.git
 cd Lumen
 python3 -m venv .venv
 source .venv/bin/activate
@@ -171,7 +189,10 @@ Lumen/
 ├── citas.py                      # Motor de búsqueda de fuentes y formateo de citas LaTeX
 ├── config.py                     # Constantes, versión y extensiones soportadas
 ├── covers.py                     # Generación y caché de portadas
-├── econ_tikz_macros.py           # Catálogo puro de macros TikZ/pgfplots (2D/3D, Edgeworth, FPP) y paletas Lumen
+├── crash_log.py                  # Registro de errores y cierres inesperados
+├── dictionary.py                 # Diccionario sin conexión
+├── econ_tikz_macros.py           # Catálogo puro de 11 macros TikZ/pgfplots (2D/3D, Edgeworth, FPP) y paletas Lumen
+├── env_manager.py                # Detección y gestión de herramientas externas
 ├── export_proyecto.py            # Exportación pura de figuras y tablas al proyecto activo
 ├── icon_loader.py                # Carga y tintado de íconos SVG e identidad visual
 ├── latex.py                      # Utilidades y compilación LaTeX
@@ -183,19 +204,22 @@ Lumen/
 ├── proyectos.py                  # Creación y gestión de proyectos LaTeX (Thesis Studio)
 ├── reportes.py                   # Generación pura de reportes/reseñas/fichas en LaTeX
 ├── store.py                      # Persistencia SQLite y hashing SHA-256
-├── theme.py                      # Temas, paletas, QSS e íconos SVG
+├── theme.py                      # Temas, paletas y estilos QSS
 ├── workers.py                    # Tareas en segundo plano
 ├── requirements.txt              # Dependencias base (PySide6, PyMuPDF)
 ├── requirements-quant.txt        # Dependencias opcionales del IDE cuantitativo
-├── manual_de_uso_de_lumen.md     # Manual detallado de usuario
+├── CHANGELOG.md                  # Historial de cambios por versión
 ├── VERSIONING.md                 # Convención de versionado (SemVer 2.0.0)
+├── manual_de_uso_de_lumen.md     # Manual detallado de usuario
 ├── LICENSE                       # Licencia GNU AGPL-3.0
+├── .github/workflows/            # Flujos de CI/CD y compilación (Linux y Windows)
 ├── ui/
 │   ├── main_window.py            # Ventana principal y barra superior de navegación
 │   ├── library.py                # Biblioteca virtualizada (QListView + carga diferida)
 │   ├── card_delegate.py          # Pintado de tarjetas horizontales (vista Tarjetas)
 │   ├── page_view.py              # Visor de páginas del lector
 │   ├── dialogs.py                # Diálogos, ficha del documento y ajustes
+│   ├── env_dialog.py             # Diálogo del gestor de entorno
 │   ├── editor.py                 # Lumen Editor (LaTeX y Markdown)
 │   ├── latex_tools.py            # Herramientas auxiliares de LaTeX
 │   ├── presentation.py           # Modo presentación
@@ -205,14 +229,18 @@ Lumen/
 │   ├── export_dialogs.py         # Diálogos de exportación de figuras y tablas
 │   ├── tikz_panel.py             # Panel interactivo de macros TikZ y vista previa Matplotlib/TeX
 │   ├── tour.py                   # Motor de recorridos guiados
-│   └── tour_catalog.py           # Catálogo de tutoriales y guía de botones (F1)
+│   ├── tour_catalog.py           # Catálogo de tutoriales y guía de botones (F1)
+│   └── ...                       # Otros módulos auxiliares de interfaz
 ├── test/
 │   ├── test_lumen_core.py        # Pruebas unitarias de lumen_core
 │   ├── test_proyectos.py         # Pruebas de gestión de proyectos y bibliografía
 │   ├── test_econ_tikz.py         # Pruebas de macros TikZ, Edgeworth/FPP, paletas Lumen y compilación segura
 │   ├── test_citas.py             # Pruebas de búsqueda de fuentes y citas LaTeX
-│   └── test_export_proyecto.py   # Pruebas de exportación de figuras y tablas
-└── assets/                       # Recursos gráficos de marca, tipografías e íconos SVG
+│   ├── test_export_proyecto.py   # Pruebas de exportación de figuras y tablas
+│   └── ...                       # Otras pruebas unitarias
+├── assets/                       # Recursos gráficos de marca e íconos SVG (assets/icons/)
+├── fonts/                        # Tipografías Plus Jakarta Sans, Space Grotesk y licencias OFL
+└── docs/ss/                      # Capturas de pantalla usadas en este README
 ```
 
 ---
@@ -223,6 +251,7 @@ Copyright (C) 2026 Onyx Lambda.
 
 Lumen se distribuye bajo la licencia **GNU Affero General Public License v3.0 (AGPL-3.0)**. Consulta el texto completo en [`LICENSE`](LICENSE).
 
-### Dependencias de terceros
+### Dependencias y recursos de terceros
 - **PyMuPDF (`pymupdf`):** doble licencia GNU AGPL-3.0 / comercial (Artifex Software).
 - **PySide6:** licencia LGPLv3 (enlazado dinámicamente) / GPLv2 / GPLv3 / comercial.
+- **Plus Jakarta Sans** y **Space Grotesk:** licencia SIL Open Font License 1.1 (ver `fonts/OFL-PlusJakartaSans.txt` y `fonts/OFL-SpaceGrotesk.txt`).

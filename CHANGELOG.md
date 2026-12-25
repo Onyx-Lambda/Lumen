@@ -4,6 +4,12 @@ Todos los cambios relevantes de **Lumen** se documentan en este archivo. El form
 
 ## [Sin publicar]
 
+## [0.2.3] - 2026-12-25
+
+### Corregido
+- **Selector de macros TikZ (`ui/tikz_panel.py`):** se amplía `maxVisibleItems` (`setMaxVisibleItems(min(len(etm.MACROS), 20))`) para mostrar las 11 macros sin ocultar `edgeworth_fpp_2d` bajo el scroll.
+- **Alineación con la paleta Lumen (`econ_tikz_macros.py`, `ui/tikz_panel.py`):** se reemplazan tonos verdes/turquesas heredados (`#0f766e`, `teal`, `viridis`, `cmap="cool"`, `#2C6E63`, `#4ECDC4`, `#58C792`) por la paleta oficial de Lumen (grafito, marfil, burdeos `#6E1423`/`#D06073`, azul pizarra y dorado/ámbar) en `LUMEN_THEMES`, definiciones `\definecolor`/`colormap={lumen}`, vista previa Matplotlib 2D/3D, botón **Insertar en editor** y badges.
+
 ### Agregado
 - **`VERSIONING.md`:** guía formal de versionado basada en SemVer 2.0.0 (equivalente al esquema original `vN.F.SC-betaA`).
 
