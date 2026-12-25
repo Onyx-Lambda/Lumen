@@ -2,6 +2,13 @@
 
 Todos los cambios relevantes de **Lumen** se documentan en este archivo. El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto sigue [Semantic Versioning 2.0.0](VERSIONING.md).
 
+
+## [0.2.5] - 2026-12-25
+
+### Añadido
+- Menú de instalación guiada en Windows desde el asistente inicial (`win_installer.py`, `ui/win_setup_dialog.py`, `ui/env_dialog.py`) según el perfil elegido (*Base*, *Escritura*, *Cuantitativo* y *Completo*), con ejecución en segundo plano (`QThread`), registro en vivo y re-detección automática.
+- Pruebas unitarias en `test/test_win_installer.py`.
+
 ## [0.2.4] - 2026-12-25
 
 ### Corregido
