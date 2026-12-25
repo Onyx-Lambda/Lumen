@@ -2,6 +2,25 @@
 
 Todos los cambios relevantes de **Lumen** se documentan en este archivo.
 
+## [0.2.0] - 2026-12-25
+
+### Agregado
+- **Diccionario offline (`Ctrl+Shift+D`) y botón de apoyo opcional:** consulta local de definiciones integrada en el lector (**Definir** en `AnnotBar`) y en la aplicación, más diálogo opcional de donaciones BTC/SOL en Ajustes (`bc7beec`).
+- **25 iconos SVG nuevos en `assets/icons/` (116 en total):** integrados con recoloreo dinámico en barra superior, pie lateral (`icon-only` 30×30), selector de ordenamiento, alternador de vista, filtros, IDE, Editor, `AnnotBar`, Ajustes y diálogo de apoyo (`ee0005e`).
+- **Acceso visible a respaldo:** botón **Exportar biblioteca…** dentro de **Configuración → Respaldo** con `export-library.svg` y *tooltip* sincronizado con el atajo activo (`ee0005e`).
+- **Nuevos pasos guiados en `ui/tour_catalog.py`:** `mw_settings_backup` (`settings_btn` / Respaldo) e `ide_tikz` (pestaña **Macros TikZ**), con cobertura ampliada en `test/test_tour_catalog.py` (`49f4886`).
+- **Suite de pruebas del exportador (`test/test_library_exporter.py`):** 14 pruebas unitarias puras (sin Qt ni PyMuPDF) para `library_exporter.py` y `export_library_bg`: bundle ligero, `.zip` portable, deduplicación y verificación SHA-256, portadas opcionales, copia consistente de SQLite, sanitización de fórmulas CSV, esquemas mínimos y cancelación limpia con borrado de `.zip` parcial (`f5e61ff`).
+
+### Cambiado
+- **Separación del triple choque de `Ctrl+Shift+E`:** editor integrado mantiene `Ctrl+Shift+E`, **Exportar biblioteca…** pasa a `Ctrl+Shift+B` y **Editor de texto…** en ventana aparte pasa a `Ctrl+Alt+E` (`ee0005e`).
+- **Iconografía del pie lateral:** `export_bib.svg` reemplazado por `file-bib.svg` en el botón `.bib` (`ee0005e`).
+- **Tutoriales y documentación:** actualización de descripciones/atajos en `ui/tour_catalog.py`, tabla completa de atajos en `README.md` y ruta de respaldo en `manual_de_uso_de_lumen.md`; actualización de `config.VERSION` de `0.2.0-beta.2` a `0.2.0`.
+- Consolida los cambios de `[0.2.0-beta]` y `[0.2.0-beta.2]` (panel de macros TikZ de economía, Edgeworth/FPP, paletas Lumen, migración a `pymupdf` y exportador local de biblioteca).
+
+### Verificado
+- Diccionario offline (**Definir** / `Ctrl+Shift+D`) probado en la interfaz.
+- Pruebas automatizadas: `python3 -m unittest discover -s test` (91 pruebas aprobadas).
+
 ## [0.2.0-beta.2] - 2026-12-25
 
 ### Cambios

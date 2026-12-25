@@ -175,7 +175,7 @@ Cada proyecto de tesis o artículo creado con Lumen es una carpeta independiente
 - Revisa `git status` antes de confirmar para evitar subir copias duplicadas de archivos de prueba.
 - Usa ramas por funcionalidad (ej. `feat/thesis-studio`, `feat/tikz-panel`), realiza commits descriptivos y verifica que CI pase antes de etiquetar un release.
 
-<!-- lumen-doc-v0.2.0-beta.2 -->
+<!-- lumen-doc-v0.2.0 -->
 ## Exportar la biblioteca y respaldar tus datos
 
 Puedes respaldar tu biblioteca local en cualquier momento desde **Configuración → Respaldo → Exportar biblioteca…** o pulsando **`Ctrl+Shift+B`**.
