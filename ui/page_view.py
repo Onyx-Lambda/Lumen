@@ -23,6 +23,7 @@ class AnnotBar(QFrame):
     noteClicked = Signal()
     copyClicked = Signal()
     deleteClicked = Signal()
+    defineClicked = Signal()
 
     def __init__(self, parent):
         super().__init__(parent)
@@ -72,6 +73,13 @@ class AnnotBar(QFrame):
         _make_action_btn("Copiar texto", "copy.svg", "⧉", lambda: self.copyClicked.emit())
         self.del_btn = _make_action_btn("Eliminar anotación", "delete.svg", "✕", lambda: self.deleteClicked.emit())
         self.set_theme("night")
+        self._define_btn = QToolButton()
+        self._define_btn.setText("Definir")
+        self._define_btn.setToolButtonStyle(Qt.ToolButtonTextOnly)
+        self._define_btn.setCursor(Qt.PointingHandCursor)
+        self._define_btn.setToolTip("Buscar selección en el diccionario offline")
+        self._define_btn.clicked.connect(self.defineClicked.emit)
+        lay.addWidget(self._define_btn)
         self.hide()
 
     def set_theme(self, theme: str):

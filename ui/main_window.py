@@ -957,6 +957,16 @@ class MainWindow(QMainWindow):
             f"Sin coincidencia local: {unmatched}",
         )
 
+    def open_dictionary_dialog(self, initial_term: str = "", book_path: str = ""):
+        from pathlib import Path as _Path
+        from ui.dictionary_dialog import open_dictionary_dialog as _open
+        db_path = _Path(self.store.db_path).with_name("dictionary.db")
+        return _open(self, db_path=db_path, initial_term=initial_term, book_path=book_path)
+
+    def open_support_dialog(self, parent=None):
+        from ui.support_dialog import open_support_dialog as _open
+        _open(self if parent is None else parent)
+
     def open_settings_dialog(self):
         """Ajustes generales: editor externo multiplataforma para .tex y motor LaTeX."""
         dlg = QDialog(self)
@@ -1096,6 +1106,50 @@ class MainWindow(QMainWindow):
         btns.rejected.connect(dlg.reject)
         form.addRow(btns)
 
+        from PySide6.QtCore import Qt as _QtDonate
+        from PySide6.QtWidgets import (
+            QBoxLayout as _QBoxLayout,
+            QDialogButtonBox as _QDialogButtonBox,
+            QFormLayout as _QFormLayout,
+            QGridLayout as _QGridLayout,
+            QHBoxLayout as _QHBoxLayout,
+            QPushButton as _QPushButton,
+            QSizePolicy as _QSizePolicy,
+        )
+        _btn_donate = _QPushButton("Donar", dlg)
+        _btn_donate.setObjectName("btn_donate")
+        _btn_donate.setCursor(_QtDonate.PointingHandCursor)
+        _btn_donate.setToolTip("Apoyar el desarrollo de Lumen (BTC / SOL)")
+        _btn_donate.setAutoDefault(False)
+        _btn_donate.setDefault(False)
+        _btn_donate.setSizePolicy(_QSizePolicy.Fixed, _QSizePolicy.Fixed)
+        _btn_donate.setStyleSheet("QPushButton { font-size: 11px; padding: 2px 10px; }")
+        _btn_donate.clicked.connect(lambda _checked=False, _p=dlg: self.open_support_dialog(_p))
+        _dlg_lay = dlg.layout()
+        _dlg_bb = dlg.findChild(_QDialogButtonBox)
+        if isinstance(_dlg_lay, _QBoxLayout) and _dlg_bb is not None and _dlg_lay.indexOf(_dlg_bb) >= 0:
+            _bb_idx = _dlg_lay.indexOf(_dlg_bb)
+            _dlg_lay.takeAt(_bb_idx)
+            _footer_row = _QHBoxLayout()
+            _footer_row.addWidget(_btn_donate)
+            _footer_row.addSpacing(8)
+            _footer_row.addWidget(_dlg_bb, 1)
+            _dlg_lay.insertLayout(_bb_idx, _footer_row)
+        elif isinstance(_dlg_lay, _QBoxLayout):
+            _don_row = _QHBoxLayout()
+            _don_row.addWidget(_btn_donate)
+            _don_row.addStretch(1)
+            _dlg_lay.addLayout(_don_row)
+        elif isinstance(_dlg_lay, _QFormLayout):
+            _don_row = _QHBoxLayout()
+            _don_row.addWidget(_btn_donate)
+            _don_row.addStretch(1)
+            _dlg_lay.addRow(_don_row)
+        elif isinstance(_dlg_lay, _QGridLayout):
+            _don_row = _QHBoxLayout()
+            _don_row.addWidget(_btn_donate)
+            _don_row.addStretch(1)
+            _dlg_lay.addLayout(_don_row, _dlg_lay.rowCount(), 0, 1, max(1, _dlg_lay.columnCount()))
         if dlg.exec() == QDialog.Accepted:
             self.settings.setValue("editor/command", ed_edit.text().strip())
             self.settings.setValue("tex/engine", tex_combo.currentText())
@@ -2024,6 +2078,7 @@ class MainWindow(QMainWindow):
         self.view.annotationClicked.connect(self._show_bar)
         self.view.barHide.connect(self.bar.hide)
         self.view.undoRequested.connect(self.undo_annotation)
+        self.bar.defineClicked.connect(self._define_bar_text)
         self.view.redoRequested.connect(self.redo_annotation)
         self.view.verticalScrollBar().valueChanged.connect(lambda _: self.bar.hide())
         self.bar.colorPicked.connect(self._bar_color)
@@ -2062,6 +2117,20 @@ class MainWindow(QMainWindow):
         self._bar_ann = ann
         kind = ann.kind if ann is not None else self._default_ann_kind()
         self.bar.show_at(pos, ann is not None, active_kind=kind)
+
+    def _define_bar_text(self):
+        """Abre el diccionario offline con el texto seleccionado o anotado."""
+        term = ""
+        bar_ann = getattr(self, "_bar_ann", None)
+        if bar_ann is not None:
+            for attr in ("text", "quote"):
+                val = getattr(bar_ann, attr, "")
+                if isinstance(val, str) and val.strip():
+                    term = val.strip()
+                    break
+        else:
+            term = (getattr(self.view, "sel_text", "") or "").strip()
+        self.open_dictionary_dialog(initial_term=term, book_path=str(self.path or ""))
 
     def _reload_annots(self):
         self.anns = []
@@ -2688,6 +2757,12 @@ class MainWindow(QMainWindow):
             lambda _checked=False: self.export_library_dialog()
         )
         self.addAction(self.act_export_library)
+        self.act_dictionary = QAction("Diccionario…", self)
+        self.act_dictionary.setShortcut("Ctrl+Shift+D")
+        self.act_dictionary.triggered.connect(
+            lambda _checked=False: self.open_dictionary_dialog()
+        )
+        self.addAction(self.act_dictionary)
 
         mb = self.menuWidget()
         if isinstance(mb, QMenuBar) and mb.actions():
@@ -2703,6 +2778,7 @@ class MainWindow(QMainWindow):
                 target = mb.addMenu("Herramientas")
             target.addAction(self.act_open_editor)
             target.addAction(self.act_export_library)
+            target.addAction(self.act_dictionary)
             return
 
         toolbars = self.findChildren(QToolBar)
@@ -2710,6 +2786,7 @@ class MainWindow(QMainWindow):
             toolbars[0].addSeparator()
             toolbars[0].addAction(self.act_open_editor)
             toolbars[0].addAction(self.act_export_library)
+            toolbars[0].addAction(self.act_dictionary)
 
     def export_library_dialog(self):
         """Abre un diálogo para exportar la biblioteca (ligera o .zip completo)."""
