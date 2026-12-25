@@ -889,6 +889,14 @@ def _load_qt_classes() -> dict[str, Any]:
             save_btn.setDefault(True)
             save_btn.clicked.connect(self._save_selected)
             row.addWidget(guide_btn)
+            self._win_install_btn = None
+            if sys.platform == "win32":
+                self._win_install_btn = QPushButton("Instalar perfil en Windows…")
+                self._win_install_btn.clicked.connect(self._open_win_installer)
+                row.addWidget(self._win_install_btn)
+                for _rb in self._radios.values():
+                    _rb.toggled.connect(self._sync_win_install_btn)
+                self._sync_win_install_btn()
             row.addStretch(1)
             row.addWidget(skip_btn)
             row.addWidget(save_btn)
@@ -947,6 +955,25 @@ def _load_qt_classes() -> dict[str, Any]:
                 return
             self._detect_lbl.setText(f"No se pudo completar la detección: {msg}")
             self._worker = None
+
+        def _sync_win_install_btn(self) -> None:
+            if self._win_install_btn is None:
+                return
+            prof = self._selected_profile()
+            is_base = prof == "base"
+            self._win_install_btn.setEnabled(not is_base)
+            self._win_install_btn.setToolTip(
+                "El perfil Base funciona sin descargas adicionales."
+                if is_base
+                else "Abre el asistente para instalar automáticamente lo que falte en Windows."
+            )
+
+        def _open_win_installer(self) -> None:
+            from ui.win_setup_dialog import open_windows_setup_dialog  # noqa: PLC0415
+
+            prof = self._selected_profile()
+            if open_windows_setup_dialog(self, prof, self._report):
+                self._start_probe()
 
         def _open_profile_guide(self) -> None:
             prof = self._selected_profile()
