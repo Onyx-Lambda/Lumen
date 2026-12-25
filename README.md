@@ -197,3 +197,13 @@ Lumen/
 ## Licencia
 
 Por definir. Añade un archivo `LICENSE` en la raíz del repositorio antes de publicar la versión estable.
+
+<!-- lumen-doc-v0.2.0-beta.2 -->
+## Exportación de biblioteca (v0.2.0-beta.2)
+
+Lumen incluye un exportador 100 % local (`library_exporter.py`) accesible desde **Exportar biblioteca…** o con el atajo **`Ctrl+Shift+E`**. Se ejecuta en segundo plano mediante `TaskWorker` (`export_library_bg`) sin bloquear la interfaz y admite cancelación limpia.
+
+- **Exportación ligera (carpeta):** genera `lumen_export_YYYYMMDD_HHMMSS/` con `manifest.json`, `library.json`, `library.csv` (con neutralización de fórmulas), `references.bib` (claves únicas y detección automática DOI/ISBN) y `notes/*.md` (metadatos, tareas, marcadores, subrayados con número de página y notas).
+- **Respaldo completo portable (`.zip`):** añade los archivos originales en `files/` deduplicados por SHA-256, verificación opcional de integridad, portadas personalizadas opcionales en `covers/` y copia consistente opcional de `library.db` mediante `conn.backup()`.
+- **Motor PDF (`pymupdf`):** los imports legacy `fitz` fueron migrados a `pymupdf` y `pdf_engine.py` centraliza el acceso a la librería.
+- **Verificación:** `python3 -m unittest discover -s test` (72 pruebas aprobadas en `v0.2.0-beta.2`).
