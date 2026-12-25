@@ -777,6 +777,8 @@ def _resolve_script_python() -> tuple[str | None, str | None]:  # [lumen-env-pha
     try:
         import env_manager as _em  # noqa: PLC0415
     except ImportError:
+        if getattr(sys, "frozen", False):
+            return None, "No se pudo cargar env_manager para resolver Python."
         return sys.executable, None
     cfg = _em.load_config()
     py_exe = _em.resolve_quant_python(cfg)

@@ -963,7 +963,11 @@ def _resolve_quant_python_with_source(
     managed_py = venv_python_path(managed_quant_venv_dir(data_dir), sys_platform=plat)
     managed_ok = _is_existing_file(managed_py) if plat == "win32" else _is_executable_file(managed_py)
 
-    cur_py = current_python if current_python is not None else sys.executable
+    cur_py = (
+        current_python
+        if current_python is not None
+        else (None if getattr(sys, "frozen", False) else sys.executable)
+    )
 
     def _find_system_python() -> str | None:
         if cur_py and Path(cur_py).name.lower().startswith("python"):
@@ -972,7 +976,7 @@ def _resolve_quant_python_with_source(
             hit = which(cmd)
             if hit:
                 return hit
-        return cur_py or None
+        return None
 
     if cfg.mode == "managed":
         if managed_ok:
