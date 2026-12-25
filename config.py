@@ -3,7 +3,7 @@ from __future__ import annotations
 
 
 APP = "Lumen"
-VERSION = "0.2.0"
+VERSION = "0.2.1"
 
 PDF_EXTS = {".pdf"}
 BOOK_EXTS = {".epub", ".mobi", ".fb2"}

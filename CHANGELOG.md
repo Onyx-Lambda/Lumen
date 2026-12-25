@@ -2,6 +2,14 @@
 
 Todos los cambios relevantes de **Lumen** se documentan en este archivo.
 
+## [0.2.1] - 2026-12-25
+
+### Corregido
+- **Iconos de marca (`assets/lumen_task.svg`, `assets/lumen_launcher.svg`):** separación visual correcta entre el isotipo con marco `#111214` (ventana/barra de tareas) y el busto transparente (barra lateral a `20×20`), evitando recorte o marco innecesario en tamaños pequeños.
+
+### Verificado
+- Pruebas automatizadas: `python3 -m unittest discover -s test` (91 pruebas aprobadas).
+
 ## [0.2.0] - 2026-12-25
 
 ### Agregado
