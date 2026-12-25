@@ -271,20 +271,26 @@ class Library(QWidget):
         self.bib_btn.setMenu(bib_menu)
 
         self.editor_btn = QToolButton()
-        self.editor_btn.setObjectName("sidebarTextBtn")
-        self.editor_btn.setText("Editor")
+        self.editor_btn.setObjectName("sidebarIconBtn")
+        self.editor_btn.setToolButtonStyle(Qt.ToolButtonIconOnly)
+        self.editor_btn.setIconSize(QSize(16, 16))
+        self.editor_btn.setFixedSize(30, 30)
         self.editor_btn.setToolTip("Abrir el editor de texto integrado de Lumen (Ctrl+Shift+E)")
         self.editor_btn.clicked.connect(self.openTexRequested)
 
         self.ide_btn = QToolButton()
-        self.ide_btn.setObjectName("sidebarTextBtn")
-        self.ide_btn.setText("IDE")
+        self.ide_btn.setObjectName("sidebarIconBtn")
+        self.ide_btn.setToolButtonStyle(Qt.ToolButtonIconOnly)
+        self.ide_btn.setIconSize(QSize(16, 16))
+        self.ide_btn.setFixedSize(30, 30)
         self.ide_btn.setToolTip("Abrir el IDE cuantitativo de Lumen (Ctrl+Shift+I)")
         self.ide_btn.clicked.connect(self.openIdeRequested)
 
         self.tex_btn = QToolButton()
-        self.tex_btn.setObjectName("sidebarTextBtn")
-        self.tex_btn.setText(".tex")
+        self.tex_btn.setObjectName("sidebarIconBtn")
+        self.tex_btn.setToolButtonStyle(Qt.ToolButtonIconOnly)
+        self.tex_btn.setIconSize(QSize(16, 16))
+        self.tex_btn.setFixedSize(30, 30)
         self.tex_btn.setToolTip("Compilar un archivo .tex a PDF")
         self.tex_btn.clicked.connect(self.compileTexRequested)
 
@@ -316,6 +322,10 @@ class Library(QWidget):
 
         self.sort = QComboBox()
         self.sort.addItems(["Recientes", "Título", "Autor", "Añadidos"])
+        self.sort.setIconSize(QSize(14, 14))
+        _sort_theme = getattr(self, "_theme", "night")
+        for _si in range(self.sort.count()):
+            self.sort.setItemIcon(_si, load_icon("sort.svg", _sort_theme))
 
         b_search = QToolButton()
         b_search.setObjectName("iconToolBtn")
@@ -347,6 +357,8 @@ class Library(QWidget):
         self.btn_mode_cards = QToolButton()
         self.btn_mode_cards.setObjectName("viewModeBtn")
         self.btn_mode_cards.setText("Tarjetas")
+        self.btn_mode_cards.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+        self.btn_mode_cards.setIconSize(QSize(14, 14))
         self.btn_mode_cards.setCheckable(True)
         self.btn_mode_cards.setChecked(self._view_mode == "cards")
         self.btn_mode_cards.clicked.connect(lambda: self.set_view_mode("cards"))
@@ -354,6 +366,8 @@ class Library(QWidget):
         self.btn_mode_covers = QToolButton()
         self.btn_mode_covers.setObjectName("viewModeBtn")
         self.btn_mode_covers.setText("Portadas")
+        self.btn_mode_covers.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+        self.btn_mode_covers.setIconSize(QSize(14, 14))
         self.btn_mode_covers.setCheckable(True)
         self.btn_mode_covers.setChecked(self._view_mode == "covers")
         self.btn_mode_covers.clicked.connect(lambda: self.set_view_mode("covers"))
@@ -380,7 +394,12 @@ class Library(QWidget):
         self._icon_btns = [
             (b_search, "search_library.svg"),
             (b_study, "study_review.svg"),
-            (self.bib_btn, "export_bib.svg"),
+            (self.bib_btn, "file-bib.svg"),
+            (self.editor_btn, "editor.svg"),
+            (self.ide_btn, "ide.svg"),
+            (self.tex_btn, "file-tex.svg"),
+            (self.btn_mode_cards, "layout-grid.svg"),
+            (self.btn_mode_covers, "view-covers.svg"),
         ]
         self._icon_acts = [
             (self.act_add_files, "add_files.svg"),
@@ -441,6 +460,12 @@ class Library(QWidget):
             self._type_group.addButton(btn)
             chip_lay.addWidget(btn)
             self._type_buttons[key] = btn
+            btn.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+            btn.setIconSize(QSize(13, 13))
+            _chip_svg = {"all": "library.svg", "pdf": "file-pdf.svg", "tex": "file-tex.svg", "pending": "clock.svg", "books": "book-open.svg", "other": "files.svg"}.get(key)
+            if _chip_svg:
+                self._icon_btns.append((btn, _chip_svg))
+                btn.setIcon(load_icon(_chip_svg, getattr(self, "_theme", "night")))
 
         header_row = QHBoxLayout()
         header_row.setContentsMargins(0, 4, 0, 2)
@@ -793,12 +818,16 @@ class Library(QWidget):
             self._cover_queued.clear()
             self._model.clear_view_caches()
         self.list.viewport().update()
+        if getattr(self, "sort", None) is not None:
+            for _si in range(self.sort.count()):
+                self.sort.setItemIcon(_si, load_icon("sort.svg", theme))
 
     # --- filtros ---
     def rebuild_filters(self):
         self.filters.clear()
         it_all = QTreeWidgetItem(["Todos los libros"])
         it_all.setData(0, Qt.UserRole, self.FILTER_ALL)
+        it_all.setIcon(0, load_icon("library.svg", self._theme))
         self.filters.addTopLevelItem(it_all)
 
         it_pending = QTreeWidgetItem(["Pendientes de tarea"])
@@ -833,6 +862,9 @@ class Library(QWidget):
         def group(label, kind, values):
             nonlocal selected_item
             parent = QTreeWidgetItem([label])
+            _grp_svg = {"materias": "subject.svg", "semestres": "semester.svg", "etiquetas": "tag.svg"}.get((label or "").strip().lower()) or {"subject": "subject.svg", "semester": "semester.svg", "tag": "tag.svg"}.get(str(kind).strip().lower())
+            if _grp_svg:
+                parent.setIcon(0, load_icon(_grp_svg, self._theme))
             parent.setData(0, Qt.UserRole, None)
             for v in values:
                 child = QTreeWidgetItem([v])

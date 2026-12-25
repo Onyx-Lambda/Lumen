@@ -300,6 +300,29 @@ class MainWindow(QMainWindow):
         self.bar.set_theme(theme)
         for idx, svg in enumerate(("toc_index.svg", "bookmark.svg", "search_library.svg", "annotations.svg")):
             self.tabs.setTabIcon(idx, load_icon(svg, theme))
+        from PySide6.QtCore import QSize as _NavQSize, Qt as _NavQt
+        for _attr, _svg in (
+            ("_nav_reader", "reader.svg"),
+            ("_nav_editor", "latex.svg"),
+            ("_nav_ide", "ide.svg"),
+            ("_nav_projects", "projects.svg"),
+            ("_nav_library", "library.svg"),
+            ("_nav_present", "presentation.svg"),
+        ):
+            _w = getattr(self, _attr, None)
+            if _w is not None:
+                _w.setToolButtonStyle(_NavQt.ToolButtonTextBesideIcon)
+                _w.setIconSize(_NavQSize(15, 15))
+                _w.setIcon(load_icon(_svg, theme))
+        for _attr, _svg in (
+            ("act_dictionary", "dictionary.svg"),
+            ("act_export_library", "export-library.svg"),
+        ):
+            _a = getattr(self, _attr, None)
+            if _a is not None:
+                _a.setIcon(load_icon(_svg, theme))
+        if getattr(self, "_btn_help", None) is not None:
+            self._btn_help.setIcon(load_icon("help-circle.svg", theme))  # ("_btn_help", "help-circle.svg")
 
     def show_study_review(self):
         dlg = StudyReviewDialog(self, self.store)
@@ -1066,6 +1089,11 @@ class MainWindow(QMainWindow):
         env_btn = QPushButton("Entorno y motores…")
         wizard_btn = QPushButton("Asistente inicial…")
         tour_btn = QPushButton("Guía y tutorial…")
+        from PySide6.QtCore import QSize as _SetQSize
+        _set_theme = getattr(getattr(self, "library", None), "_theme", None) or ("night" if dlg.palette().color(dlg.backgroundRole()).lightness() < 128 else "day")
+        for _sb, _ssvg in ((env_btn, "env-engines.svg"), (wizard_btn, "wizard.svg"), (tour_btn, "book-open.svg")):
+            _sb.setIconSize(_SetQSize(15, 15))
+            _sb.setIcon(load_icon(_ssvg, _set_theme))
         tour_btn.clicked.connect(lambda: (dlg.accept(), self.open_button_guide()))
 
         def _open_env_mgr():
@@ -1093,6 +1121,13 @@ class MainWindow(QMainWindow):
         form.addRow("Motor LaTeX:", tex_combo)
         form.addRow("", tex_info)
         form.addRow("Entorno:", env_row)
+        export_lib_btn = QPushButton("Exportar biblioteca…")
+        _exp_sc = self.act_export_library.shortcut().toString() if hasattr(self, "act_export_library") else ""
+        export_lib_btn.setToolTip("Exportar respaldo ligero (carpeta) o completo (.zip)" + (f" ({_exp_sc})" if _exp_sc else ""))
+        export_lib_btn.setIconSize(_SetQSize(15, 15))
+        export_lib_btn.setIcon(load_icon("export-library.svg", _set_theme))
+        export_lib_btn.clicked.connect(lambda: (dlg.accept(), self.export_library_dialog()))
+        form.addRow("Respaldo", export_lib_btn)
 
         btns = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
         save_btn = btns.button(QDialogButtonBox.Save)
@@ -1124,6 +1159,10 @@ class MainWindow(QMainWindow):
         _btn_donate.setDefault(False)
         _btn_donate.setSizePolicy(_QSizePolicy.Fixed, _QSizePolicy.Fixed)
         _btn_donate.setStyleSheet("QPushButton { font-size: 11px; padding: 2px 10px; }")
+        from PySide6.QtCore import QSize as _DonQSize
+        _don_theme = getattr(getattr(self, "library", None), "_theme", None) or ("night" if dlg.palette().color(dlg.backgroundRole()).lightness() < 128 else "day")
+        _btn_donate.setIconSize(_DonQSize(14, 14))
+        _btn_donate.setIcon(load_icon("heart.svg", _don_theme))
         _btn_donate.clicked.connect(lambda _checked=False, _p=dlg: self.open_support_dialog(_p))
         _dlg_lay = dlg.layout()
         _dlg_bb = dlg.findChild(_QDialogButtonBox)
@@ -2741,10 +2780,10 @@ class MainWindow(QMainWindow):
         if hasattr(self, "act_open_editor"):
             return
         self.act_open_editor = QAction("Editor de texto…", self)
-        self.act_open_editor.setShortcut(QKeySequence("Ctrl+Shift+E"))
+        self.act_open_editor.setShortcut(QKeySequence("Ctrl+Alt+E"))
         self.act_open_editor.setShortcutContext(Qt.ShortcutContext.WindowShortcut)
         self.act_open_editor.setToolTip(
-            "Abrir el editor de texto ligero en una ventana aparte (Ctrl+Shift+E)"
+            "Abrir el editor de texto ligero en una ventana aparte (Ctrl+Alt+E)"
         )
         self.act_open_editor.triggered.connect(
             lambda _checked=False: self.open_text_editor()
@@ -2752,17 +2791,19 @@ class MainWindow(QMainWindow):
         self.addAction(self.act_open_editor)
         from PySide6.QtGui import QAction as _QAction
         self.act_export_library = _QAction("Exportar biblioteca…", self)
-        self.act_export_library.setShortcut("Ctrl+Shift+E")
+        self.act_export_library.setShortcut("Ctrl+Shift+B")
         self.act_export_library.triggered.connect(
             lambda _checked=False: self.export_library_dialog()
         )
         self.addAction(self.act_export_library)
+        self.act_export_library.setIcon(load_icon("export-library.svg", getattr(getattr(self, "library", None), "_theme", None) or "night"))
         self.act_dictionary = QAction("Diccionario…", self)
         self.act_dictionary.setShortcut("Ctrl+Shift+D")
         self.act_dictionary.triggered.connect(
             lambda _checked=False: self.open_dictionary_dialog()
         )
         self.addAction(self.act_dictionary)
+        self.act_dictionary.setIcon(load_icon("dictionary.svg", getattr(getattr(self, "library", None), "_theme", None) or "night"))
 
         mb = self.menuWidget()
         if isinstance(mb, QMenuBar) and mb.actions():
@@ -3089,6 +3130,10 @@ class MainWindow(QMainWindow):
         self._btn_help.setText("?")
         self._btn_help.setToolTip("Tutorial guiado y guía de botones (F1)")
         self._btn_help.setPopupMode(_QToolButton.InstantPopup)
+        from PySide6.QtCore import QSize as _MwHelpQSize, Qt as _MwHelpQt
+        self._btn_help.setToolButtonStyle(_MwHelpQt.ToolButtonIconOnly)
+        self._btn_help.setIconSize(_MwHelpQSize(15, 15))
+        self._btn_help.setIcon(load_icon("help-circle.svg", getattr(getattr(self, "library", None), "_theme", None) or "night"))
         help_menu = _QMenu(self._btn_help)
         help_menu.addAction(self._act_start_tour)
         help_menu.addAction(self.act_help_guide)

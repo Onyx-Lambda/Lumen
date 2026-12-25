@@ -178,7 +178,7 @@ Cada proyecto de tesis o artículo creado con Lumen es una carpeta independiente
 <!-- lumen-doc-v0.2.0-beta.2 -->
 ## Exportar la biblioteca y respaldar tus datos
 
-Puedes respaldar tu biblioteca local en cualquier momento desde **Exportar biblioteca…** (menú **Herramientas** / **Archivo** o barra de herramientas) o pulsando **`Ctrl+Shift+E`**.
+Puedes respaldar tu biblioteca local en cualquier momento desde **Configuración → Respaldo → Exportar biblioteca…** o pulsando **`Ctrl+Shift+B`**.
 
 1. **Elige el modo de exportación:**
    - **Exportación ligera (carpeta):** guarda solo metadatos, marcadores, subrayados, notas y citas en una subcarpeta `lumen_export_YYYYMMDD_HHMMSS/`.

@@ -72,14 +72,15 @@ class AnnotBar(QFrame):
         _make_action_btn("Añadir o editar nota", "note_latex.svg", "✎", lambda: self.noteClicked.emit())
         _make_action_btn("Copiar texto", "copy.svg", "⧉", lambda: self.copyClicked.emit())
         self.del_btn = _make_action_btn("Eliminar anotación", "delete.svg", "✕", lambda: self.deleteClicked.emit())
-        self.set_theme("night")
         self._define_btn = QToolButton()
         self._define_btn.setText("Definir")
-        self._define_btn.setToolButtonStyle(Qt.ToolButtonTextOnly)
+        self._define_btn.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+        self._define_btn.setIconSize(QSize(14, 14))
         self._define_btn.setCursor(Qt.PointingHandCursor)
         self._define_btn.setToolTip("Buscar selección en el diccionario offline")
         self._define_btn.clicked.connect(self.defineClicked.emit)
         lay.addWidget(self._define_btn)
+        self.set_theme("night")
         self.hide()
 
     def set_theme(self, theme: str):
@@ -87,6 +88,8 @@ class AnnotBar(QFrame):
             ic = load_icon(svg, theme)
             btn.setIcon(ic)
             btn.setText("" if not ic.isNull() else fallback)
+        if hasattr(self, "_define_btn"):
+            self._define_btn.setIcon(load_icon("dictionary.svg", theme))
 
     def show_at(self, pos: QPoint, existing: bool, active_kind: str = "highlight"):
         par = self.parentWidget()

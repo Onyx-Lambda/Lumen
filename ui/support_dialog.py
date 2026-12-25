@@ -61,7 +61,19 @@ def open_support_dialog(parent=None) -> None:
             f"<b>{w.label}</b> — <span style='color:#6b7280;'>{w.network} "
             "(verifica la red antes de enviar)</span>"
         )
-        layout.addWidget(header)
+        from PySide6.QtCore import QSize as _SupQSize
+        from PySide6.QtWidgets import QHBoxLayout as _SupQHBox
+        from theme import load_icon as _load_sup_icon
+        _sup_theme = "night" if dlg.palette().color(dlg.backgroundRole()).lightness() < 128 else "day"
+        _coin_svg = {"btc": "btc.svg", "sol": "sol.svg"}.get(getattr(w, "key", ""), "")
+        _hdr_row = _SupQHBox()
+        _hdr_row.setSpacing(6)
+        if _coin_svg:
+            _coin_lbl = QLabel()
+            _coin_lbl.setPixmap(_load_sup_icon(_coin_svg, _sup_theme).pixmap(_SupQSize(18, 18)))
+            _hdr_row.addWidget(_coin_lbl)
+        _hdr_row.addWidget(header, 1)
+        layout.addLayout(_hdr_row)
 
         row = QHBoxLayout()
         field = QLineEdit()

@@ -2922,6 +2922,12 @@ class EditorWindow(QMainWindow):
             btn.setText("?")
             btn.setToolTip("Tutorial del editor y guía de botones (F1)")
             btn.setPopupMode(_QToolButton.ToolButtonPopupMode.InstantPopup)
+            from PySide6.QtCore import QSize as _EdHelpQSize, Qt as _EdHelpQt
+            from theme import load_icon as _load_ed_help_icon
+            _ed_theme = getattr(self, "_theme", None) or getattr(getattr(self.parent(), "library", None), "_theme", None) or ("night" if self.palette().color(self.backgroundRole()).lightness() < 128 else "day")
+            btn.setToolButtonStyle(_EdHelpQt.ToolButtonStyle.ToolButtonIconOnly)
+            btn.setIconSize(_EdHelpQSize(16, 16))
+            btn.setIcon(_load_ed_help_icon("help-circle.svg", _ed_theme))
             menu = _QMenu(btn)
             menu.addAction(act_ed_tour)
             menu.addAction(self._act_guide)

@@ -1060,17 +1060,23 @@ class QuantIdeWindow(QMainWindow):
         tb.setFloatable(False)
         self.addToolBar(tb)
 
+        from PySide6.QtCore import QSize as _IdeQSize
+        from theme import load_icon as _load_ide_icon
+        _ide_theme = getattr(self, "_theme", None) or getattr(getattr(self.parent(), "library", None), "_theme", None) or ("night" if self.palette().color(self.backgroundRole()).lightness() < 128 else "day")
         act_new = QAction("Nuevo", self)
+        act_new.setIcon(_load_ide_icon("file-plus.svg", _ide_theme))
         act_new.setShortcut(QKeySequence.StandardKey.New)
         act_new.triggered.connect(self._new_file)
         tb.addAction(act_new)
 
         act_open = QAction("Abrir…", self)
+        act_open.setIcon(_load_ide_icon("folder-open.svg", _ide_theme))
         act_open.setShortcut(QKeySequence.StandardKey.Open)
         act_open.triggered.connect(self._open_dialog)
         tb.addAction(act_open)
 
         act_save = self._act_save = QAction("Guardar", self)
+        act_save.setIcon(_load_ide_icon("save.svg", _ide_theme))
         act_save.setShortcut(QKeySequence.StandardKey.Save)
         act_save.triggered.connect(lambda: self._save_file(save_as=False))
         tb.addAction(act_save)
@@ -1079,6 +1085,7 @@ class QuantIdeWindow(QMainWindow):
 
         self.tpl_combo = QComboBox()
         self.tpl_combo.addItem("Plantillas economía…", "")
+        self.tpl_combo.setItemIcon(0, _load_ide_icon("templates.svg", _ide_theme))
         for name in ECONOMICS_TEMPLATES:
             self.tpl_combo.addItem(name, name)
         self.tpl_combo.currentIndexChanged.connect(self._apply_template)
@@ -1087,10 +1094,12 @@ class QuantIdeWindow(QMainWindow):
         tb.addSeparator()
 
         self.act_run = QAction("Ejecutar (F5)", self)
+        self.act_run.setIcon(_load_ide_icon("play.svg", _ide_theme))
         self.act_run.triggered.connect(self.run_script)
         tb.addAction(self.act_run)
 
         self.act_stop = QAction("Detener", self)
+        self.act_stop.setIcon(_load_ide_icon("square.svg", _ide_theme))
         self.act_stop.setEnabled(False)
         self.act_stop.triggered.connect(self.stop_script)
         tb.addAction(self.act_stop)
@@ -1112,6 +1121,12 @@ class QuantIdeWindow(QMainWindow):
         self._btn_help.setText("?")
         self._btn_help.setToolTip("Tutorial del IDE y guía de botones (F1)")
         self._btn_help.setPopupMode(_QToolButton.ToolButtonPopupMode.InstantPopup)
+        from PySide6.QtCore import QSize as _IdeHelpQSize, Qt as _IdeHelpQt
+        from theme import load_icon as _load_ide_help_icon
+        _ih_theme = getattr(self, "_theme", None) or getattr(getattr(self.parent(), "library", None), "_theme", None) or ("night" if self.palette().color(self.backgroundRole()).lightness() < 128 else "day")
+        self._btn_help.setToolButtonStyle(_IdeHelpQt.ToolButtonStyle.ToolButtonIconOnly)
+        self._btn_help.setIconSize(_IdeHelpQSize(16, 16))
+        self._btn_help.setIcon(_load_ide_help_icon("help-circle.svg", _ih_theme))
         _help_menu = _QMenu(self._btn_help)
         _help_menu.addAction(_act_ide_tour)
         _help_menu.addAction(self._act_guide)
@@ -1140,6 +1155,8 @@ class QuantIdeWindow(QMainWindow):
         self.console.setFont(mono)
         self.run_meta_lbl = QLabel("Listo.")
         self.b_table_export = QPushButton("Tabla → proyecto…")
+        self.b_table_export.setIconSize(_IdeQSize(15, 15))
+        self.b_table_export.setIcon(_load_ide_icon("table-export.svg", _ide_theme))
         self.b_table_export.setToolTip(
             "Convierte la selección o salida (CSV/TSV/tabular) en tablas/<nombre>.tex"
         )
@@ -1151,6 +1168,8 @@ class QuantIdeWindow(QMainWindow):
         c_lay.addWidget(self.console, 1)
         c_lay.addLayout(c_foot)
         self.tabs.addTab(console_w, "Consola")
+        self.tabs.setIconSize(_IdeQSize(15, 15))
+        self.tabs.setTabIcon(self.tabs.indexOf(console_w), _load_ide_icon("console.svg", _ide_theme))
 
         # 2. Simbólico (SymPy)
         sym_w = QWidget()
@@ -1198,6 +1217,7 @@ class QuantIdeWindow(QMainWindow):
         s_lay.addWidget(self.sym_preview)
         s_lay.addWidget(self.sym_out, 1)
         self.tabs.addTab(sym_w, "Simbólico")
+        self.tabs.setTabIcon(self.tabs.indexOf(sym_w), _load_ide_icon("symbolic.svg", _ide_theme))
 
         # 3. Gráficas
         plot_w = QWidget()
@@ -1208,6 +1228,8 @@ class QuantIdeWindow(QMainWindow):
         self.b_plot_next = QPushButton("Siguiente")
         self.plot_info_lbl = QLabel("Sin gráficas todavía.")
         self.b_plot_save = QPushButton("Guardar PNG…")
+        self.b_plot_save.setIconSize(_IdeQSize(15, 15))
+        self.b_plot_save.setIcon(_load_ide_icon("save.svg", _ide_theme))
         self.b_plot_export = QPushButton("Enviar al proyecto…")
         self.b_plot_export.setToolTip(
             r"Guarda la gráfica en <proyecto>/figuras/ (.pdf vectorial o .png) y genera \begin{figure}"
@@ -1232,6 +1254,7 @@ class QuantIdeWindow(QMainWindow):
         p_lay.addLayout(p_bar)
         p_lay.addWidget(scroll, 1)
         self.tabs.addTab(plot_w, "Gráficas")
+        self.tabs.setTabIcon(self.tabs.indexOf(plot_w), _load_ide_icon("chart.svg", _ide_theme))
 
         # 4. LaTeX acumulado
         tex_w = QWidget()
@@ -1260,6 +1283,7 @@ class QuantIdeWindow(QMainWindow):
             self.tikz_panel = TikzEconomyPanel(parent=self)
             self.tikz_panel.insert_requested.connect(self._on_insert_tikz)
             self.tabs.addTab(self.tikz_panel, "Macros TikZ")
+            self.tabs.setTabIcon(self.tabs.indexOf(self.tikz_panel), _load_ide_icon("tikz.svg", _ide_theme))
             self._sync_tikz_theme()
             self._tikz_combo_seen = getattr(self.tikz_panel, "_lumen_theme_combo", None) is not None
             if hasattr(self.tikz_panel, "_macro_combo"):
@@ -1269,6 +1293,7 @@ class QuantIdeWindow(QMainWindow):
             _tikz_err = _TikzQLabel(f"No se pudo cargar Macros TikZ:\n{_tikz_ex}")
             _tikz_err.setWordWrap(True)
             self.tabs.addTab(_tikz_err, "Macros TikZ")
+            self.tabs.setTabIcon(self.tabs.indexOf(_tikz_err), _load_ide_icon("tikz.svg", _ide_theme))
 
         split = QSplitter(Qt.Orientation.Horizontal)
         split.addWidget(self.editor)
