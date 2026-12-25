@@ -5,7 +5,7 @@ import hashlib
 import urllib.request
 from pathlib import Path
 
-import pymupdf as fitz
+import pymupdf
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPixmap
 
@@ -57,10 +57,10 @@ def make_cover(path: str, title: str, custom_cover: str = "") -> QPixmap:
         doc = None
         try:
             COVERS.mkdir(parents=True, exist_ok=True)
-            doc = fitz.open(path)
+            doc = pymupdf.open(path)
             page = doc.load_page(0)
             s = 320 / max(page.rect.width, 1)
-            pix = page.get_pixmap(matrix=fitz.Matrix(s, s), alpha=False)
+            pix = page.get_pixmap(matrix=pymupdf.Matrix(s, s), alpha=False)
             fd, tmp_name = _tempfile.mkstemp(prefix=".cover_", suffix=".png", dir=str(COVERS))
             _os.close(fd)
             tmp_cover = Path(tmp_name)
@@ -95,7 +95,7 @@ def make_cover(path: str, title: str, custom_cover: str = "") -> QPixmap:
 def detect_identifier_in_doc(path: str, max_pages: int = 4) -> str:
     """Busca el primer DOI, o ISBN con dígito de control válido, en las primeras páginas."""
     try:
-        doc = fitz.open(path)
+        doc = pymupdf.open(path)
     except Exception:
         return ""
     try:

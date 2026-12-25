@@ -7,7 +7,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-import pymupdf as fitz
+import pymupdf
 
 import env_manager  # [lumen-env-phase2]
 
@@ -54,15 +54,15 @@ def ocr_pdf_to_file(src_path: str, dst_path: str, lang: str = "spa+eng",
     src = None
     out = None
     try:
-        src = fitz.open(src_path)
-        out = fitz.open()
+        src = pymupdf.open(src_path)
+        out = pymupdf.open()
         n = src.page_count
         for i in range(n):
             page = src.load_page(i)
             pix = page.get_pixmap(dpi=dpi, alpha=False)
             pdf_bytes = pix.pdfocr_tobytes(language=lang)
             pix = None
-            part = fitz.open("pdf", pdf_bytes)
+            part = pymupdf.open("pdf", pdf_bytes)
             try:
                 out.insert_pdf(part)
             finally:
@@ -94,11 +94,11 @@ def ocr_pdf_to_file(src_path: str, dst_path: str, lang: str = "spa+eng",
 def find_tessdata() -> tuple[str | None, list[str]]:
     candidates = []
     try:
-        td = fitz.get_tessdata()
+        td = pymupdf.get_tessdata()
         if td:
             candidates.append(td)
     except Exception:
-        logging.getLogger("lumen.ocr").debug("fitz.get_tessdata() falló", exc_info=True)
+        logging.getLogger("lumen.ocr").debug("pymupdf.get_tessdata() falló", exc_info=True)
     if os.environ.get("TESSDATA_PREFIX"):
         candidates.append(os.environ["TESSDATA_PREFIX"])
     cfg = env_manager.load_config()

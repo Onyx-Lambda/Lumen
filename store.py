@@ -6,7 +6,7 @@ import sqlite3
 import time
 from pathlib import Path
 
-import pymupdf as fitz
+import pymupdf
 
 from annotations import spans_to_json
 from paths import DATA
@@ -26,7 +26,8 @@ class Store:
     """Biblioteca, progreso de lectura y marcadores en SQLite."""
 
     def __init__(self):
-        self.db = sqlite3.connect(DATA / "library.db")
+        self.db_path = DATA / "library.db"
+        self.db = sqlite3.connect(self.db_path)
         self.db.execute("PRAGMA journal_mode=WAL;")
         self.db.execute("PRAGMA busy_timeout=5000;")
         self.db.execute("PRAGMA foreign_keys=ON;")
@@ -127,7 +128,7 @@ class Store:
         llama tras cada página para refrescar la interfaz."""
         table = "fts_pages" if self.fts else "plain_pages"
         try:  # [lumen-hardening-4b]
-            doc = fitz.open(path)
+            doc = pymupdf.open(path)
         except Exception:
             return 0
         try:

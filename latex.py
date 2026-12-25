@@ -13,7 +13,7 @@ import threading
 from collections import OrderedDict
 from pathlib import Path
 
-import pymupdf as fitz
+import pymupdf
 
 import env_manager  # [lumen-env-phase2]
 from lumen_core import split_math
@@ -122,9 +122,9 @@ def _render_latex_via_engine(expr: str, display: bool, engine: str, fg_color: st
             pdf_path = workdir / "formula.pdf"
             if res.returncode != 0 or not pdf_path.exists():
                 return None
-            doc = fitz.open(str(pdf_path))
+            doc = pymupdf.open(str(pdf_path))
             try:
-                pix = doc.load_page(0).get_pixmap(matrix=fitz.Matrix(3, 3), alpha=True)
+                pix = doc.load_page(0).get_pixmap(matrix=pymupdf.Matrix(3, 3), alpha=True)
                 png_bytes = pix.tobytes("png")
             finally:
                 doc.close()

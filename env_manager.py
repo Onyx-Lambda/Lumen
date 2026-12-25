@@ -72,7 +72,7 @@ OCR_REQUIRED_LANGS: tuple[str, ...] = ("spa", "eng")
 
 # Mapeo de nombres de paquete PyPI -> nombre de módulo importable en find_spec
 PYPI_TO_IMPORT: dict[str, str] = {
-    "pymupdf": "fitz",
+    "pymupdf": "pymupdf",
     "pyside6": "PySide6",
     "scikit-learn": "sklearn",
     "scikit-image": "skimage",

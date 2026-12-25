@@ -12,7 +12,7 @@ from pathlib import Path
 import sys
 import time
 
-import pymupdf as fitz
+import pymupdf
 from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (
     QColor,
@@ -157,7 +157,7 @@ def _prune_laser_trail(
 
 
 def _render_fitz_page(
-    doc: fitz.Document,
+    doc: pymupdf.Document,
     page_index: int,
     max_w_px: int,
     max_h_px: int,
@@ -172,8 +172,8 @@ def _render_fitz_page(
     max_scale = min(6.0, max_side_px / max(pw, ph))
     scale = max(0.05, min(scale, max_scale))
     pix = page.get_pixmap(
-        matrix=fitz.Matrix(scale, scale),
-        colorspace=fitz.csRGB,
+        matrix=pymupdf.Matrix(scale, scale),
+        colorspace=pymupdf.csRGB,
         alpha=False,
     )
     if pix.width <= 0 or pix.height <= 0:
@@ -367,7 +367,7 @@ class _SlideGridOverlay(QWidget):
         lay.addLayout(hdr)
         lay.addWidget(self.list_w, 1)
 
-    def _init_items(self, doc: fitz.Document) -> None:
+    def _init_items(self, doc: pymupdf.Document) -> None:
         self.list_w.clear()
         self._loaded_set.clear()
         for i in range(doc.page_count):
@@ -557,14 +557,14 @@ class PresentationWindow(QWidget):
         super().__init__(None)
         self.path = str(Path(path).resolve())
         self._source_parent = parent
-        self._doc: fitz.Document | None = None
+        self._doc: pymupdf.Document | None = None
         self._page_count = 0
         self.current_page = 0
         self._page_size: tuple[float, float] = (1280.0, 720.0)
         self._emitted_finish = False
         self._hud_stacked: bool | None = None
 
-        doc = fitz.open(self.path)  # [lumen-hardening-4c]
+        doc = pymupdf.open(self.path)  # [lumen-hardening-4c]
         try:
             if doc.needs_pass and not doc.authenticate(password or ""):
                 raise RuntimeError("El PDF requiere contraseña para abrirse en modo presentación.")

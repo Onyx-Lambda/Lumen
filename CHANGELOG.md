@@ -2,6 +2,15 @@
 
 Todos los cambios relevantes de **Lumen** se documentan en este archivo.
 
+## [0.2.0-beta.2] - 2026-12-25
+
+### Cambios
+- Migración completa de imports y alias legacy `fitz` a `pymupdf` (incluye `ui/tikz_panel.py`, `env_manager.py` y `test/test_env_manager.py`).
+- Nuevo módulo `pdf_engine.py` para centralizar la importación de `pymupdf`.
+- Nuevo exportador local de biblioteca (`library_exporter.py`): carpeta ligera (JSON, CSV, Markdown, BibTeX) y respaldo completo `.zip` portable con deduplicación SHA-256, portadas opcionales y copia consistente de SQLite.
+- Integración en segundo plano con `TaskWorker` (`export_library_bg`), acción en el menú/barra (`Ctrl+Shift+E`) y cierre limpio del diálogo al cancelar (`worker.finished.connect(_cleanup)`).
+- Actualización de `config.VERSION` de `0.1.1-beta` a `0.2.0-beta.2`.
+
 ## [0.2.0-beta] - 2026-12-24
 
 ### Agregado

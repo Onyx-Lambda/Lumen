@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 
-import pymupdf as fitz
+import pymupdf
 
 
 COLORS = {
@@ -16,7 +16,7 @@ COLOR_NAMES = {"yellow": "Amarillo", "green": "Verde", "blue": "Azul",
                "pink": "Rosa", "orange": "Naranja"}
 
 def union_rect(a, b):
-    return fitz.Rect(min(a.x0, b.x0), min(a.y0, b.y0), max(a.x1, b.x1), max(a.y1, b.y1))
+    return pymupdf.Rect(min(a.x0, b.x0), min(a.y0, b.y0), max(a.x1, b.x1), max(a.y1, b.y1))
 
 def join_words(words):
     out = ""
@@ -32,7 +32,7 @@ def spans_to_json(spans):
 
 def spans_from_json(text):
     try:
-        return {int(p): [fitz.Rect(*t) for t in rs] for p, rs in json.loads(text or "{}").items()}
+        return {int(p): [pymupdf.Rect(*t) for t in rs] for p, rs in json.loads(text or "{}").items()}
     except Exception:
         return {}
 

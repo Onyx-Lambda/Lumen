@@ -45,11 +45,11 @@ except Exception:
     _HAS_MPL = False
 
 try:
-    import fitz
+    import pymupdf
     from PySide6.QtGui import QImage, QPixmap
     _HAS_FITZ = True
 except Exception:
-    fitz = None  # type: ignore[assignment]
+    pymupdf = None  # type: ignore[assignment]
     _HAS_FITZ = False
 
 try:
@@ -1252,7 +1252,7 @@ class TikzEconomyPanel(QWidget):
             if self._svg_widget is not None:
                 self._svg_widget.setVisible(False)
             self._tex_img_lbl.setVisible(True)
-            doc = fitz.open(path)
+            doc = pymupdf.open(path)
             try:
                 pix = doc[0].get_pixmap(dpi=150)
                 img = QImage(pix.samples, pix.width, pix.height, pix.stride, QImage.Format.Format_RGB888).copy()

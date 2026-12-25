@@ -5,7 +5,7 @@ import html
 from bisect import bisect_right
 from collections import OrderedDict
 
-import pymupdf as fitz
+import pymupdf
 from PySide6.QtCore import QPoint, QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QImage, QKeySequence, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
@@ -454,7 +454,7 @@ class PageView(QAbstractScrollArea):
         w = self._words.get(i)
         if w is None:
             raw = self.doc.load_page(i).get_text("words")
-            w = [(fitz.Rect(t[:4]), t[4], t[5], t[6]) for t in raw]
+            w = [(pymupdf.Rect(t[:4]), t[4], t[5], t[6]) for t in raw]
             self._words[i] = w
         return w
 
@@ -470,7 +470,7 @@ class PageView(QAbstractScrollArea):
 
     def locate(self, pos):
         if not self.row_offsets:
-            return 0, fitz.Point(0, 0)
+            return 0, pymupdf.Point(0, 0)
         sy = self.verticalScrollBar().value()
         sx = self.horizontalScrollBar().value()
         vw = self.viewport().width()
@@ -486,7 +486,7 @@ class PageView(QAbstractScrollArea):
             if pos.x() >= mid:
                 i = ps[1]
         left = self._page_left(i, vw, sx)
-        return i, fitz.Point((pos.x() - left) / self.zoom, (y - self.offsets[i]) / self.zoom)
+        return i, pymupdf.Point((pos.x() - left) / self.zoom, (y - self.offsets[i]) / self.zoom)
 
     def range_spans(self, a, b):
         if not self.doc or not self.n:
@@ -506,7 +506,7 @@ class PageView(QAbstractScrollArea):
             for k in range(lo, hi + 1):
                 r, t, blk, ln = ws[k]
                 key = (blk, ln)
-                lines[key] = union_rect(lines[key], r) if key in lines else fitz.Rect(r)
+                lines[key] = union_rect(lines[key], r) if key in lines else pymupdf.Rect(r)
                 parts.append(t)
             if lines:
                 spans[p] = list(lines.values())
@@ -552,7 +552,7 @@ class PageView(QAbstractScrollArea):
                 rect_raw = lk.get("from")
                 if not rect_raw:
                     continue
-                rect = fitz.Rect(rect_raw)
+                rect = pymupdf.Rect(rect_raw)
                 if rect.is_empty:
                     continue
                 entry = dict(lk)
@@ -581,7 +581,7 @@ class PageView(QAbstractScrollArea):
                 rects = self.doc.load_page(p).search_for(sn)
                 if rects:
                     r = rects[-1] if last else rects[0]
-                    pt = fitz.Point(r.x1 - 1 if last else r.x0 + 1, (r.y0 + r.y1) / 2)
+                    pt = pymupdf.Point(r.x1 - 1 if last else r.x0 + 1, (r.y0 + r.y1) / 2)
                     k, _ = self.nearest_word(p, pt)
                     if k is not None:
                         return (p, k)
@@ -653,9 +653,9 @@ class PageView(QAbstractScrollArea):
             elif lnk is not None:
                 tip = ""
                 kind = lnk.get("kind")
-                if kind in (fitz.LINK_GOTO, fitz.LINK_NAMED) and isinstance(lnk.get("page"), int):
+                if kind in (pymupdf.LINK_GOTO, pymupdf.LINK_NAMED) and isinstance(lnk.get("page"), int):
                     tip = f"Ir a página {lnk['page'] + 1}"
-                elif kind == fitz.LINK_URI and lnk.get("uri"):
+                elif kind == pymupdf.LINK_URI and lnk.get("uri"):
                     tip = str(lnk["uri"])
                 if tip:
                     QToolTip.showText(e.globalPosition().toPoint(), tip, self.viewport())
@@ -763,7 +763,7 @@ class PageView(QAbstractScrollArea):
             self.cache.move_to_end(key)
             return pm
         s = self.zoom * dpr
-        pix = self.doc.load_page(i).get_pixmap(matrix=fitz.Matrix(s, s), alpha=False)
+        pix = self.doc.load_page(i).get_pixmap(matrix=pymupdf.Matrix(s, s), alpha=False)
         if pix.width <= 0 or pix.height <= 0:
             return QPixmap()
         samples = pix.samples

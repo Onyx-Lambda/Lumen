@@ -11,7 +11,7 @@ import sys
 import time
 from pathlib import Path
 
-import pymupdf as fitz
+import pymupdf
 from PySide6.QtCore import (
     QProcess, QSettings, QSize, QTimer,
     QUrl, Qt,
@@ -48,7 +48,7 @@ from ui.dialogs import (
 )
 from ui.library import Library
 from ui.page_view import AnnotBar, PageView
-from workers import TaskWorker, hash_and_dedupe_bg, index_books_bg
+from workers import TaskWorker, export_library_bg, hash_and_dedupe_bg, index_books_bg
 
 _VALID_ANN_KINDS = ("highlight", "underline", "strike")
 
@@ -343,7 +343,7 @@ class MainWindow(QMainWindow):
         if not self.doc:
             return
         kind = lnk.get("kind")
-        if kind in (fitz.LINK_GOTO, fitz.LINK_NAMED):
+        if kind in (pymupdf.LINK_GOTO, pymupdf.LINK_NAMED):
             target = lnk.get("page")
             if isinstance(target, int) and 0 <= target < self.view.n:
                 self._record_jump(self.view.current_page(), target)
@@ -351,11 +351,11 @@ class MainWindow(QMainWindow):
                 if to is not None and getattr(to, "y", 0) > 5:
                     max_y = self.view.base[target][1] if target < len(self.view.base) else float(to.y)
                     ty = max(0.0, min(float(to.y), max_y))
-                    self.view.go_to_rect(target, fitz.Rect(0, ty, 1, ty + 1))
+                    self.view.go_to_rect(target, pymupdf.Rect(0, ty, 1, ty + 1))
                 else:
                     self.view.go_to(target)
                 self.statusBar().showMessage(f"Enlace → página {target + 1} (Alt+Z para volver)", 3000)
-        elif kind == fitz.LINK_URI and lnk.get("uri"):
+        elif kind == pymupdf.LINK_URI and lnk.get("uri"):
             uri = str(lnk["uri"]).strip()
             url = QUrl(uri)
             if url.scheme().lower() in ("http", "https", "mailto"):
@@ -427,8 +427,8 @@ class MainWindow(QMainWindow):
             src = None
             out = None
             try:
-                src = fitz.open(src_path)
-                out = fitz.open()
+                src = pymupdf.open(src_path)
+                out = pymupdf.open()
                 n = src.page_count
                 for i in range(n):
                     if cancel_cb():
@@ -437,7 +437,7 @@ class MainWindow(QMainWindow):
                     pix = page.get_pixmap(dpi=dpi, alpha=False)
                     pdf_bytes = pix.pdfocr_tobytes(language=lang, tessdata=tessdata)
                     pix = None
-                    part = fitz.open("pdf", pdf_bytes)
+                    part = pymupdf.open("pdf", pdf_bytes)
                     try:
                         out.insert_pdf(part)
                     finally:
@@ -1368,7 +1368,7 @@ class MainWindow(QMainWindow):
                     if f.suffix.lower() in TEXT_EXTS:
                         title, author = self._extract_text_meta(f)
                     else:
-                        d = fitz.open(str(f))
+                        d = pymupdf.open(str(f))
                         try:
                             meta = d.metadata or {}
                             title = (meta.get("title") or "").strip() or f.stem
@@ -1541,6 +1541,7 @@ class MainWindow(QMainWindow):
         worker.progress.connect(_on_progress)
         worker.finished_ok.connect(lambda res: (_cleanup(), on_ok(res)))
         worker.failed.connect(lambda err: (_cleanup(), QMessageBox.warning(self, APP, err)))
+        worker.finished.connect(_cleanup)
         worker.start()
 
     def reindex_library(self):
@@ -1657,7 +1658,7 @@ class MainWindow(QMainWindow):
         pw = ""
         doc = None
         try:
-            doc = fitz.open(path)
+            doc = pymupdf.open(path)
             if doc.needs_pass:
                 pw, ok = QInputDialog.getText(self, "Documento protegido", "Contraseña:",
                                               QLineEdit.Password)
@@ -1936,7 +1937,7 @@ class MainWindow(QMainWindow):
                     self.view.hits[i] = rects
                     for k, r in enumerate(rects):
                         try:
-                            ctx = page.get_textbox(fitz.Rect(r.x0 - 90, r.y0 - 2, r.x1 + 90, r.y1 + 2))
+                            ctx = page.get_textbox(pymupdf.Rect(r.x0 - 90, r.y0 - 2, r.x1 + 90, r.y1 + 2))
                             ctx = " ".join(ctx.split())
                         except Exception:
                             ctx = text
@@ -2470,7 +2471,7 @@ class MainWindow(QMainWindow):
                     if not isinstance(rs, list):
                         continue
                     valid_rs = [
-                        fitz.Rect(*r)
+                        pymupdf.Rect(*r)
                         for r in rs
                         if isinstance(r, list) and len(r) == 4
                     ]
@@ -2542,7 +2543,7 @@ class MainWindow(QMainWindow):
         }
         d = None
         try:
-            d = fitz.open(self.path)
+            d = pymupdf.open(self.path)
             if d.needs_pass and not d.authenticate(self._pw):
                 raise ValueError("No se pudo autenticar el PDF.")
             for a in self.anns:
@@ -2680,6 +2681,13 @@ class MainWindow(QMainWindow):
             lambda _checked=False: self.open_text_editor()
         )
         self.addAction(self.act_open_editor)
+        from PySide6.QtGui import QAction as _QAction
+        self.act_export_library = _QAction("Exportar biblioteca…", self)
+        self.act_export_library.setShortcut("Ctrl+Shift+E")
+        self.act_export_library.triggered.connect(
+            lambda _checked=False: self.export_library_dialog()
+        )
+        self.addAction(self.act_export_library)
 
         mb = self.menuWidget()
         if isinstance(mb, QMenuBar) and mb.actions():
@@ -2694,12 +2702,163 @@ class MainWindow(QMainWindow):
             if target is None:
                 target = mb.addMenu("Herramientas")
             target.addAction(self.act_open_editor)
+            target.addAction(self.act_export_library)
             return
 
         toolbars = self.findChildren(QToolBar)
         if toolbars:
             toolbars[0].addSeparator()
             toolbars[0].addAction(self.act_open_editor)
+            toolbars[0].addAction(self.act_export_library)
+
+    def export_library_dialog(self):
+        """Abre un diálogo para exportar la biblioteca (ligera o .zip completo)."""
+        import time as _time
+        from PySide6.QtWidgets import (
+            QCheckBox,
+            QDialog,
+            QDialogButtonBox,
+            QFileDialog,
+            QLabel,
+            QRadioButton,
+            QVBoxLayout,
+        )
+
+        dlg = QDialog(self)
+        dlg.setWindowTitle("Exportar biblioteca")
+        dlg.setMinimumWidth(420)
+        layout = QVBoxLayout(dlg)
+
+        rb_light = QRadioButton("Exportación ligera (carpeta: metadatos, notas y citas)")
+        rb_zip = QRadioButton("Respaldo completo portable (.zip con archivos originales)")
+        rb_light.setChecked(True)
+        layout.addWidget(rb_light)
+        layout.addWidget(rb_zip)
+
+        layout.addWidget(QLabel("Formatos a incluir:"))
+        cb_json = QCheckBox("JSON (library.json)")
+        cb_csv = QCheckBox("CSV (library.csv)")
+        cb_md = QCheckBox("Markdown (notes/*.md)")
+        cb_bib = QCheckBox("BibTeX (references.bib)")
+        for cb in (cb_json, cb_csv, cb_md, cb_bib):
+            cb.setChecked(True)
+            layout.addWidget(cb)
+
+        layout.addWidget(QLabel("Opciones del respaldo .zip:"))
+        cb_covers = QCheckBox("Incluir portadas personalizadas")
+        cb_sqlite = QCheckBox("Incluir copia consistente de library.db (SQLite)")
+        cb_sha = QCheckBox("Verificar integridad SHA-256")
+        cb_covers.setChecked(True)
+        cb_sqlite.setChecked(False)
+        cb_sha.setChecked(True)
+        for cb in (cb_covers, cb_sqlite, cb_sha):
+            layout.addWidget(cb)
+
+        def _sync_zip_opts():
+            is_zip = rb_zip.isChecked()
+            for cb in (cb_covers, cb_sqlite, cb_sha):
+                cb.setEnabled(is_zip)
+
+        rb_light.toggled.connect(_sync_zip_opts)
+        rb_zip.toggled.connect(_sync_zip_opts)
+        _sync_zip_opts()
+
+        buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        buttons.button(QDialogButtonBox.Ok).setText("Exportar…")
+        buttons.button(QDialogButtonBox.Cancel).setText("Cancelar")
+        buttons.accepted.connect(dlg.accept)
+        buttons.rejected.connect(dlg.reject)
+        layout.addWidget(buttons)
+
+        if dlg.exec() != QDialog.Accepted:
+            return
+
+        include_files = rb_zip.isChecked()
+        formats = tuple(
+            name for name, cb in (
+                ("json", cb_json),
+                ("csv", cb_csv),
+                ("markdown", cb_md),
+                ("bibtex", cb_bib),
+            )
+            if cb.isChecked()
+        )
+        if not formats and not include_files:
+            QMessageBox.warning(self, APP, "Selecciona al menos un formato para exportar.")
+            return
+
+        stamp = _time.strftime("%Y%m%d_%H%M%S")
+        if include_files:
+            dest, _ = QFileDialog.getSaveFileName(
+                self,
+                "Guardar respaldo completo de la biblioteca",
+                f"lumen_backup_{stamp}.zip",
+                "Archivo ZIP (*.zip)",
+            )
+            if not dest:
+                return
+            if not dest.lower().endswith(".zip"):
+                dest = f"{dest}.zip"
+        else:
+            parent_dir = QFileDialog.getExistingDirectory(
+                self,
+                "Elegir carpeta donde crear la exportación",
+            )
+            if not parent_dir:
+                return
+            dest = str(Path(parent_dir) / f"lumen_export_{stamp}")
+
+        try:
+            self.store.db.commit()
+        except Exception:
+            pass
+
+        db_path = str(self.store.db_path)
+        include_covers = cb_covers.isChecked()
+        include_sqlite = cb_sqlite.isChecked()
+        verify_sha = cb_sha.isChecked()
+
+        def _task(emit_cb, cancel_cb):
+            return export_library_bg(
+                db_path,
+                dest,
+                include_files=include_files,
+                include_covers=include_covers,
+                include_sqlite_copy=include_sqlite,
+                formats=formats,
+                verify_sha256=verify_sha,
+                emit_cb=emit_cb,
+                cancel_cb=cancel_cb,
+            )
+
+        def _on_ok(report):
+            lines = [
+                f"Destino: {report.output_path}",
+                "",
+                f"Libros: {report.books_count}",
+                f"Subrayados y notas: {report.annotations_count}",
+                f"Marcadores: {report.bookmarks_count}",
+                f"Colecciones: {report.collections_count}",
+            ]
+            if include_files:
+                lines.append(f"Archivos copiados: {report.files_copied}")
+                if include_covers:
+                    lines.append(f"Portadas copiadas: {report.covers_copied}")
+            issues = []
+            if report.missing_files:
+                issues.append(f"Archivos faltantes: {len(report.missing_files)}")
+            if report.missing_covers:
+                issues.append(f"Portadas faltantes: {len(report.missing_covers)}")
+            if report.hash_mismatches:
+                issues.append(f"Discrepancias SHA-256: {len(report.hash_mismatches)}")
+            if issues:
+                lines.extend(["", "Avisos:"] + [f"• {x}" for x in issues])
+                QMessageBox.warning(self, APP, "\n".join(lines))
+            else:
+                QMessageBox.information(self, APP, "\n".join(lines))
+
+        self._bg_queue.append(("Exportar biblioteca", _task, _on_ok, not include_files))
+        self._pump_bg_queue()
 
     def open_text_editor(self, path: str | Path | None = None):
         """Abre ui/editor.py como ventana independiente."""

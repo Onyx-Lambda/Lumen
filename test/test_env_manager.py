@@ -129,7 +129,7 @@ class TestConfigPersistence(unittest.TestCase):
 
 class TestRequirementsParsing(unittest.TestCase):
     def test_normalize_package_import_name(self) -> None:
-        self.assertEqual(em.normalize_package_import_name("PyMuPDF"), "fitz")
+        self.assertEqual(em.normalize_package_import_name("PyMuPDF"), "pymupdf")
         self.assertEqual(em.normalize_package_import_name("scikit-learn"), "sklearn")
         self.assertEqual(em.normalize_package_import_name("my-pkg"), "my_pkg")
 
