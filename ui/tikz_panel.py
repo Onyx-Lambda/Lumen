@@ -344,6 +344,7 @@ class TikzEconomyPanel(QWidget):
         self._macro_combo = QComboBox()
         for m in etm.MACROS:
             self._macro_combo.addItem(f"[{m.dimension}] {m.title}", m.macro_id)
+        self._macro_combo.setMaxVisibleItems(min(len(etm.MACROS), 20))
         self._macro_combo.currentIndexChanged.connect(self._on_macro_changed)
         macro_row.addWidget(self._macro_combo, 1)
         left_layout.addLayout(macro_row)
