@@ -134,7 +134,7 @@ def build_scopes() -> tuple[TourScope, ...]:
             scope=SCOPE_MAIN,
             section="Navegación",
             title="Barra lateral de biblioteca",
-            description="Muestra u oculta categorías, materias, semestres, etiquetas y pendientes de tarea.",
+            description="Muestra u oculta categorías, materias, semestres, etiquetas, pendientes de tarea y accesos rápidos (Editor, IDE, .tex y .bib).",
             target_getter=lambda w: getattr(w, "_btn_sb_toggle", None),
             prepare=_mw_prep_library,
             preferred_side="bottom",
@@ -146,12 +146,27 @@ def build_scopes() -> tuple[TourScope, ...]:
             title="Biblioteca",
             description=(
                 "Vista principal (Tarjetas / Portadas) para indexar PDF, EPUB, MOBI, FB2, XPS, CBZ, TXT y .tex, "
-                "con chips de filtro y búsqueda global."
+                "con chips de filtro, ordenación y búsqueda global."
             ),
             shortcut="Ctrl+Shift+F",
             target_getter=lambda w: getattr(w, "_nav_library", None),
             prepare=_mw_prep_library,
             preferred_side="bottom",
+        ),
+        TourStep(
+            step_id="mw_settings_backup",
+            scope=SCOPE_MAIN,
+            section="Ajustes y respaldo",
+            title="Ajustes y respaldo de biblioteca",
+            description=(
+                "Configura el editor externo, el motor LaTeX, entorno y motores y el asistente inicial. "
+                "Desde Configuración → Respaldo puedes ejecutar Exportar biblioteca… "
+                "(carpeta ligera o respaldo completo .zip portable)."
+            ),
+            shortcut="Ctrl+Shift+B",
+            target_getter=lambda w: getattr(getattr(w, "library", None), "settings_btn", None),
+            prepare=_mw_prep_library,
+            preferred_side="right",
         ),
         TourStep(
             step_id="mw_nav_reader",
@@ -167,7 +182,11 @@ def build_scopes() -> tuple[TourScope, ...]:
             scope=SCOPE_MAIN,
             section="Navegación",
             title="Editor LaTeX",
-            description="Abre Lumen Editor para archivos LaTeX y Markdown con vista previa lado a lado.",
+            description=(
+                "Abre Lumen Editor para archivos LaTeX y Markdown con vista previa lado a lado "
+                "(ventana aparte: Ctrl+Alt+E)."
+            ),
+            shortcut="Ctrl+Shift+E",
             target_getter=lambda w: getattr(w, "_nav_editor", None),
             preferred_side="bottom",
         ),
@@ -176,7 +195,11 @@ def build_scopes() -> tuple[TourScope, ...]:
             scope=SCOPE_MAIN,
             section="Navegación",
             title="IDE cuantitativo",
-            description="Abre el IDE en Python con SymPy, gráficas Matplotlib y exportación al proyecto activo.",
+            description=(
+                "Abre el IDE en Python con SymPy, gráficas Matplotlib, Macros TikZ de economía "
+                "(Ctrl+Shift+K) y exportación al proyecto activo."
+            ),
+            shortcut="Ctrl+Shift+I",
             target_getter=lambda w: getattr(w, "_nav_ide", None),
             preferred_side="bottom",
         ),
@@ -263,7 +286,7 @@ def build_scopes() -> tuple[TourScope, ...]:
             scope=SCOPE_MAIN,
             section="Anotaciones",
             title="Subrayar y anotar",
-            description="Subraya texto seleccionado y guarda notas con renderizado de fórmulas.",
+            description="Subraya texto seleccionado, consulta definiciones (botón Definir / Ctrl+Shift+D) y guarda notas con renderizado de fórmulas.",
             target_getter=lambda w: _tb_action_dict_widget(w, "underline"),
             prepare=_mw_prep_reader,
             preferred_side="bottom",
@@ -273,7 +296,11 @@ def build_scopes() -> tuple[TourScope, ...]:
             scope=SCOPE_MAIN,
             section="Herramientas",
             title="Más acciones (⋮)",
-            description="Acceso a herramientas del documento, metadatos, OCR, Ajustes (editor externo y motor LaTeX) y Ayuda.",
+            description=(
+                "Acceso a herramientas del documento, metadatos, OCR (Ctrl+Shift+O), "
+                "Ajustes (respaldo y exportación con Ctrl+Shift+B, entorno y motores, "
+                "asistente inicial, editor externo y motor LaTeX) y Ayuda."
+            ),
             target_getter=lambda w: getattr(w, "_more_btn", None),
             prepare=_mw_prep_reader,
             preferred_side="bottom",
@@ -334,7 +361,7 @@ def build_scopes() -> tuple[TourScope, ...]:
             scope=SCOPE_EDITOR,
             section="Editor LaTeX/MD",
             title="Vista previa lado a lado",
-            description="Alterna la vista previa PDF o Markdown junto al editor.",
+            description="Alterna la vista previa PDF o Markdown (Ctrl+Shift+M) junto al editor.",
             target_getter=lambda w: _editor_attr(w, "btn_mode_pdf"),
             preferred_side="bottom",
         ),
@@ -383,9 +410,27 @@ def build_scopes() -> tuple[TourScope, ...]:
             step_id="ide_tabs",
             scope=SCOPE_QUANT_IDE,
             section="IDE cuantitativo",
-            title="Consola, SymPy y gráficas",
-            description="Revisa la salida de consola, el módulo simbólico (SymPy) y las gráficas con Matplotlib (Agg).",
+            title="Consola, Simbólico, Gráficas y Macros TikZ",
+            description=(
+                "Revisa la salida de consola, el módulo simbólico (SymPy), las gráficas con Matplotlib (Agg) "
+                "y la pestaña Macros TikZ de economía (Ctrl+Shift+K)."
+            ),
             target_getter=lambda w: getattr(w, "tabs", None),
+            preferred_side="left",
+        ),
+        TourStep(
+            step_id="ide_tikz",
+            scope=SCOPE_QUANT_IDE,
+            section="IDE cuantitativo",
+            title="Macros TikZ de economía",
+            description=(
+                "Genera gráficas 2D/3D, Caja de Edgeworth y FPP con paletas Lumen "
+                "(claro, sepia y noche), vista previa y compilación TeX real "
+                "para insertar directamente en tu proyecto."
+            ),
+            shortcut="Ctrl+Shift+K",
+            target_getter=lambda w: getattr(w, "tikz_panel", None),
+            prepare=lambda w: _prep_tab(w, "tikz_panel"),
             preferred_side="left",
         ),
         TourStep(

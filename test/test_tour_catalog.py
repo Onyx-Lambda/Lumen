@@ -64,7 +64,11 @@ class TourCatalogTests(unittest.TestCase):
 
     def test_search_covers_key_features_and_shortcuts(self) -> None:
         all_steps = [st for sc in self.scopes for st in sc.steps]
-        for query in ("OCR", "F5", "F1", "SymPy", "referencias.bib", "Auto-compilar", "Ctrl+Shift+F", "booktabs"):
+        for query in (
+            "OCR", "F5", "F1", "SymPy", "referencias.bib", "Auto-compilar",
+            "Ctrl+Shift+F", "Ctrl+Shift+B", "Ctrl+Alt+E", "Ctrl+Shift+D",
+            "Ctrl+Shift+K", "Macros TikZ", "Respaldo", "Definir", "booktabs",
+        ):
             hits = filter_steps(all_steps, query)
             self.assertGreater(len(hits), 0, f"Sin resultados para {query!r}")
 
