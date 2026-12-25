@@ -15,7 +15,7 @@
 
 ### Instalación rápida (Linux)
 ```bash
-git clone [https://github.com/Arturo-Trejo/Lumen.git](https://github.com/Arturo-Trejo/Lumen.git)
+git clone https://github.com/Onyx-Lambda/Lumen.git
 cd Lumen
 python3 -m venv .venv
 source .venv/bin/activate

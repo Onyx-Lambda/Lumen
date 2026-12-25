@@ -8,11 +8,11 @@ Lumen es una aplicación de escritorio **para Linux** pensada como un estudio pe
 ![Plataforma: Linux](https://img.shields.io/badge/plataforma-Linux-181A1D)
 ![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-2E3238)
 ![UI: PySide6](https://img.shields.io/badge/UI-PySide6-2E3238)
-![Licencia: Por definir](https://img.shields.io/badge/licencia-por_definir-57534E)
+![Licencia: AGPL-3.0](https://img.shields.io/badge/licencia-AGPL--3.0-6E1423)
 
-> **Página del proyecto:** https://arturo-trejo.github.io/Lumen/  
+> **Página del proyecto:** https://onyx-lambda.github.io/Lumen/  
 > **Manual completo:** [`manual_de_uso_de_lumen.md`](manual_de_uso_de_lumen.md)  
-> **Descargas:** [Último Release en GitHub](https://github.com/Arturo-Trejo/Lumen/releases/latest)
+> **Descargas:** [Último Release en GitHub](https://github.com/Onyx-Lambda/Lumen/releases/latest)
 
 ---
 
@@ -99,7 +99,7 @@ sudo apt install tesseract-ocr tesseract-ocr-spa tesseract-ocr-eng texlive-latex
 ### 2. Clonar e instalar dependencias en un entorno virtual
 
 ```bash
-git clone https://github.com/Arturo-Trejo/Lumen.git
+git clone https://github.com/Onyx-Lambda/Lumen.git
 cd Lumen
 python3 -m venv .venv
 source .venv/bin/activate
@@ -199,7 +199,13 @@ Lumen/
 
 ## Licencia
 
-Por definir. Añade un archivo `LICENSE` en la raíz del repositorio antes de publicar la versión estable.
+Copyright (C) 2026 Onyx Lambda.
+
+Lumen se distribuye bajo la licencia **GNU Affero General Public License v3.0 (AGPL-3.0)**. Consulta el texto completo en [`LICENSE`](LICENSE).
+
+### Dependencias de terceros
+- **PyMuPDF (`pymupdf`):** doble licencia GNU AGPL-3.0 / comercial (Artifex Software).
+- **PySide6:** licencia LGPLv3 (enlazado dinámicamente) / GPLv2 / GPLv3 / comercial.
 
 <!-- lumen-doc-v0.2.0 -->
 ## Exportación de biblioteca (v0.2.0)

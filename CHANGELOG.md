@@ -2,6 +2,18 @@
 
 Todos los cambios relevantes de **Lumen** se documentan en este archivo.
 
+## [0.2.2] - 2026-12-25
+
+### Agregado
+- **Licencia GNU AGPL-3.0 (`LICENSE`):** se incorpora el texto oficial íntegro de la GNU Affero General Public License v3.0 en la raíz del repositorio, alineada con `pymupdf` (doble licencia AGPL-3.0 / comercial), junto con el aviso de copyright (`Onyx Lambda`) y licencias de terceros en `README.md`.
+
+### Cambiado
+- **Identidad y enlaces del proyecto:** migración de URLs y referencias de `Arturo-Trejo` a `Onyx-Lambda` en `README.md` y `manual_de_uso_de_lumen.md` (se corrigen además los corchetes sobrantes en `git clone`), y actualización de `config.VERSION` de `0.2.1` a `0.2.2`.
+- **Badge de licencia en `README.md`:** actualizado de *Por definir* a **AGPL-3.0**.
+
+### Verificado
+- Pruebas automatizadas: `python3 -m unittest discover -s test` (91 pruebas aprobadas).
+
 ## [0.2.1] - 2026-12-25
 
 ### Corregido
