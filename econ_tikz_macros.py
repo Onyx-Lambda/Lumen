@@ -1435,6 +1435,10 @@ def _build_2d_plot(
     lines = [
         f"% Macro Lumen: {info['formula_num_latex']} | {info['homogeneity_label']}",
         "\\begin{tikzpicture}",
+        "  \\definecolor{lumenBurgundy}{HTML}{6E1423}",
+        "  \\definecolor{lumenSlate}{HTML}{2D4F6C}",
+        "  \\definecolor{lumenGold}{HTML}{D9A441}",
+        "  \\definecolor{lumenAmber}{HTML}{B45309}",
         "\\begin{axis}[",
         "  width=10.5cm, height=8.2cm,",
         f"  xmin={_fmt(0.0 if xmin > 0 else xmin, 2)}, xmax={_fmt(xmax, 2)},",
@@ -1473,7 +1477,7 @@ def _build_2d_plot(
     if q_rows:
         lines.extend([
             "  \\addplot[",
-            "    teal!80!black, -{Stealth[length=1.8mm]},",
+            "    lumenBurgundy, -{Stealth[length=1.8mm]},",
             "    quiver={u=\\thisrow{u}, v=\\thisrow{v}, scale arrows=1},",
             "  ] table {",
             *[f"    {r}" for r in q_rows],
@@ -1485,7 +1489,7 @@ def _build_2d_plot(
         x_end = income / px
         y_end = income / py
         lines.append(
-            f"  \\addplot[red!75!black, thick, dashed] coordinates {{(0,{_fmt(y_end, 3)}) ({_fmt(x_end, 3)},0)}};"
+            f"  \\addplot[lumenSlate, thick, dashed] coordinates {{(0,{_fmt(y_end, 3)}) ({_fmt(x_end, 3)},0)}};"
         )
         lines.append(
             f"  \\addlegendentry{{${_fmt(px,2)}{n.var_x}+{_fmt(py,2)}{n.var_y}={_fmt(income,2)}$}}"
@@ -1780,6 +1784,10 @@ def _surface_3d_tikzpicture(
     lines = [
         f"% Macro Lumen 3D: {info['formula_num_latex']} | {info['homogeneity_label']}",
         "\\begin{tikzpicture}",
+        "  \\definecolor{lumenBurgundy}{HTML}{6E1423}",
+        "  \\definecolor{lumenSlate}{HTML}{2D4F6C}",
+        "  \\definecolor{lumenGold}{HTML}{D9A441}",
+        "  \\definecolor{lumenAmber}{HTML}{B45309}",
         "\\begin{axis}[",
         "  width=10.8cm, height=8.6cm,",
         f"  view={{{view_az}}}{{{view_el}}},",
@@ -1788,7 +1796,7 @@ def _surface_3d_tikzpicture(
         f"  zmin={_fmt(z_base, 2)}, zmax={_fmt(z_top, 2)},",
         f"  xlabel={{${n.var_x}$}}, ylabel={{${n.var_y}$}}, zlabel={{${n.fn_name}({n.var_x},{n.var_y})$}},",
         f"  title={{{title}}},",
-        "  colormap/viridis,",
+        "  colormap={lumen}{rgb255=(24,26,29) rgb255=(110,20,35) rgb255=(208,96,115) rgb255=(244,241,234)},",
         "  grid=major, grid style={gray!20},",
         "]",
         f"  \\addplot3[surf, shader=faceted interp, opacity=0.82, mesh/rows={samples}, mesh/cols={samples}] table {{",
@@ -1805,17 +1813,17 @@ def _surface_3d_tikzpicture(
         z11 = z0 + gx0 * (tx1 - x0) + gy0 * (ty1 - y0)
         z01 = z0 + gx0 * (tx0 - x0) + gy0 * (ty1 - y0)
         lines.append(
-            f"  \\draw[fill=orange!55, draw=orange!85!black, fill opacity=0.42] "
+            f"  \\draw[fill=lumenGold, draw=lumenAmber, fill opacity=0.35] "
             f"(axis cs:{_fmt(tx0,3)},{_fmt(ty0,3)},{_fmt(z00,3)}) -- "
             f"(axis cs:{_fmt(tx1,3)},{_fmt(ty0,3)},{_fmt(z10,3)}) -- "
             f"(axis cs:{_fmt(tx1,3)},{_fmt(ty1,3)},{_fmt(z11,3)}) -- "
             f"(axis cs:{_fmt(tx0,3)},{_fmt(ty1,3)},{_fmt(z01,3)}) -- cycle;"
         )
     lines.extend([
-        f"  \\addplot3[only marks, mark=*, mark size=2.2pt, red!85!black] coordinates {{({_fmt(x0,3)},{_fmt(y0,3)},{_fmt(z0,3)})}};",
+        f"  \\addplot3[only marks, mark=*, mark size=2.2pt, lumenBurgundy] coordinates {{({_fmt(x0,3)},{_fmt(y0,3)},{_fmt(z0,3)})}};",
         f"  \\draw[dashed, gray!70!black] (axis cs:{_fmt(x0,3)},{_fmt(y0,3)},{_fmt(z_base,3)}) -- (axis cs:{_fmt(x0,3)},{_fmt(y0,3)},{_fmt(z0,3)});",
-        f"  \\draw[-{{Stealth[length=2.2mm]}}, very thick, teal!85!black] (axis cs:{_fmt(x0,3)},{_fmt(y0,3)},{_fmt(z_base,3)}) -- (axis cs:{_fmt(x0+ux,3)},{_fmt(y0+uy,3)},{_fmt(z_base,3)}) node[right, font=\\small] {{$\\nabla {n.fn_name}$}};",
-        f"  \\draw[-{{Stealth[length=2.2mm]}}, very thick, red!80!black] (axis cs:{_fmt(x0,3)},{_fmt(y0,3)},{_fmt(z0,3)}) -- (axis cs:{_fmt(x0+ux,3)},{_fmt(y0+uy,3)},{_fmt(z0+uz_tan,3)});",
+        f"  \\draw[-{{Stealth[length=2.2mm]}}, very thick, lumenSlate] (axis cs:{_fmt(x0,3)},{_fmt(y0,3)},{_fmt(z_base,3)}) -- (axis cs:{_fmt(x0+ux,3)},{_fmt(y0+uy,3)},{_fmt(z_base,3)}) node[right, font=\\small] {{$\\nabla {n.fn_name}$}};",
+        f"  \\draw[-{{Stealth[length=2.2mm]}}, very thick, lumenBurgundy] (axis cs:{_fmt(x0,3)},{_fmt(y0,3)},{_fmt(z0,3)}) -- (axis cs:{_fmt(x0+ux,3)},{_fmt(y0+uy,3)},{_fmt(z0+uz_tan,3)});",
     ])
     if include_derivatives and include_derivs_in_plot:
         lines.append(_format_tikz_deriv_note(info))
@@ -1927,17 +1935,17 @@ _HEX_COLOR_RE = re.compile(r"^#?([0-9A-Fa-f]{6})$")
 
 LUMEN_THEMES: dict[str, dict[str, str]] = {
     "claro": {
-        "bg": "#FBFBF9",
-        "surface": "#F2F1EC",
-        "border": "#C9C5B8",
-        "text": "#232528",
-        "muted": "#8A8D91",
-        "sector_x": "#1F5F8B",
-        "sector_y": "#B55D3A",
-        "contract": "#2C6E63",
-        "lens": "#E9B949",
-        "accent": "#C0392B",
-        "efficient": "#2E7D5B",
+        "bg": "#F4F1EA",
+        "surface": "#EAE5DA",
+        "border": "#CEC5B3",
+        "text": "#111214",
+        "muted": "#57534E",
+        "sector_x": "#2D4F6C",
+        "sector_y": "#8C583A",
+        "contract": "#6E1423",
+        "lens": "#D9A441",
+        "accent": "#B45309",
+        "efficient": "#84192B",
     },
     "sepia": {
         "bg": "#F6F0E4",
@@ -1945,25 +1953,25 @@ LUMEN_THEMES: dict[str, dict[str, str]] = {
         "border": "#C4B49A",
         "text": "#3B3126",
         "muted": "#8B7D6B",
-        "sector_x": "#2F5D73",
-        "sector_y": "#9E4D31",
-        "contract": "#426B4D",
+        "sector_x": "#355068",
+        "sector_y": "#8A4F34",
+        "contract": "#6E1423",
         "lens": "#D49B35",
-        "accent": "#A63A2E",
-        "efficient": "#2E6A4E",
+        "accent": "#A85519",
+        "efficient": "#84192B",
     },
     "noche": {
-        "bg": "#151921",
-        "surface": "#1E2430",
-        "border": "#3A4252",
-        "text": "#E6EAF0",
-        "muted": "#7D8799",
-        "sector_x": "#5AA9E6",
-        "sector_y": "#E58B67",
-        "contract": "#4ECDC4",
-        "lens": "#F0C35E",
-        "accent": "#F26D61",
-        "efficient": "#58C792",
+        "bg": "#111214",
+        "surface": "#181A1D",
+        "border": "#2E3238",
+        "text": "#F4F1EA",
+        "muted": "#A8A39B",
+        "sector_x": "#7BA7C9",
+        "sector_y": "#D99471",
+        "contract": "#D06073",
+        "lens": "#E6BE68",
+        "accent": "#E09F3E",
+        "efficient": "#E892A1",
     },
 }
 

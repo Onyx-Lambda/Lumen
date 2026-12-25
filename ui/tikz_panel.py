@@ -231,6 +231,17 @@ def _detect_lumen_theme_from_app() -> str:
     return "claro"
 
 
+def _tikz_badge_style(is_dark: bool, positive: bool) -> str:
+    base = "padding: 3px 9px; border-radius: 10px; font-size: 11px; font-weight: 600;"
+    if positive:
+        if is_dark:
+            return base + "background-color: rgba(208, 96, 115, 0.20); color: #D06073;"
+        return base + "background-color: rgba(110, 20, 35, 0.12); color: #6E1423;"
+    if is_dark:
+        return base + "background-color: rgba(224, 159, 62, 0.20); color: #E09F3E;"
+    return base + "background-color: rgba(217, 119, 6, 0.16); color: #B45309;"
+
+
 class TikzEconomyPanel(QWidget):
     insert_requested = Signal(str)
     code_changed = Signal(str)
@@ -560,7 +571,10 @@ class TikzEconomyPanel(QWidget):
         copy_btn.clicked.connect(self._copy_code)
         insert_btn = QPushButton("Insertar en editor")
         insert_btn.setStyleSheet(
-            "background-color: #0f766e; color: white; font-weight: 600; padding: 5px 14px; border-radius: 5px;"
+            "QPushButton { background-color: #6E1423; color: #F4F1EA; border: 1px solid #84192B; "
+            "font-weight: 600; padding: 5px 14px; border-radius: 6px; }"
+            "QPushButton:hover { background-color: #84192B; }"
+            "QPushButton:pressed { background-color: #570F1B; }"
         )
         insert_btn.clicked.connect(self._on_insert_clicked)
         actions.addStretch(1)
@@ -664,7 +678,7 @@ class TikzEconomyPanel(QWidget):
 
     def _pick_lumen_color(self, token: str) -> None:
         pal = etm.get_lumen_palette(self._current_lumen_theme(), self._lumen_color_overrides)
-        initial = QColor(pal.get(token, "#2C6E63"))
+        initial = QColor(pal.get(token, "#6E1423"))
         chosen = QColorDialog.getColor(initial, self, f"Color Lumen: {token}")
         if not chosen.isValid():
             return
@@ -872,18 +886,14 @@ class TikzEconomyPanel(QWidget):
                     f"A({ed['k0']:.2f}, {ed['l0']:.2f}) &rarr; (X={ed['x0']:.2f}, {fn_p}={ed['y0']:.2f})"
                 )
                 eff_pct = 100.0 * ed["efficiency"]
+                _win = self.window()
+                _is_dark = bool(_win._dark) if (_win is not None and hasattr(_win, "_dark")) else (_detect_lumen_theme_from_app() == "noche")
                 if ed["is_efficient"]:
                     self._homog_badge.setText(f"Pareto-eficiente · {eff_pct:.1f}%")
-                    self._homog_badge.setStyleSheet(
-                        "padding: 3px 9px; border-radius: 10px; font-size: 11px; font-weight: 600;"
-                        "background-color: rgba(15, 118, 110, 0.16); color: #0f766e;"
-                    )
+                    self._homog_badge.setStyleSheet(_tikz_badge_style(_is_dark, True))
                 else:
                     self._homog_badge.setText(f"Ineficiente · Ef. radial {eff_pct:.1f}%")
-                    self._homog_badge.setStyleSheet(
-                        "padding: 3px 9px; border-radius: 10px; font-size: 11px; font-weight: 600;"
-                        "background-color: rgba(217, 119, 6, 0.18); color: #b45309;"
-                    )
+                    self._homog_badge.setStyleSheet(_tikz_badge_style(_is_dark, False))
                 self._homog_badge.setToolTip(info.get("homogeneity_label", ""))
                 self._deriv_preview_lbl.setText(
                     f"<b>TMST<sup>X</sup></b> = {ed['tmst_x']:.3f} &nbsp;|&nbsp; "
@@ -905,16 +915,9 @@ class TikzEconomyPanel(QWidget):
             self._formula_lbl.setText(info["formula_num_html"])
             self._homog_badge.setText(info["homogeneity_label"])
             self._homog_badge.setToolTip("")
-            if info["is_homogeneous"]:
-                self._homog_badge.setStyleSheet(
-                    "padding: 3px 9px; border-radius: 10px; font-size: 11px; font-weight: 600;"
-                    "background-color: rgba(15, 118, 110, 0.16); color: #0f766e;"
-                )
-            else:
-                self._homog_badge.setStyleSheet(
-                    "padding: 3px 9px; border-radius: 10px; font-size: 11px; font-weight: 600;"
-                    "background-color: rgba(217, 119, 6, 0.18); color: #b45309;"
-                )
+            _win = self.window()
+            _is_dark = bool(_win._dark) if (_win is not None and hasattr(_win, "_dark")) else (_detect_lumen_theme_from_app() == "noche")
+            self._homog_badge.setStyleSheet(_tikz_badge_style(_is_dark, bool(info["is_homogeneous"])))
 
             if self._chk_include_derivs.isChecked():
                 self._deriv_preview_lbl.setText(
@@ -1135,28 +1138,60 @@ class TikzEconomyPanel(QWidget):
             self._mpl_canvas.draw_idle()
             return
 
-        self._mpl_fig.set_facecolor("white")
+        _win = self.window()
+        _tname = (
+            ("noche" if _win._dark else "claro")
+            if (_win is not None and hasattr(_win, "_dark"))
+            else _detect_lumen_theme_from_app()
+        )
+        _pal = etm.get_lumen_palette(_tname)
+        _is_dark = _tname == "noche"
+        from matplotlib.colors import LinearSegmentedColormap
+        self._mpl_fig.set_facecolor(_pal["bg"])
         if data["dimension"] == "3D":
             ax = self._mpl_fig.add_subplot(111, projection="3d")
             import numpy as np
             X, Y = np.meshgrid(data["xs"], data["ys"])
-            ax.plot_surface(X, Y, np.array(data["Z"], dtype=float), cmap="viridis", alpha=0.82, edgecolor="none")
+            _surf_cmap = LinearSegmentedColormap.from_list(
+                "lumen_surface",
+                ["#181A1D", "#6E1423", "#D06073", "#F4F1EA"]
+                if _is_dark
+                else ["#2E3238", "#6E1423", "#A65E46", "#D9A441"],
+            )
+            ax.set_facecolor(_pal["bg"])
+            ax.plot_surface(X, Y, np.array(data["Z"], dtype=float), cmap=_surf_cmap, alpha=0.86, edgecolor="none")
+            for _axis in (ax.xaxis, ax.yaxis, ax.zaxis):
+                _axis.set_pane_color((0.09, 0.10, 0.11, 1.0) if _is_dark else (0.92, 0.90, 0.85, 1.0))
+                _axis.label.set_color(_pal["text"])
+            ax.tick_params(colors=_pal["muted"])
             ax.set_xlabel(data["xlabel"])
             ax.set_ylabel(data["ylabel"])
             ax.set_zlabel(data["zlabel"])
         else:
             ax = self._mpl_fig.add_subplot(111)
-            cs = ax.contour(data["xs"], data["ys"], data["Z"], levels=8, cmap="cool")
-            ax.clabel(cs, inline=True, fontsize=7, fmt="%.1f")
-            ax.quiver(data["qxs"], data["qys"], data["U"], data["V"], color="#0f766e", alpha=0.8)
+            ax.set_facecolor(_pal["surface"])
+            _cont_cmap = LinearSegmentedColormap.from_list(
+                "lumen_contour",
+                [_pal["sector_x"], _pal["contract"], _pal["lens"]],
+            )
+            cs = ax.contour(data["xs"], data["ys"], data["Z"], levels=8, cmap=_cont_cmap)
+            ax.clabel(cs, inline=True, fontsize=7, fmt="%.1f", colors=_pal["text"])
+            ax.quiver(data["qxs"], data["qys"], data["U"], data["V"], color=_pal["contract"], alpha=0.85)
             if params.get("show_budget") and params.get("px", 0) > 0 and params.get("py", 0) > 0 and params.get("income", 0) > 0:
                 px, py, inc = params["px"], params["py"], params["income"]
-                ax.plot([0, inc / px], [inc / py, 0], "r--", linewidth=1.5, label=f"{px:g}{data['xlabel']}+{py:g}{data['ylabel']}={inc:g}")
-                ax.legend(fontsize=8, loc="upper right")
+                ax.plot([0, inc / px], [inc / py, 0], linestyle="--", color=_pal["sector_x"], linewidth=1.6, label=f"{px:g}{data['xlabel']}+{py:g}{data['ylabel']}={inc:g}")
+                _leg = ax.legend(fontsize=8, loc="upper right", facecolor=_pal["bg"], edgecolor=_pal["border"])
+                for _t in _leg.get_texts():
+                    _t.set_color(_pal["text"])
+            for _sp in ax.spines.values():
+                _sp.set_color(_pal["border"])
+            ax.tick_params(colors=_pal["muted"])
+            ax.xaxis.label.set_color(_pal["text"])
+            ax.yaxis.label.set_color(_pal["text"])
             ax.set_xlabel(data["xlabel"])
             ax.set_ylabel(data["ylabel"])
-            ax.grid(True, alpha=0.25)
-        ax.set_title(data["title"], fontsize=11)
+            ax.grid(True, color=_pal["border"], alpha=0.45)
+        ax.set_title(data["title"], fontsize=11, color=_pal["text"])
         self._mpl_fig.tight_layout()
         self._mpl_canvas.draw_idle()
 
