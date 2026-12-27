@@ -1090,6 +1090,11 @@ def export_package(
         seen_cover_hashes: dict[str, str] = {}
         total = max(len(selected_books), 1)
 
+        _precompressed_exts = {
+            ".pdf", ".epub", ".cbz", ".cbr", ".zip", ".7z", ".rar",
+            ".gz", ".bz2", ".xz", ".png", ".jpg", ".jpeg", ".webp",
+            ".gif", ".avif", ".djvu", ".djv",
+        }
         with zipfile.ZipFile(tmp_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
             for idx, book in enumerate(selected_books, start=1):
                 raw_path = str(book.get("path") or "")
@@ -1117,7 +1122,15 @@ def export_package(
                         else:
                             ext = src.suffix.lower() or ".bin"
                             archive_file = f"files/{arc_hash[:12]}_{_slugify(src.stem)}{ext}"
-                            zf.write(src, arcname=archive_file)
+                            zf.write(
+                                src,
+                                arcname=archive_file,
+                                compress_type=(
+                                    zipfile.ZIP_STORED
+                                    if ext in _precompressed_exts
+                                    else zipfile.ZIP_DEFLATED
+                                ),
+                            )
                             seen_file_hashes[arc_hash] = archive_file
                             report.files_included += 1
                 elif include_files and not is_virtual:
@@ -1143,7 +1156,15 @@ def export_package(
                         else:
                             cext = csrc.suffix.lower() or ".png"
                             archive_cover = f"covers/{chash[:12]}_{_slugify(csrc.stem)}{cext}"
-                            zf.write(csrc, arcname=archive_cover)
+                            zf.write(
+                                csrc,
+                                arcname=archive_cover,
+                                compress_type=(
+                                    zipfile.ZIP_STORED
+                                    if cext in _precompressed_exts
+                                    else zipfile.ZIP_DEFLATED
+                                ),
+                            )
                             seen_cover_hashes[chash] = archive_cover
                             report.covers_included += 1
                     else:

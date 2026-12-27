@@ -76,6 +76,7 @@ class Store:
         "year": "TEXT DEFAULT ''",            # año de publicación
         "venue": "TEXT DEFAULT ''",           # revista (artículos) o editorial (libros)
         "content_hash": "TEXT DEFAULT ''",    # SHA-256 del archivo para duplicados/reubicación
+        "favorite": "INTEGER DEFAULT 0",        # marcado con estrella en la barra lateral
     }
 
     def _migrate(self):
@@ -87,6 +88,108 @@ class Store:
         self.db.execute("CREATE INDEX IF NOT EXISTS idx_books_hash ON books(content_hash)")
         self.db.commit()
 
+    @staticmethod
+    def ensure_fts_page_map(conn: sqlite3.Connection) -> None:
+        """Mantiene un índice auxiliar (fts_rowid -> path) para evitar escaneos
+        completos sobre fts_pages (donde path es UNINDEXED)."""
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS fts_page_map("
+            "fts_rowid INTEGER PRIMARY KEY, path TEXT NOT NULL)"
+        )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_fts_page_map_path ON fts_page_map(path)"
+        )
+        if conn.isolation_level is not None:
+            conn.commit()
+        has_map = conn.execute("SELECT 1 FROM fts_page_map LIMIT 1").fetchone() is not None
+        if has_map:
+            return
+        has_fts = conn.execute("SELECT 1 FROM fts_pages LIMIT 1").fetchone() is not None
+        if not has_fts:
+            return
+        if conn.isolation_level is None:
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                if conn.execute("SELECT 1 FROM fts_page_map LIMIT 1").fetchone() is None:
+                    conn.execute(
+                        "INSERT OR IGNORE INTO fts_page_map(fts_rowid, path) "
+                        "SELECT rowid, path FROM fts_pages"
+                    )
+                conn.execute("COMMIT")
+            except Exception:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK")
+                raise
+        else:
+            conn.execute(
+                "INSERT OR IGNORE INTO fts_page_map(fts_rowid, path) "
+                "SELECT rowid, path FROM fts_pages"
+            )
+            conn.commit()
+
+    @staticmethod
+    def _delete_pages_conn(conn: sqlite3.Connection, use_fts: bool, path: str) -> None:
+        if use_fts:
+            conn.execute(
+                "DELETE FROM fts_pages WHERE rowid IN "
+                "(SELECT fts_rowid FROM fts_page_map WHERE path=?)",
+                (path,),
+            )
+            conn.execute("DELETE FROM fts_page_map WHERE path=?", (path,))
+        else:
+            conn.execute("DELETE FROM plain_pages WHERE path=?", (path,))
+
+    @staticmethod
+    def _replace_pages_conn(
+        conn: sqlite3.Connection,
+        use_fts: bool,
+        path: str,
+        pages: list[tuple[int, str]],
+    ) -> None:
+        Store._delete_pages_conn(conn, use_fts, path)
+        if not pages:
+            return
+        if use_fts:
+            max_fts = conn.execute("SELECT COALESCE(MAX(rowid), 0) FROM fts_pages").fetchone()[0] or 0
+            max_map = conn.execute("SELECT COALESCE(MAX(fts_rowid), 0) FROM fts_page_map").fetchone()[0] or 0
+            base_rid = max(max_fts, max_map) + 1
+            conn.executemany(
+                "INSERT INTO fts_pages(rowid, path, page, body) VALUES(?,?,?,?)",
+                [(base_rid + k, path, pg, body) for k, (pg, body) in enumerate(pages)],
+            )
+            conn.executemany(
+                "INSERT INTO fts_page_map(fts_rowid, path) VALUES(?,?)",
+                [(base_rid + k, path) for k in range(len(pages))],
+            )
+        else:
+            conn.executemany(
+                "INSERT INTO plain_pages(path, page, body) VALUES(?,?,?)",
+                [(path, pg, body) for pg, body in pages],
+            )
+
+    @staticmethod
+    def _update_pages_path_conn(
+        conn: sqlite3.Connection,
+        use_fts: bool,
+        old_path: str,
+        new_path: str,
+    ) -> None:
+        if use_fts:
+            conn.execute(
+                "UPDATE fts_pages SET path=? WHERE rowid IN "
+                "(SELECT fts_rowid FROM fts_page_map WHERE path=?)",
+                (new_path, old_path),
+            )
+            conn.execute(
+                "UPDATE fts_page_map SET path=? WHERE path=?",
+                (new_path, old_path),
+            )
+        else:
+            conn.execute(
+                "UPDATE plain_pages SET path=? WHERE path=?",
+                (new_path, old_path),
+            )
+
     def _init_fts(self) -> bool:
         """Crea la tabla de búsqueda de texto completo. Si FTS5 no está disponible
         en este SQLite, la búsqueda global cae a un LIKE simple (más lenta)."""
@@ -96,6 +199,7 @@ class Store:
                 "fts5(path UNINDEXED, page UNINDEXED, body)"
             )
             self.db.commit()
+            Store.ensure_fts_page_map(self.db)
             return True
         except sqlite3.OperationalError:
             self.db.executescript(
@@ -123,39 +227,39 @@ class Store:
         return mtime > (row["indexed_at"] or 0)
 
     def index_book(self, path: str, progress_cb=None) -> int:
-        """(Re)indexa el texto de un documento, página por página. Devuelve
-        cuántas páginas quedaron indexadas. progress_cb(i, n), si se da, se
-        llama tras cada página para refrescar la interfaz."""
-        table = "fts_pages" if self.fts else "plain_pages"
+        """(Re)indexa el texto de un documento fuera del bloqueo de escritura
+        e inserta por lotes en una sola transacción corta."""
         try:  # [lumen-hardening-4b]
             doc = pymupdf.open(path)
         except Exception:
             return 0
+        pages: list[tuple[int, str]] = []
         try:
             n = doc.page_count
-            self.db.execute(f"DELETE FROM {table} WHERE path=?", (path,))
             for i in range(n):
                 try:
                     body = doc.load_page(i).get_text("text")
                 except Exception:
                     body = ""
                 if body.strip():
-                    self.db.execute(
-                        f"INSERT INTO {table}(path,page,body) VALUES(?,?,?)",
-                        (path, i, body),
-                    )
-                if progress_cb:
+                    pages.append((i, body))
+                if progress_cb and (i % 5 == 0 or i + 1 == n):
                     progress_cb(i + 1, n)
+        finally:
+            doc.close()
+        try:
+            if not self.db.in_transaction:
+                self.db.execute("BEGIN IMMEDIATE")
+            Store._replace_pages_conn(self.db, self.fts, path, pages)
             self.db.execute("UPDATE books SET indexed_at=? WHERE path=?", (time.time(), path))
             self.db.commit()
         except Exception:
             try:
-                self.db.rollback()
+                if self.db.in_transaction:
+                    self.db.rollback()
             except sqlite3.Error:
                 pass
             raise
-        finally:
-            doc.close()
         return n
 
     def search_library(self, query: str, limit: int = 300):
@@ -228,21 +332,19 @@ class Store:
         old_hash = row["content_hash"] or ""
         same_content = (not old_hash) or (not new_hash) or (old_hash == new_hash)
         final_hash = new_hash or old_hash
-        table = "fts_pages" if self.fts else "plain_pages"
-
         with self.db:
             if same_content:
                 self.db.execute(
                     "UPDATE books SET path=?, content_hash=? WHERE path=?",
                     (new_path, final_hash, old_path),
                 )
-                self.db.execute(f"UPDATE {table} SET path=? WHERE path=?", (new_path, old_path))
+                Store._update_pages_path_conn(self.db, self.fts, old_path, new_path)
             else:
                 self.db.execute(
                     "UPDATE books SET path=?, content_hash=?, indexed_at=0 WHERE path=?",
                     (new_path, final_hash, old_path),
                 )
-                self.db.execute(f"DELETE FROM {table} WHERE path=?", (old_path,))
+                Store._delete_pages_conn(self.db, self.fts, old_path)
             self.db.execute("UPDATE bookmarks SET path=? WHERE path=?", (new_path, old_path))
             self.db.execute("UPDATE annotations SET path=? WHERE path=?", (new_path, old_path))
             self.db.execute(
@@ -283,6 +385,13 @@ class Store:
             out.update(t.strip() for t in (r[0] or "").split(",") if t.strip())
         return sorted(out, key=str.lower)
 
+    def set_favorite(self, path: str, enabled: bool):
+        self.db.execute(
+            "UPDATE books SET favorite=? WHERE path=?",
+            (1 if enabled else 0, path),
+        )
+        self.db.commit()
+
     def set_progress(self, path, frac):
         self.db.execute("UPDATE books SET progress=? WHERE path=?", (frac, path))
         self.db.commit()
@@ -296,11 +405,10 @@ class Store:
         self.db.commit()
 
     def remove(self, path):
-        table = "fts_pages" if self.fts else "plain_pages"
         self.db.execute("DELETE FROM books WHERE path=?", (path,))
         self.db.execute("DELETE FROM bookmarks WHERE path=?", (path,))
         self.db.execute("DELETE FROM book_collections WHERE path=?", (path,))
-        self.db.execute(f"DELETE FROM {table} WHERE path=?", (path,))
+        Store._delete_pages_conn(self.db, self.fts, path)
         # Descomenta la siguiente línea si también quieres borrar sus anotaciones:
         self.db.execute("DELETE FROM annotations WHERE path=?", (path,))
         self.db.commit()

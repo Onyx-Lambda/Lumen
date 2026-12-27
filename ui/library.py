@@ -308,10 +308,72 @@ class Library(QWidget):
         foot_lay.addStretch(1)
         foot_lay.addWidget(self.settings_btn)
 
+        from PySide6.QtWidgets import QSizePolicy as _QdSizePolicy
+
+        self.quick_deck = QFrame()
+        self.quick_deck.setObjectName("quickDeck")
+        qd_lay = QHBoxLayout(self.quick_deck)
+        qd_lay.setContentsMargins(10, 2, 10, 8)
+        qd_lay.setSpacing(6)
+
+        def _make_quick_btn(obj_name: str, tooltip: str, checkable: bool = True) -> QToolButton:
+            btn = QToolButton()
+            btn.setObjectName(obj_name)
+            btn.setCheckable(checkable)
+            btn.setText("")
+            btn.setToolButtonStyle(Qt.ToolButtonIconOnly)
+            btn.setIconSize(QSize(16, 16))
+            btn.setFixedHeight(32)
+            btn.setMinimumWidth(0)
+            btn.setSizePolicy(_QdSizePolicy.Expanding, _QdSizePolicy.Fixed)
+            btn.setToolTip(tooltip)
+            btn.setAccessibleName(tooltip)
+            btn.setCursor(Qt.PointingHandCursor)
+            return btn
+
+        self.btn_resume = _make_quick_btn(
+            "quickFilterBtn",
+            "Retomar — libros empezados sin terminar",
+        )
+        self.btn_resume.clicked.connect(lambda: self._set_quick_filter("resume"))
+
+        self.btn_fav = _make_quick_btn(
+            "quickFavBtn",
+            "Favoritos — libros destacados",
+        )
+        self.btn_fav.clicked.connect(lambda: self._set_quick_filter("favorite"))
+
+        self.btn_to_read = _make_quick_btn(
+            "quickFilterBtn",
+            "Por leer — libros sin empezar",
+        )
+        self.btn_to_read.clicked.connect(lambda: self._set_quick_filter("to_read"))
+
+        self._quick_sep = QFrame()
+        self._quick_sep.setObjectName("quickSep")
+        self._quick_sep.setFixedSize(1, 18)
+
+        self.btn_new_col = _make_quick_btn(
+            "newColBtn",
+            "Crear una colección",
+            checkable=False,
+        )
+        self.btn_new_col.clicked.connect(self._create_root_collection)
+
+        qd_lay.addWidget(self.btn_resume, 1)
+        qd_lay.addWidget(self.btn_fav, 1)
+        qd_lay.addWidget(self.btn_to_read, 1)
+        qd_lay.addWidget(self._quick_sep, 0, Qt.AlignVCenter)
+        qd_lay.addWidget(self.btn_new_col, 1)
+
+        self._style_quick_deck(getattr(self, "_theme", "night"))
+        self._sync_quick_buttons()
+
         sb_lay = QVBoxLayout(self.sidebar)
         sb_lay.setContentsMargins(0, 0, 0, 0)
         sb_lay.setSpacing(0)
         sb_lay.addLayout(sb_head)
+        sb_lay.addWidget(self.quick_deck)
         sb_lay.addWidget(self.filters, 1)
         sb_lay.addWidget(footer)
 
@@ -840,7 +902,12 @@ class Library(QWidget):
         root_col.setIcon(0, load_icon("category_folder.svg", self._theme))
         all_cols = self.store.collections()
         by_parent: dict[int | None, list] = {}
-        selected_item = it_pending if self.current_filter == self.FILTER_PENDING else it_all
+        if self.current_filter[0] in ("favorite", "to_read", "resume"):
+            selected_item = None
+        elif self.current_filter == self.FILTER_PENDING:
+            selected_item = it_pending
+        else:
+            selected_item = it_all
         for c in all_cols:
             by_parent.setdefault(c["parent_id"], []).append(c)
 
@@ -875,10 +942,18 @@ class Library(QWidget):
             self.filters.addTopLevelItem(parent)
             parent.setExpanded(True)
 
+        all_rows = self.store.all()
+        group("Autores", "author", self._distinct_authors(all_rows))
         group("Materias", "subject", self.store.distinct_values("subject"))
         group("Semestres", "semester", self.store.distinct_values("semester"))
         group("Etiquetas", "tag", self.store.distinct_tags())
-        self.filters.setCurrentItem(selected_item)
+        if selected_item is not None:
+            self.filters.setCurrentItem(selected_item)
+        else:
+            self.filters.clearSelection()
+            self.filters.setCurrentItem(None)
+        self._style_quick_deck(self._theme)
+        self._sync_quick_buttons()
 
     def _filters_menu(self, pos):
         it = self.filters.itemAt(pos)
@@ -958,14 +1033,137 @@ class Library(QWidget):
                         f"Paquete exportado: {report.output_path.name}", 5000
                     )
 
+    @staticmethod
+    def _row_get(r, key: str, default=None):
+        try:
+            return r[key]
+        except (KeyError, IndexError, TypeError):
+            return default
+
+    @staticmethod
+    def _split_authors(raw: str) -> list[str]:
+        text = str(raw or "").strip()
+        if not text:
+            return []
+        parts = text.split(";") if ";" in text else [text]
+        return [p.strip() for p in parts if p.strip()]
+
+    def _distinct_authors(self, rows=None) -> list[str]:
+        if rows is None:
+            rows = self.store.all()
+        seen: dict[str, str] = {}
+        for r in rows:
+            for author in self._split_authors(self._row_get(r, "author", "")):
+                key = author.lower()
+                if key not in seen:
+                    seen[key] = author
+        return sorted(seen.values(), key=lambda s: s.lower())
+
+    def _is_favorite(self, r) -> bool:
+        return bool(self._row_get(r, "favorite", 0))
+
+    def _is_resume(self, r) -> bool:
+        try:
+            prog = float(self._row_get(r, "progress", 0) or 0)
+        except (TypeError, ValueError):
+            return False
+        return 0.0001 < prog < 0.999
+
+    def _is_to_read(self, r) -> bool:
+        try:
+            prog = float(self._row_get(r, "progress", 0) or 0)
+        except (TypeError, ValueError):
+            return True
+        return prog <= 0.0001
+
+    def _style_quick_deck(self, theme: str = "night") -> None:
+        if not hasattr(self, "quick_deck"):
+            return
+        if theme == "day":
+            bg, hover, border = "rgba(15,23,42,0.035)", "rgba(15,23,42,0.075)", "rgba(15,23,42,0.11)"
+            active_bg, active_bd = "rgba(43,91,132,0.14)", "#2b5b84"
+            fav_bg, fav_bd = "rgba(184,134,11,0.16)", "#b8860b"
+            sep = "rgba(15,23,42,0.18)"
+        elif theme == "sepia":
+            bg, hover, border = "rgba(92,64,51,0.05)", "rgba(92,64,51,0.11)", "rgba(92,64,51,0.17)"
+            active_bg, active_bd = "rgba(139,90,43,0.16)", "#8b5a2b"
+            fav_bg, fav_bd = "rgba(180,122,20,0.18)", "#9f6b11"
+            sep = "rgba(92,64,51,0.24)"
+        else:
+            bg, hover, border = "rgba(255,255,255,0.04)", "rgba(255,255,255,0.09)", "rgba(255,255,255,0.10)"
+            active_bg, active_bd = "rgba(110,168,254,0.18)", "#6ea8fe"
+            fav_bg, fav_bd = "rgba(229,185,92,0.20)", "#e5b95c"
+            sep = "rgba(255,255,255,0.18)"
+        self.quick_deck.setStyleSheet(
+            f"#quickDeck {{ background: transparent; border-bottom: 1px solid {border}; }}"
+            f"#quickSep {{ background: {sep}; border: none; }}"
+            f"QToolButton#quickFilterBtn, QToolButton#quickFavBtn {{"
+            f" background: {bg}; border: 1px solid {border};"
+            f" border-radius: 7px; padding: 0px; margin: 0px; }}"
+            f"QToolButton#quickFilterBtn:hover, QToolButton#quickFavBtn:hover {{"
+            f" background: {hover}; }}"
+            f"QToolButton#quickFilterBtn:checked {{"
+            f" background: {active_bg}; border-color: {active_bd}; }}"
+            f"QToolButton#quickFavBtn:checked {{"
+            f" background: {fav_bg}; border-color: {fav_bd}; }}"
+            f"QToolButton#newColBtn {{"
+            f" background: transparent; border: 1px dashed {sep};"
+            f" border-radius: 7px; padding: 0px; margin: 0px; }}"
+            f"QToolButton#newColBtn:hover {{ background: {hover}; border-style: solid; }}"
+            f"QToolButton#quickFilterBtn::menu-indicator,"
+            f"QToolButton#quickFavBtn::menu-indicator,"
+            f"QToolButton#newColBtn::menu-indicator {{ image: none; width: 0px; height: 0px; }}"
+        )
+        kind = getattr(self, "current_filter", ("all", None))[0]
+        self.btn_resume.setIcon(load_icon("resume.svg", theme))
+        self.btn_fav.setIcon(load_icon("star-filled.svg" if kind == "favorite" else "star.svg", theme))
+        self.btn_to_read.setIcon(load_icon("to-read.svg", theme))
+        self.btn_new_col.setIcon(load_icon("folder-plus.svg", theme))
+
+    def _sync_quick_buttons(self) -> None:
+        if not hasattr(self, "quick_deck"):
+            return
+        kind = getattr(self, "current_filter", ("all", None))[0]
+        self.btn_resume.setChecked(kind == "resume")
+        self.btn_fav.setChecked(kind == "favorite")
+        self.btn_to_read.setChecked(kind == "to_read")
+        _t = getattr(self, "_theme", "night")
+        self.btn_fav.setIcon(load_icon("star-filled.svg" if kind == "favorite" else "star.svg", _t))
+
+    def _set_quick_filter(self, kind: str) -> None:
+        if self.current_filter[0] == kind:
+            self.current_filter = self.FILTER_ALL
+            self.filter_lbl.setText("Tu biblioteca")
+            self.rebuild_filters()
+            self.refresh(reload_fs=False)
+            return
+        labels = {
+            "resume": "Retomar",
+            "favorite": "Favoritos",
+            "to_read": "Por leer",
+        }
+        self.current_filter = (kind, None)
+        self.filter_lbl.setText(labels.get(kind, "Tu biblioteca"))
+        self.filters.clearSelection()
+        self.filters.setCurrentItem(None)
+        self._sync_quick_buttons()
+        self.refresh(reload_fs=False)
+
+    def _create_root_collection(self) -> None:
+        name, ok = QInputDialog.getText(self, "Crear colección", "Nombre de la colección:")
+        if ok and name.strip():
+            self.store.add_collection(name.strip(), None)
+            self.rebuild_filters()
+            self.refresh(reload_fs=False)
+
     def _select_filter(self, it, _col=0):
         data = it.data(0, Qt.UserRole)
         if data is None or data[0] == "col_root":
             return
         self.current_filter = data
         names = {"all": "Tu biblioteca", "pending": "Pendientes de tarea",
-                 "subject": "Materia", "semester": "Semestre", "tag": "Etiqueta",
-                 "collection": "Categoría"}
+                 "author": "Autor", "subject": "Materia", "semester": "Semestre",
+                 "tag": "Etiqueta", "collection": "Categoría"}
         kind, value = data
         if kind == "all":
             self.filter_lbl.setText("Tu biblioteca")
@@ -976,6 +1174,7 @@ class Library(QWidget):
             self.filter_lbl.setText(f"Categoría: {label}")
         else:
             self.filter_lbl.setText(f"{names[kind]}: {value}")
+        self._sync_quick_buttons()
         self.refresh(reload_fs=False)
 
     @staticmethod
@@ -988,6 +1187,14 @@ class Library(QWidget):
             return True
         if kind == "pending":
             return self._is_pending(r)
+        if kind == "favorite":
+            return self._is_favorite(r)
+        if kind == "to_read":
+            return self._is_to_read(r)
+        if kind == "resume":
+            return self._is_resume(r)
+        if kind == "author":
+            return value in self._split_authors(self._row_get(r, "author", ""))
         if kind == "subject":
             return r["subject"] == value
         if kind == "semester":
@@ -1195,6 +1402,10 @@ class Library(QWidget):
             m.addSeparator()
         elif ext not in TEXT_EXTS:
             a_open = m.addAction("Leer")
+        _cur_row = self.store.get(path)
+        _is_fav = bool(_cur_row and self._row_get(_cur_row, "favorite", 0))
+        a_fav = m.addAction("Quitar de favoritos" if _is_fav else "Añadir a favoritos")
+        a_fav.setIcon(load_icon("star-filled.svg" if _is_fav else "star.svg", self._theme))
         a_detail = m.addAction("Editar / detalles…")
         a_bib = m.addAction("Copiar cita BibTeX")
         sel_paths: list[str] = []
@@ -1249,6 +1460,9 @@ class Library(QWidget):
             self._relocate_book(path)
         elif a_open is not None and act == a_open:
             self.openRequested.emit(path)
+        elif act == a_fav:
+            self.store.set_favorite(path, not _is_fav)
+            self.refresh(reload_fs=False)
         elif act == a_detail:
             self.detailRequested.emit(path)
         elif act == a_export_pkg:

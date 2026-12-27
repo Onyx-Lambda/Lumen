@@ -68,6 +68,7 @@ class TourCatalogTests(unittest.TestCase):
             "OCR", "F5", "F1", "SymPy", "referencias.bib", "Auto-compilar",
             "Ctrl+Shift+F", "Ctrl+Shift+B", "Ctrl+Alt+E", "Ctrl+Shift+D",
             "Ctrl+Shift+K", "Macros TikZ", "Respaldo", "Definir", "booktabs",
+            "Retomar", "Favoritos", "Por leer", "Crear una colección",
         ):
             hits = filter_steps(all_steps, query)
             self.assertGreater(len(hits), 0, f"Sin resultados para {query!r}")
