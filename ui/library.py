@@ -25,7 +25,16 @@ from config import (
 )
 from covers import make_cover
 from icon_loader import load_brand_icon
-from lumen_core import format_bibtex, is_overdue, normalize_doi
+from lumen_core import (
+    due_label,
+    due_status,
+    format_bibtex,
+    is_overdue,
+    normalize_doi,
+    pending_sort_key,
+    summarize_pending,
+)
+from pdf_health import health_message
 from store import Store, compute_file_hash
 from theme import THEME_NAMES, THEMES, load_icon
 from ui.card_delegate import (
@@ -181,6 +190,7 @@ class Library(QWidget):
     detailRequested = Signal(str)    # entrar al submenú de detalle/edición
     addFilesRequested = Signal()
     addFolderRequested = Signal()
+    syncFoldersRequested = Signal()
     globalSearchRequested = Signal()
     reindexRequested = Signal()
     exportBibRequested = Signal()
@@ -224,6 +234,10 @@ class Library(QWidget):
         self._ready = False
         self._collection_paths_cache: set[str] = set()
         self._last_grid_size = QSize()
+        self._pending_banner_dismissed = False
+        self._pending_has_overdue = False
+        self._prev_sort_idx: int | None = None
+        self._auto_due_sort = False
 
         # --- barra lateral: cabecera + árbol de filtros + pie de utilidades ---
         self.sidebar = QFrame()
@@ -449,6 +463,7 @@ class Library(QWidget):
         add_menu = QMenu(self.add_btn)
         self.act_add_files = add_menu.addAction("Agregar archivos…", self.addFilesRequested.emit)
         self.act_add_folder = add_menu.addAction("Agregar carpeta…", self.addFolderRequested.emit)
+        self.act_sync_folders = add_menu.addAction("Sincronizar carpetas", self.syncFoldersRequested.emit)
         add_menu.addSeparator()
         self.act_reindex = add_menu.addAction("Reindexar texto de búsqueda", self.reindexRequested.emit)
         self.add_btn.setMenu(add_menu)
@@ -559,12 +574,42 @@ class Library(QWidget):
         self.empty.setObjectName("mutedInfo")
         self.empty.setAlignment(Qt.AlignCenter)
 
+        # --- banner no bloqueante para tareas vencidas o de hoy ---
+        self._pending_banner = QFrame()
+        self._pending_banner.setObjectName("pendingBanner")
+        pb_lay = QHBoxLayout(self._pending_banner)
+        pb_lay.setContentsMargins(12, 8, 10, 8)
+        pb_lay.setSpacing(10)
+        self._pending_banner_icon = QLabel()
+        self._pending_banner_icon.setObjectName("pendingBannerIcon")
+        self._pending_banner_lbl = QLabel()
+        self._pending_banner_lbl.setObjectName("pendingBannerText")
+        self._pending_banner_lbl.setWordWrap(True)
+        self._pending_banner_btn = QToolButton()
+        self._pending_banner_btn.setObjectName("pendingBannerAction")
+        self._pending_banner_btn.setText("Ver pendientes")
+        self._pending_banner_btn.setCursor(Qt.PointingHandCursor)
+        self._pending_banner_btn.clicked.connect(self.show_pending)
+        self._pending_banner_close = QToolButton()
+        self._pending_banner_close.setObjectName("pendingBannerClose")
+        self._pending_banner_close.setText("×")
+        self._pending_banner_close.setToolTip("Ocultar durante esta sesión")
+        self._pending_banner_close.setCursor(Qt.PointingHandCursor)
+        self._pending_banner_close.clicked.connect(self._dismiss_pending_banner)
+        pb_lay.addWidget(self._pending_banner_icon, 0, Qt.AlignVCenter)
+        pb_lay.addWidget(self._pending_banner_lbl, 1, Qt.AlignVCenter)
+        pb_lay.addWidget(self._pending_banner_btn, 0, Qt.AlignVCenter)
+        pb_lay.addWidget(self._pending_banner_close, 0, Qt.AlignVCenter)
+        self._pending_banner.setVisible(False)
+        self._style_pending_banner(self._theme)
+
         right = QWidget()
         rlay = QVBoxLayout(right)
         rlay.setContentsMargins(20, 14, 20, 10)
         rlay.setSpacing(10)
         rlay.addWidget(top_bar)
         rlay.addLayout(header_row)
+        rlay.addWidget(self._pending_banner)
         rlay.addWidget(self.list, 1)
         rlay.addWidget(self.empty, 1)
 
@@ -584,7 +629,9 @@ class Library(QWidget):
         b_study.clicked.connect(self.studyReviewRequested)
         self.theme_btn.clicked.connect(self.themeRequested)
         self.search.textChanged.connect(lambda _t: self._search_timer.start())
-        self.sort.currentIndexChanged.connect(lambda _i: self.refresh(reload_fs=False))
+        if self.sort.findText("Vencimiento") < 0:
+            self.sort.addItem("Vencimiento")
+        self.sort.currentIndexChanged.connect(self._on_sort_changed)
         self.list.activated.connect(self._on_index_activated)
         self.list.clicked.connect(self._on_index_clicked)
         self.list.customContextMenuRequested.connect(self._menu)
@@ -883,6 +930,7 @@ class Library(QWidget):
         if getattr(self, "sort", None) is not None:
             for _si in range(self.sort.count()):
                 self.sort.setItemIcon(_si, load_icon("sort.svg", theme))
+        self._style_pending_banner(theme)
 
     # --- filtros ---
     def rebuild_filters(self):
@@ -1147,6 +1195,7 @@ class Library(QWidget):
         self.filters.clearSelection()
         self.filters.setCurrentItem(None)
         self._sync_quick_buttons()
+        self._sync_pending_sort(self._type_filter == "pending")
         self.refresh(reload_fs=False)
 
     def _create_root_collection(self) -> None:
@@ -1175,6 +1224,7 @@ class Library(QWidget):
         else:
             self.filter_lbl.setText(f"{names[kind]}: {value}")
         self._sync_quick_buttons()
+        self._sync_pending_sort(kind == "pending" or self._type_filter == "pending")
         self.refresh(reload_fs=False)
 
     @staticmethod
@@ -1227,6 +1277,7 @@ class Library(QWidget):
         if self._type_filter == kind:
             return
         self._type_filter = kind
+        self._sync_pending_sort(kind == "pending" or self.current_filter == self.FILTER_PENDING)
         self.refresh(reload_fs=False)
 
     def _update_type_chip_counts(self, base_rows):
@@ -1269,8 +1320,18 @@ class Library(QWidget):
         if r["author"]:
             parts.append(r["author"])
         if self._is_pending(r):
-            overdue = is_overdue(r["due_date"])
-            parts.append(f"Tarea vencida: {r['task_desc']}" if overdue else f"Tarea pendiente: {r['task_desc']}")
+            d_status = due_status(r["due_date"])
+            d_full = due_label(r["due_date"], compact=False)
+            if d_status == "overdue":
+                prefix = f"Tarea vencida ({d_full})" if d_full else "Tarea vencida"
+            elif d_status == "today":
+                prefix = "Tarea (vence hoy)"
+            else:
+                prefix = f"Tarea pendiente ({d_full})" if d_full else "Tarea pendiente"
+            parts.append(f"{prefix}: {r['task_desc']}")
+        h_status = self._row_get(r, "health_status", "") or ""
+        if exists and h_status == "severe":
+            parts.append(health_message("severe", self._row_get(r, "health_detail", "") or ""))
         parts.append(path if exists else f"{path}\nNo encontrado — clic derecho: Reubicar archivo…")
         return "\n".join(parts)
 
@@ -1292,17 +1353,24 @@ class Library(QWidget):
             badge = ext.lstrip(".").upper()[:4] or "DOC"
 
         pending = self._is_pending(r)
-        overdue = pending and is_overdue(r["due_date"])
+        d_status = due_status(r["due_date"]) if pending else ""
+        d_compact = due_label(r["due_date"], compact=True) if pending else ""
         ident = (r["identifier"] or "").strip()
         has_doi = bool(normalize_doi(ident)) if ident else False
         bibkey = (r["bibkey"] or "").strip()
+        h_status = self._row_get(r, "health_status", "") or ""
+        health_severe = exists and h_status == "severe"
 
         if not exists:
             status_text, status_kind = "No encontrado", "muted"
-        elif overdue:
-            status_text, status_kind = "Vencida", "overdue"
+        elif d_status == "overdue":
+            status_text, status_kind = (d_compact or "Vencida"), "overdue"
+        elif d_status == "today":
+            status_text, status_kind = "Vence hoy", "due_today"
         elif pending:
-            status_text, status_kind = "Tarea", "task"
+            status_text, status_kind = (d_compact or "Tarea"), "task"
+        elif health_severe:
+            status_text, status_kind = "Revisar archivo", "health_severe"
         elif is_tex:
             status_text, status_kind = p.name, "muted"
         elif has_doi:
@@ -1343,6 +1411,7 @@ class Library(QWidget):
             "left_meta": left_meta,
             "right_meta": right_meta,
             "missing": not exists,
+            "health_severe": health_severe,
         }
 
     def refresh(self, *_, reload_fs: bool = True):
@@ -1352,6 +1421,7 @@ class Library(QWidget):
         self._cover_queued.clear()
 
         all_rows = self.store.all()
+        self._update_pending_banner(all_rows)
         base_rows = self._base_visible_rows(all_rows)
         self._update_type_chip_counts(base_rows)
         rows = base_rows if self._type_filter == "all" else [
@@ -1362,8 +1432,13 @@ class Library(QWidget):
             1: lambda r: r["title"].lower(),
             2: lambda r: (r["author"] or "~").lower(),
             3: lambda r: -r["added"],
+            4: lambda r: (
+                (0, *pending_sort_key(r["due_date"], r["title"]))
+                if self._is_pending(r)
+                else (1, 0, 0, (r["title"] or "").lower())
+            ),
         }
-        rows.sort(key=keys[self.sort.currentIndex()])
+        rows.sort(key=keys.get(self.sort.currentIndex(), keys[0]))
 
         has = bool(all_rows)
         filter_empty = has and not rows
@@ -1383,6 +1458,152 @@ class Library(QWidget):
             )
             self.empty.setVisible(empty_here)
             self.list.setVisible(not empty_here)
+
+
+    # --- pendientes proactivos (orden por vencimiento + banner) ---
+    def _style_pending_banner(self, theme: str = "night") -> None:
+        if getattr(self, "_pending_banner", None) is None:
+            return
+        overdue = bool(getattr(self, "_pending_has_overdue", False))
+        palettes = {
+            "night": {
+                "bg": "#24191B" if overdue else "#221E16",
+                "border": "#5E2A31" if overdue else "#594827",
+                "accent": "#D94444" if overdue else "#E8A838",
+                "fg": "#F4F1EA",
+                "muted": "#B8B2A8",
+                "btn_bg": "#6E1423" if overdue else "#6B4E1B",
+                "btn_hover": "#84192B" if overdue else "#805E22",
+                "btn_fg": "#F4F1EA",
+            },
+            "day": {
+                "bg": "#FBF0F0" if overdue else "#FBF6E8",
+                "border": "#E5B8BC" if overdue else "#E2CFA2",
+                "accent": "#B42318" if overdue else "#9A6700",
+                "fg": "#1C1917",
+                "muted": "#57534E",
+                "btn_bg": "#6E1423" if overdue else "#8A5A00",
+                "btn_hover": "#84192B" if overdue else "#A36B00",
+                "btn_fg": "#F4F1EA",
+            },
+            "sepia": {
+                "bg": "#EFE3D4" if overdue else "#EDE4CE",
+                "border": "#C5988E" if overdue else "#BDA575",
+                "accent": "#9E2A2B" if overdue else "#8C5E00",
+                "fg": "#2B2118",
+                "muted": "#5A4B3A",
+                "btn_bg": "#6E1423" if overdue else "#7C5414",
+                "btn_hover": "#84192B" if overdue else "#946418",
+                "btn_fg": "#F4F1EA",
+            },
+        }
+        p = palettes.get(theme, palettes["night"])
+        self._pending_banner.setStyleSheet(
+            f"#pendingBanner {{"
+            f" background-color: {p['bg']};"
+            f" border: 1px solid {p['border']};"
+            f" border-left: 3px solid {p['accent']};"
+            f" border-radius: 6px;"
+            f"}}"
+            f" #pendingBannerText {{ color: {p['fg']}; font-size: 13px; background: transparent; border: none; }}"
+            f" #pendingBannerAction {{"
+            f" background-color: {p['btn_bg']}; color: {p['btn_fg']};"
+            f" border: none; border-radius: 5px; padding: 5px 12px; font-weight: 600; font-size: 12px;"
+            f"}}"
+            f" #pendingBannerAction:hover {{ background-color: {p['btn_hover']}; }}"
+            f" #pendingBannerClose {{"
+            f" background: transparent; color: {p['muted']}; border: none;"
+            f" font-size: 16px; font-weight: 600; padding: 2px 6px; border-radius: 4px;"
+            f"}}"
+            f" #pendingBannerClose:hover {{ color: {p['fg']}; }}"
+        )
+        icon = load_icon("clock.svg", theme)
+        if not icon.isNull():
+            self._pending_banner_icon.setPixmap(icon.pixmap(QSize(15, 15)))
+
+    def _dismiss_pending_banner(self) -> None:
+        self._pending_banner_dismissed = True
+        self._pending_banner.setVisible(False)
+
+    def _in_pending_view(self) -> bool:
+        return self.current_filter == self.FILTER_PENDING or self._type_filter == "pending"
+
+    def _update_pending_banner(self, all_rows) -> None:
+        if getattr(self, "_pending_banner", None) is None:
+            return
+        if self._pending_banner_dismissed or self._in_pending_view():
+            self._pending_banner.setVisible(False)
+            return
+        counts = summarize_pending(all_rows)
+        n_over = counts["overdue"]
+        n_today = counts["due_today"]
+        if not n_over and not n_today:
+            self._pending_banner.setVisible(False)
+            return
+        bits = []
+        if n_over == 1:
+            bits.append("1 tarea vencida")
+        elif n_over > 1:
+            bits.append(f"{n_over} tareas vencidas")
+        if n_today == 1:
+            bits.append("1 que vence hoy" if n_over else "1 tarea que vence hoy")
+        elif n_today > 1:
+            bits.append(f"{n_today} que vencen hoy" if n_over else f"{n_today} tareas que vencen hoy")
+        self._pending_banner_lbl.setText("Tienes " + " y ".join(bits) + ".")
+        has_overdue = n_over > 0
+        if has_overdue != self._pending_has_overdue:
+            self._pending_has_overdue = has_overdue
+            self._style_pending_banner(self._theme)
+        self._pending_banner.setVisible(True)
+
+    def _on_sort_changed(self, _idx: int) -> None:
+        self._prev_sort_idx = None
+        self._auto_due_sort = False
+        self.refresh(reload_fs=False)
+
+    def _sync_pending_sort(self, in_pending: bool) -> None:
+        due_idx = self.sort.findText("Vencimiento")
+        if due_idx < 0:
+            return
+        if in_pending and not self._auto_due_sort:
+            cur = self.sort.currentIndex()
+            if cur != due_idx:
+                self._prev_sort_idx = cur
+                self.sort.blockSignals(True)
+                self.sort.setCurrentIndex(due_idx)
+                self.sort.blockSignals(False)
+                self._auto_due_sort = True
+        elif not in_pending and self._auto_due_sort:
+            prev = self._prev_sort_idx
+            self._prev_sort_idx = None
+            self._auto_due_sort = False
+            if prev is not None and 0 <= prev < self.sort.count():
+                self.sort.blockSignals(True)
+                self.sort.setCurrentIndex(prev)
+                self.sort.blockSignals(False)
+
+    def show_pending(self) -> None:
+        """Abre la vista de pendientes ordenada por fecha límite."""
+        if self.search.text():
+            self.search.blockSignals(True)
+            self.search.clear()
+            self.search.blockSignals(False)
+        self._type_filter = "all"
+        btn_all = self._type_buttons.get("all")
+        if btn_all is not None:
+            btn_all.setChecked(True)
+        self.current_filter = self.FILTER_PENDING
+        self.filter_lbl.setText("Pendientes de tarea")
+        for i in range(self.filters.topLevelItemCount()):
+            item = self.filters.topLevelItem(i)
+            if item.data(0, Qt.UserRole) == self.FILTER_PENDING:
+                self.filters.blockSignals(True)
+                self.filters.setCurrentItem(item)
+                self.filters.blockSignals(False)
+                break
+        self._sync_quick_buttons()
+        self._sync_pending_sort(True)
+        self.refresh(reload_fs=False)
 
     def _refresh_after_collection_toggle(self):
         self.rebuild_filters()

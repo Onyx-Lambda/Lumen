@@ -83,3 +83,38 @@ def get_annot_bounds(annot: pymupdf.Annot) -> pymupdf.Rect:
     """Devuelve el rectángulo delimitador real (compatible con PyMuPDF <2.3 y >=2.3)."""
     bounds = getattr(annot, "bounds", None)
     return bounds if bounds is not None else annot.rect
+
+
+def reset_mupdf_warnings() -> None:
+    """Vacía el búfer global de avisos/errores de MuPDF."""
+    tools = getattr(pymupdf, "TOOLS", None)
+    if tools is None:
+        return
+    reset_fn = getattr(tools, "reset_mupdf_warnings", None)
+    if reset_fn is not None:
+        reset_fn()
+        return
+    warn_fn = getattr(tools, "mupdf_warnings", None)
+    if warn_fn is not None:
+        try:
+            warn_fn(reset=True)
+        except TypeError:
+            pass
+
+
+def drain_mupdf_warnings() -> str:
+    """Lee y limpia el búfer global de avisos de MuPDF (seguro en un solo worker)."""
+    tools = getattr(pymupdf, "TOOLS", None)
+    if tools is None:
+        return ""
+    warn_fn = getattr(tools, "mupdf_warnings", None)
+    if warn_fn is None:
+        return ""
+    try:
+        return warn_fn(reset=True) or ""
+    except TypeError:
+        out = warn_fn() or ""
+        reset_fn = getattr(tools, "reset_mupdf_warnings", None)
+        if reset_fn is not None:
+            reset_fn()
+        return out

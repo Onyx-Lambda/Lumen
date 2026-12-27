@@ -312,6 +312,7 @@ def compile_tex_file(
         return {
             "ok": False, "cancelled": False, "pdf": "", "engine": "",
             "log": f"No existe el archivo: {src}", "missing_packages": [],
+            "diagnostics": [],
         }
 
     cfg = env_manager.load_config()
@@ -330,7 +331,24 @@ def compile_tex_file(
             "engine": "",
             "log": msg,
             "missing_packages": [],
+            "diagnostics": [],
         }
+
+    def _extract_diagnostics(log_text: str, *, include_warnings: bool = True) -> list[dict]:
+        from latex_errors import parse_latex_log
+
+        return [
+            {
+                "severity": d.severity,
+                "file": d.file,
+                "line": d.line,
+                "title": d.title,
+                "message": d.message,
+                "hint": d.hint,
+                "raw": d.raw,
+            }
+            for d in parse_latex_log(log_text, include_warnings=include_warnings)
+        ]
 
     def _failure_result(engine_nm: str, log_p: Path, fallback_out: str) -> dict:
         full_log = fallback_out
@@ -339,6 +357,9 @@ def compile_tex_file(
                 full_log = log_p.read_text(encoding="utf-8", errors="replace")
             except OSError:
                 pass
+        diag_payload = _extract_diagnostics(full_log, include_warnings=True)
+        if not diag_payload and fallback_out and fallback_out != full_log:
+            diag_payload = _extract_diagnostics(fallback_out, include_warnings=True)
         tail = _read_log_tail(log_p, fallback_out)
         tlmgr_path = env_manager.resolve_latex_bin("tlmgr", cfg)
         missing = env_manager.parse_missing_latex_packages(full_log, tlmgr_path=tlmgr_path)
@@ -367,6 +388,7 @@ def compile_tex_file(
             "engine": engine_nm,
             "log": tail,
             "missing_packages": missing_payload,
+            "diagnostics": diag_payload,
         }
 
     engine_name = Path(engine_path).name
@@ -379,6 +401,7 @@ def compile_tex_file(
     cmd = [
         engine_path,
         "-interaction=nonstopmode",
+        "-file-line-error",
         "-halt-on-error",
         "-no-shell-escape",
         src.name,
@@ -388,7 +411,7 @@ def compile_tex_file(
         emit_cb(1, 3, f"Compilando {src.name} con {engine_name} (pasada 1)…")
     rc, out, cancelled = _run_tex_cmd(cmd, workdir, timeout, cancel_cb, env=compile_env)
     if cancelled:
-        return {"ok": False, "cancelled": True, "pdf": "", "engine": engine_name, "log": out, "missing_packages": []}
+        return {"ok": False, "cancelled": True, "pdf": "", "engine": engine_name, "log": out, "missing_packages": [], "diagnostics": []}
     if rc != 0:
         return _failure_result(engine_name, log_path, out)
 
@@ -402,7 +425,7 @@ def compile_tex_file(
                 emit_cb(2, 3, f"Ejecutando biber para {src.stem}…")
             b_rc, b_out, cancelled = _run_tex_cmd([biber, src.stem], workdir, timeout, cancel_cb, env=compile_env)
             if cancelled:
-                return {"ok": False, "cancelled": True, "pdf": "", "engine": engine_name, "log": b_out, "missing_packages": []}
+                return {"ok": False, "cancelled": True, "pdf": "", "engine": engine_name, "log": b_out, "missing_packages": [], "diagnostics": []}
             if b_rc != 0:
                 warnings.append("biber reportó avisos; revisa el archivo .blg si faltan citas.")
             needs_rerun = True
@@ -413,7 +436,7 @@ def compile_tex_file(
                 emit_cb(2, 3, f"Ejecutando bibtex para {src.stem}…")
             b_rc, b_out, cancelled = _run_tex_cmd([bibtex, src.stem], workdir, timeout, cancel_cb, env=compile_env)
             if cancelled:
-                return {"ok": False, "cancelled": True, "pdf": "", "engine": engine_name, "log": b_out, "missing_packages": []}
+                return {"ok": False, "cancelled": True, "pdf": "", "engine": engine_name, "log": b_out, "missing_packages": [], "diagnostics": []}
             if b_rc != 0:
                 warnings.append("bibtex reportó avisos; revisa el archivo .blg si faltan citas.")
             needs_rerun = True
@@ -427,13 +450,21 @@ def compile_tex_file(
             emit_cb(3, 3, f"Actualizando referencias con {engine_name} (pasada 2)…")
         rc2, out2, cancelled = _run_tex_cmd(cmd, workdir, timeout, cancel_cb, env=compile_env)
         if cancelled:
-            return {"ok": False, "cancelled": True, "pdf": "", "engine": engine_name, "log": out2, "missing_packages": []}
+            return {"ok": False, "cancelled": True, "pdf": "", "engine": engine_name, "log": out2, "missing_packages": [], "diagnostics": []}
         if rc2 != 0:
             return _failure_result(engine_name, log_path, out2)
         out = out2
 
     if not pdf_path.is_file():
         return _failure_result(engine_name, log_path, out)
+
+    ok_diags: list[dict] = []
+    if log_path.is_file():
+        try:
+            ok_log = log_path.read_text(encoding="utf-8", errors="replace")
+            ok_diags = _extract_diagnostics(ok_log, include_warnings=True)
+        except OSError:
+            ok_diags = []
 
     return {
         "ok": True,
@@ -442,4 +473,5 @@ def compile_tex_file(
         "engine": engine_name,
         "log": "\n".join(warnings),
         "missing_packages": [],
+        "diagnostics": ok_diags,
     }

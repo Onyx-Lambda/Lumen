@@ -1,0 +1,157 @@
+"""Clasificación pura de avisos de MuPDF y errores de lectura de PDFs.
+
+No importa PySide6 ni PyMuPDF para poder probarse de forma aislada y
+reutilizarse desde workers, diálogos y la vista de biblioteca.
+"""
+from __future__ import annotations
+
+import re
+from pathlib import Path
+from typing import Iterable
+
+MAX_DETAIL_LINES = 6
+MAX_DETAIL_CHARS = 500
+
+_STRUCTURAL_PATTERNS = (
+    re.compile(r"cycle in page tree", re.IGNORECASE),
+    re.compile(r"too many kids in page tree", re.IGNORECASE),
+    re.compile(r"page tree.*(?:broken|corrupt|invalid|error|missing)", re.IGNORECASE),
+    re.compile(r"\bzlib error\b", re.IGNORECASE),
+    re.compile(r"\bcannot find (?:page|object|startxref|trailer)\b", re.IGNORECASE),
+    re.compile(r"\b(?:corrupt|damaged|truncated)\b", re.IGNORECASE),
+    re.compile(r"\bno objects found\b", re.IGNORECASE),
+    re.compile(r"\bpage\s+\d+\s+not found\b", re.IGNORECASE),
+    re.compile(r"\bformat error\b", re.IGNORECASE),
+)
+
+_FONT_CMAP_PATTERNS = (
+    re.compile(r"\b(?:cannot|could not|failed to)\s+(?:find|load|open|parse)\s+(?:cmap|font)\b", re.IGNORECASE),
+    re.compile(r"\bunknown\s+cmap\b", re.IGNORECASE),
+    re.compile(r"\bmissing\s+(?:cmap|tounicode|font)\b", re.IGNORECASE),
+    re.compile(r"\binvalid\s+(?:cmap|font)\b", re.IGNORECASE),
+    re.compile(r"\bfont\b.*\bnot embedded\b", re.IGNORECASE),
+)
+
+_ENCRYPTED_PATTERN = re.compile(
+    r"\b(?:password|encrypted|cannot authenticate|needs? password)\b",
+    re.IGNORECASE,
+)
+
+
+def parse_warning_lines(raw: str | Iterable[str] | None) -> list[str]:
+    """Divide, limpia y deduplica líneas de aviso preservando el orden."""
+    if raw is None:
+        return []
+    chunks = [raw] if isinstance(raw, str) else list(raw)
+    seen: set[str] = set()
+    out: list[str] = []
+    for chunk in chunks:
+        if not chunk:
+            continue
+        for line in str(chunk).splitlines():
+            clean = re.sub(r"\s+", " ", line).strip()
+            if not clean or clean in seen:
+                continue
+            seen.add(clean)
+            out.append(clean)
+    return out
+
+
+def _matches_any(line: str, patterns: tuple[re.Pattern[str], ...]) -> bool:
+    return any(p.search(line) for p in patterns)
+
+
+def _format_detail(lines: list[str]) -> str:
+    if not lines:
+        return ""
+    clipped = lines[:MAX_DETAIL_LINES]
+    extra = len(lines) - len(clipped)
+    text = "\n".join(clipped)
+    if len(text) > MAX_DETAIL_CHARS:
+        text = text[:MAX_DETAIL_CHARS - 1].rstrip() + "…"
+    elif extra > 0:
+        text += f"\n(+{extra} aviso(s) adicional(es))"
+    return text
+
+
+def classify_pdf_health(
+    warnings: str | Iterable[str] | None,
+    *,
+    open_error: str = "",
+    page_errors: int = 0,
+) -> tuple[str, str]:
+    """Clasifica el estado de salud de un documento.
+
+    Devuelve ``(status, detail)`` donde ``status`` es ``""`` (sin problemas),
+    ``"minor"`` (avisos menores de MuPDF) o ``"severe"`` (problema estructural,
+    de fuentes/CMap o fallo al abrir/leer páginas).
+    """
+    err = re.sub(r"\s+", " ", str(open_error or "")).strip()
+    if err:
+        if _ENCRYPTED_PATTERN.search(err):
+            return ("minor", f"Archivo protegido o cifrado: {err[:240]}")
+        return ("severe", _format_detail([f"No se pudo abrir el archivo: {err}"]))
+
+    lines = parse_warning_lines(warnings)
+    severe_lines = [
+        ln for ln in lines
+        if _matches_any(ln, _STRUCTURAL_PATTERNS) or _matches_any(ln, _FONT_CMAP_PATTERNS)
+    ]
+    minor_lines = [ln for ln in lines if ln not in severe_lines]
+
+    if page_errors > 0 or severe_lines:
+        ordered: list[str] = []
+        if page_errors > 0:
+            ordered.append(f"Falló la lectura de {page_errors} página(s).")
+        ordered.extend(severe_lines)
+        ordered.extend(minor_lines)
+        return ("severe", _format_detail(ordered))
+
+    if minor_lines:
+        return ("minor", _format_detail(minor_lines))
+
+    return ("", "")
+
+
+def health_message(status: str, detail: str = "") -> str:
+    """Mensaje breve y accionable en español para mostrar en la interfaz."""
+    if status == "severe":
+        lines = parse_warning_lines(detail)
+        has_structural = any(
+            _matches_any(ln, _STRUCTURAL_PATTERNS)
+            or ln.startswith("No se pudo abrir el archivo:")
+            or ln.startswith("Falló la lectura de ")
+            for ln in lines
+        )
+        has_font = any(_matches_any(ln, _FONT_CMAP_PATTERNS) for ln in lines)
+        if has_font and not has_structural:
+            return (
+                "Este archivo tiene problemas con fuentes o mapas de caracteres (CMap); "
+                "parte del texto puede verse mal o faltar al copiar o buscar."
+            )
+        if has_font and has_structural:
+            return (
+                "Este archivo tiene problemas de estructura y de fuentes; "
+                "puede faltar texto o imágenes."
+            )
+        return "Este archivo tiene un problema de estructura; puede faltar texto o imágenes."
+    if status == "minor":
+        lines = parse_warning_lines(detail)
+        if lines and _ENCRYPTED_PATTERN.search(lines[0]):
+            return "Este archivo está protegido o cifrado; puede requerir contraseña para abrirse."
+        return "Avisos técnicos menores del archivo (normalmente no afectan la lectura)."
+    return ""
+
+
+def repair_hint(status: str, path: str = "") -> str:
+    """Sugerencia opcional para reparar una copia externa (nunca sobrescribe el original)."""
+    if status != "severe":
+        return ""
+    name = Path(path).name if path else "archivo.pdf"
+    stem = Path(name).stem or "archivo"
+    repaired = f"{stem}_reparado.pdf"
+    return (
+        "Si notas páginas en blanco o texto faltante, puedes probar a reparar una copia con:\n"
+        f'qpdf "{name}" "{repaired}"\n'
+        f'o mutool clean "{name}" "{repaired}"'
+    )

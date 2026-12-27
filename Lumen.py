@@ -14,17 +14,12 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from PySide6.QtGui import QFontDatabase, QIcon
-from PySide6.QtWidgets import QApplication
-
-from config import APP
-from paths import BASE_DIR, ICONS_DIR
-from ui.main_window import MainWindow
-
-
 def load_bundled_fonts():
     """Registra las fuentes de ./fonts. Debe llamarse DESPUÉS de crear la QApplication:
     usar QFontDatabase antes provoca un cierre brusco (segfault) en Qt 6 recientes."""
+    from PySide6.QtGui import QFontDatabase  # noqa: PLC0415
+    from paths import BASE_DIR  # noqa: PLC0415
+
     for ttf in (BASE_DIR / "fonts").glob("*.ttf"):
         QFontDatabase.addApplicationFont(str(ttf))
 
@@ -35,6 +30,13 @@ def main():
         install_crash_logging()
     except Exception:
         pass
+    from PySide6.QtGui import QIcon  # noqa: PLC0415
+    from PySide6.QtWidgets import QApplication  # noqa: PLC0415
+
+    from config import APP  # noqa: PLC0415
+    from paths import ICONS_DIR  # noqa: PLC0415
+    from ui.main_window import MainWindow  # noqa: PLC0415
+
     app = QApplication(sys.argv)
     load_bundled_fonts()
     app.setApplicationName(APP)
@@ -66,5 +68,7 @@ def main():
 
 
 if __name__ == "__main__":
+    import multiprocessing
+    multiprocessing.freeze_support()
     main()
     

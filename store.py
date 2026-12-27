@@ -56,6 +56,11 @@ class Store:
                 collection_id INTEGER NOT NULL,
                 PRIMARY KEY(path, collection_id)
             );
+            CREATE TABLE IF NOT EXISTS watched_folders(
+                path TEXT PRIMARY KEY,
+                added REAL DEFAULT 0,
+                last_checked REAL DEFAULT 0
+            );
             """
         )
         self.db.commit()
@@ -77,6 +82,10 @@ class Store:
         "venue": "TEXT DEFAULT ''",           # revista (artículos) o editorial (libros)
         "content_hash": "TEXT DEFAULT ''",    # SHA-256 del archivo para duplicados/reubicación
         "favorite": "INTEGER DEFAULT 0",        # marcado con estrella en la barra lateral
+        "file_size": "INTEGER DEFAULT -1",    # tamaño en bytes al último escaneo/indexación
+        "file_mtime": "REAL DEFAULT 0",       # st_mtime al último escaneo/indexación
+        "health_status": "TEXT DEFAULT ''",    # estado local: "", "minor" o "severe"
+        "health_detail": "TEXT DEFAULT ''",    # detalle técnico local de MuPDF/lectura
     }
 
     def _migrate(self):
@@ -216,24 +225,90 @@ class Store:
         return " ".join(f'"{w}"' for w in words)
 
     # --- indexación y búsqueda de texto completo ---
+    @staticmethod
+    def _row_needs_reindex(row) -> bool:
+        try:
+            st = Path(row["path"]).stat()
+        except OSError:
+            return False
+        indexed_at = row["indexed_at"] or 0
+        if not indexed_at:
+            return True
+        fsize = row["file_size"] if row["file_size"] is not None else -1
+        fmtime = row["file_mtime"] or 0.0
+        if fsize >= 0:
+            return st.st_size != fsize or abs(st.st_mtime - fmtime) > 1e-3
+        return st.st_mtime > indexed_at
+
     def needs_reindex(self, path: str) -> bool:
         row = self.get(path)
         if not row:
             return False
-        try:
-            mtime = Path(path).stat().st_mtime
-        except OSError:
-            return False
-        return mtime > (row["indexed_at"] or 0)
+        return self._row_needs_reindex(row)
+
+    def paths_needing_reindex(self) -> list[str]:
+        """Consulta única SQLite para detectar archivos nuevos o modificados."""
+        rows = self.db.execute(
+            "SELECT path, indexed_at, file_size, file_mtime FROM books"
+        ).fetchall()
+        return [r["path"] for r in rows if self._row_needs_reindex(r)]
+
+    def set_file_stat(self, path: str, file_size: int, file_mtime: float) -> None:
+        self.db.execute(
+            "UPDATE books SET file_size=?, file_mtime=? WHERE path=?",
+            (int(file_size), float(file_mtime), path),
+        )
+        self.db.commit()
+
+    def set_health(self, path: str, status: str, detail: str) -> None:
+        self.db.execute(
+            "UPDATE books SET health_status=?, health_detail=? WHERE path=?",
+            (status or "", detail or "", path),
+        )
+        self.db.commit()
+
+    def upsert_watched_folder(self, path: str, checked: bool = True) -> None:
+        now = time.time()
+        checked_at = now if checked else 0.0
+        self.db.execute(
+            "INSERT INTO watched_folders(path, added, last_checked) VALUES(?, ?, ?) "
+            "ON CONFLICT(path) DO UPDATE SET last_checked=CASE WHEN ? > 0 THEN ? ELSE last_checked END",
+            (path, now, checked_at, checked_at, checked_at),
+        )
+        self.db.commit()
+
+    def watched_folders(self) -> list[str]:
+        rows = self.db.execute(
+            "SELECT path FROM watched_folders ORDER BY path"
+        ).fetchall()
+        return [r["path"] for r in rows]
+
+    def remove_watched_folder(self, path: str) -> None:
+        self.db.execute("DELETE FROM watched_folders WHERE path=?", (path,))
+        self.db.commit()
 
     def index_book(self, path: str, progress_cb=None) -> int:
         """(Re)indexa el texto de un documento fuera del bloqueo de escritura
         e inserta por lotes en una sola transacción corta."""
+        try:
+            _st = Path(path).stat()
+            fsize, fmtime = int(_st.st_size), float(_st.st_mtime)
+        except OSError:
+            fsize, fmtime = -1, 0.0
+        from pdf_engine import drain_mupdf_warnings, reset_mupdf_warnings
+        from pdf_health import classify_pdf_health
+
+        reset_mupdf_warnings()
         try:  # [lumen-hardening-4b]
             doc = pymupdf.open(path)
-        except Exception:
+        except Exception as ex:
+            raw_warns = drain_mupdf_warnings()
+            h_status, h_detail = classify_pdf_health(raw_warns, open_error=str(ex))
+            if h_status:
+                self.set_health(path, h_status, h_detail)
             return 0
         pages: list[tuple[int, str]] = []
+        page_errors = 0
         try:
             n = doc.page_count
             for i in range(n):
@@ -241,17 +316,30 @@ class Store:
                     body = doc.load_page(i).get_text("text")
                 except Exception:
                     body = ""
+                    page_errors += 1
                 if body.strip():
                     pages.append((i, body))
                 if progress_cb and (i % 5 == 0 or i + 1 == n):
                     progress_cb(i + 1, n)
         finally:
             doc.close()
+        raw_warns = drain_mupdf_warnings()
+        h_status, h_detail = classify_pdf_health(raw_warns, page_errors=page_errors)
         try:
             if not self.db.in_transaction:
                 self.db.execute("BEGIN IMMEDIATE")
             Store._replace_pages_conn(self.db, self.fts, path, pages)
-            self.db.execute("UPDATE books SET indexed_at=? WHERE path=?", (time.time(), path))
+            if fsize >= 0:
+                self.db.execute(
+                    "UPDATE books SET indexed_at=?, file_size=?, file_mtime=?, "
+                    "health_status=?, health_detail=? WHERE path=?",
+                    (time.time(), fsize, fmtime, h_status, h_detail, path),
+                )
+            else:
+                self.db.execute(
+                    "UPDATE books SET indexed_at=?, health_status=?, health_detail=? WHERE path=?",
+                    (time.time(), h_status, h_detail, path),
+                )
             self.db.commit()
         except Exception:
             try:

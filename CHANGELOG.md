@@ -7,6 +7,37 @@ Todos los cambios relevantes de **Lumen** se documentan en este archivo. El form
 
 - Seguimiento de pendientes, problemas complejos y el hito `v0.3.0` (soporte para manga): ver [`ROADMAP.md`](ROADMAP.md).
 
+## [0.2.7] - 2026-12-27
+
+### Añadido
+- **Sincronización incremental de carpetas (`store.py`, `workers.py`, `ui/main_window.py`, `test/test_folder_sync.py`):**
+  - Detección de cambios en segundo plano (`scan_and_add_paths_bg`, `_iter_supported_files`, `_extract_doc_meta`, `extract_text_meta`) apoyada en `_row_needs_reindex`, `paths_needing_reindex()` y `set_file_stat(file_size, file_mtime)` para evitar reabrir archivos sin cambios.
+  - Persistencia de carpetas vigiladas en SQLite (`upsert_watched_folder()`, `watched_folders()`, `remove_watched_folder()`) y acción `sync_folders()`.
+- **Pendientes proactivos (`lumen_core.py`, `ui/library.py`, `test/test_pending_tasks.py`):**
+  - Clasificación y etiquetas relativas de fecha límite en español (`due_status()`, `due_label()`).
+  - Vista dedicada (`show_pending()`), ordenación por vencimiento (`_on_sort_changed()`, `_sync_pending_sort()`) y banner superior descartable (`_update_pending_banner()`, `_style_pending_banner()`, `_dismiss_pending_banner()`).
+- **Diagnóstico de salud de PDFs visible en UI (`pdf_health.py`, `pdf_engine.py`, `store.py`, `workers.py`, `ui/card_delegate.py`, `ui/dialogs.py`, `ui/main_window.py`, `test/test_pdf_health.py`):**
+  - Persistencia local del estado y detalle del archivo mediante `set_health()`.
+  - Visualización diferenciada en la tarjeta (`ui/card_delegate.py`), en la ficha de detalles (`ui/dialogs.py`, con sugerencias manuales de `qpdf` / `mutool clean` sobre una copia) y aviso al abrir documentos con defectos graves.
+- **Errores y avisos de LaTeX amigables (`latex_errors.py`, `latex.py`, `ui/editor.py`, `ui/main_window.py`, `test/test_latex_errors.py`):**
+  - Compilación con `-file-line-error` y extracción de diagnósticos sobre el `.log` completo (`_extract_diagnostics()`) tanto en fallos como en compilaciones exitosas con avisos, preservando `res["log"]` y `res["missing_packages"]`.
+  - Lista clicable en `TexLogPanel` (`diag_list`, señal `diagnosticActivated`) con sugerencia accionable, colores adaptados al tema, salto directo a la línea (con confirmación previa si el error proviene de otro archivo `\input`) y botón **Ver registro** para desplegar el `.log` crudo.
+  - Resumen legible (`format_diagnostics_text()`) al compilar `.tex` desde la biblioteca en `ui/main_window.py`.
+- **Paleta rápida de acciones (`command_palette.py`, `ui/command_palette.py`, `ui/main_window.py`, `test/test_command_palette.py`):**
+  - Motor puro de filtrado y ranking insensible a acentos, multi-token y por subsecuencia compacta (`PaletteAction`, `fold_text()`, `score_action()`, `filter_palette_actions()`, `build_book_actions()`, `dedupe_actions()`).
+  - Diálogo flotante `CommandPaletteDialog` con atajo global `Ctrl+K` (sin colisión con `Ctrl+Shift+K` de TikZ) y acceso desde el menú `?`: incluye navegación a módulos, filtros rápidos, exportación `.lumenpkg`/`.bib`, sincronización, temas, guía `F1`, acciones contextuales del lector y todos los libros recientes/biblioteca (indexando autor, año, materia, `bibkey`, etiquetas y archivo).
+
+### Cambiado
+- **Indexación paralela en subprocesos ligeros (`index_worker.py`, `workers.py`, `Lumen.py`, `test/test_index_worker.py`):**
+  - Nuevo módulo ligero `index_worker.py` (sin importar `PySide6`) con `resolve_index_workers()`, `sha256_file()`, `init_index_worker()`, `classify_worker_crash()` y `extract_book_payload()`. Los archivos `.tex` se leen una sola vez en memoria para texto y `SHA-256`; en subprocesos se silencian los avisos de consola de MuPDF (`mupdf_display_errors(False)` y `mupdf_display_warnings(False)`) manteniendo el búfer que alimenta `pdf_health`.
+  - `index_books_bg()` usa `ProcessPoolExecutor` (contexto `spawn`, ventana acotada `workers * 3` con `FIRST_COMPLETED`, `max_tasks_per_child=1000`), escritor SQLite único con transacciones por lote (`32` libros o `0.5 s`), aislamiento y reintento unitario ante `BrokenProcessPool`, cancelación con `terminate_workers()` en Python 3.14 (con fallback a `shutdown()`) y progreso regulado a `120 ms`. Por defecto usa `min(6, max(1, cpus // 2))` workers (configurable con `LUMEN_INDEX_WORKERS`, rango `1–16`).
+  - `Lumen.py` añade `multiprocessing.freeze_support()` en `__main__` y difiere las importaciones de `PySide6` y `ui.main_window` dentro de `main()` y `load_bundled_fonts()` para que los procesos hijos arranquen ligeros.
+- **Pruebas de aislamiento en `test/test_env_manager.py`:** `test_no_gui_or_pdf_imports_and_no_real_subprocess` ahora comprueba en un subproceso limpio que no se importen `PySide6`, `fitz` ni `pymupdf`.
+
+### Verificado
+- `python3 -m unittest discover -s test` (139 pruebas aprobadas, incluyendo `test/test_index_worker.py`) y `QT_QPA_PLATFORM=offscreen python3 -m pytest test/test_packages.py test/test_packages_edge_cases.py -v` (31 pruebas aprobadas).
+- Prueba de humo con `spawn` (`index_books_bg` sobre 8 `.tex` + 1 `.pdf` con `use_fts=True`): 9/9 indexados, cancelación en `0`, avisos regulados en UI y PDF corrupto aislado como `severe`.
+
 ## [0.2.6] - 2026-12-27
 
 ### Añadido

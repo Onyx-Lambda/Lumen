@@ -56,14 +56,18 @@ Lumen es una aplicación de escritorio para **Linux y Windows** pensada como un 
   - Vista híbrida con selector **Tarjetas / Portadas** y tarjeta rápida para agregar archivos o carpetas.
   - Barra lateral colapsable con banda horizontal compacta de **4 accesos rápidos solo-icono** (**Retomar**, **Favoritos**, **Por leer** y **Crear una colección**, sin contadores numéricos), **Categorías** (y subcarpetas), **Autores** (separados por `;`), **Materias**, **Semestres**, **Etiquetas** y **Pendientes de tarea** con control de vencimiento.
   - Chips de filtro por tipo (`Todos`, `PDF`, `.tex`, `Pendientes`, `Libros`, `Otros`), ordenación (`Recientes`, `Título`, `Autor`, `Añadidos`), búsqueda instantánea y búsqueda global de texto dentro de la biblioteca (`Ctrl+Shift+F`).
-  - Favoritos locales (columna `favorite` en SQLite desde el menú contextual, no incluidos en paquetes compartidos por defecto), indexación FTS5 acelerada mediante tabla auxiliar `fts_page_map` y extracción fuera del bloqueo de escritura (`store.py`, `workers.py`), y reubicación de archivos movidos con verificación `SHA-256`.
+  - Favoritos locales (columna `favorite` en SQLite desde el menú contextual, no incluidos en paquetes compartidos por defecto), indexación FTS5 acelerada mediante tabla auxiliar `fts_page_map`, extracción paralela en subprocesos ligeros sin `PySide6` (`index_worker.py`, `workers.py`) con escritor SQLite único por lotes (`32` libros o `0.5 s`), aislamiento ante fallos de MuPDF (`BrokenProcessPool`) y reubicación de archivos movidos con verificación `SHA-256`.
+  - Sincronización incremental de carpetas vigiladas (`watched_folders`) en segundo plano, evitando reabrir PDFs o rehashear archivos sin cambios.
+  - Pendientes proactivos con etiquetas relativas de vencimiento, ordenación por fecha límite y banner superior descartable.
+  - Diagnóstico de salud de PDFs (`pdf_health.py`) visible en tarjeta, ficha de detalles (con sugerencias manuales de `qpdf` / `mutool clean`) y aviso al abrir documentos con defectos graves.
+  - Paleta rápida de acciones y búsqueda de libros (`Ctrl+K`, `command_palette.py` y `ui/command_palette.py`), con filtrado insensible a acentos y acceso a módulos, filtros, temas y biblioteca.
 - **Gestor de entorno (`env_manager`) y asistente inicial:** detecta herramientas externas (LaTeX, Tesseract y dependencias del IDE cuantitativo), muestra guía de instalación y ofrece un asistente en la primera ejecución.
 - **Tutorial guiado y guía de botones (`F1`):** recorrido interactivo bajo demanda en la ventana principal, mini-tours de primera vez con opción *Saltar* o *No volver a mostrar* en **Editor**, **IDE cuantitativo** y **Thesis Studio**, y guía buscable de controles y atajos (`ui/tour.py`, `ui/tour_catalog.py`), incluyendo pasos para los accesos rápidos de la barra lateral (**Retomar lectura**, **Favoritos**, **Por leer** y **Crear una colección**), **Respaldo** y **Macros TikZ**.
 - **Navegación unificada e identidad visual:** barra superior para moverse entre **Biblioteca**, **Lector y notas**, **Proyectos (Thesis Studio)**, **Editor LaTeX**, **IDE** y **Presentación**, con sincronización automática de tema (`Noche` / `Día`), 118 iconos SVG y tipografías **Space Grotesk** y **Plus Jakarta Sans** empaquetadas en los releases.
 - **Lector de escritorio y diccionario sin conexión:** desplazamiento continuo, vista de doble página, panel lateral (índice, marcadores, búsqueda interna y anotaciones), temas de interfaz/lectura (`Noche`, `Día` y soporte `Sepia`), marcadores, subrayados, notas con renderizado de fórmulas y diccionario offline (`Ctrl+Shift+D`).
 - **Proyectos de escritura — Thesis Studio (`ui/thesis_studio.py`, `proyectos.py`):** asistente para crear y gestionar proyectos de tesis, artículos (APA/IEEE) y reportes rápidos (`reportes.py`) con estructura estandarizada (`main.tex`, `referencias.bib`, `secciones/`, `figuras/`, `tablas/`, `reportes/` y manifiesto `lumen_project.json`), creación de secciones y sincronización de bibliografía con claves congeladas.
 - **Panel de fuentes y citas (`ui/sources_panel.py`, `citas.py`):** conecta tus lecturas y anotaciones con el proyecto activo; ofrece búsqueda tolerante a acentos, indicador de sincronización con `referencias.bib`, inserción de citas simples o múltiples adaptadas a `bibtex` (`\citep`/`\citet`) o `biber` (`\parencite`/`\textcite`), y bloques `quote` desde subrayados preservando fórmulas matemáticas (`$...$`).
-- **Lumen Editor (LaTeX y Markdown):** ventana independiente con vista previa `PDF` o `MD` lado a lado, compilación con `F5`, opción de `Auto-compilar`, selector de motor LaTeX (`Automático`, `pdflatex`, `xelatex`, `lualatex`) y barra de estado (`UTF-8`, `LF`, conteo de palabras y caracteres).
+- **Lumen Editor (LaTeX y Markdown):** ventana independiente con vista previa `PDF` o `MD` lado a lado, compilación con `F5` (`-file-line-error`), lista clicable de errores y avisos en español dentro de `TexLogPanel` (`latex_errors.py`) con salto directo a la línea y botón **Ver registro** para el `.log` crudo, opción de `Auto-compilar`, selector de motor LaTeX (`Automático`, `pdflatex`, `xelatex`, `lualatex`) y barra de estado (`UTF-8`, `LF`, conteo de palabras y caracteres).
 - **IDE cuantitativo (Python) y exportación al proyecto (`ui/quant_ide.py`, `export_proyecto.py`, `ui/export_dialogs.py`):** ventana independiente orientada a matemáticas y economía con editor con numeración de líneas y resaltado de sintaxis, ejecución en subproceso aislado con límite de tiempo, cálculo simbólico con **SymPy**, gráficas vectoriales (`.pdf` acompañante) y rasterizadas con **Matplotlib** (`Agg`), plantillas predefinidas de economía, y exportación directa de figuras a `figuras/` y tablas (`booktabs`) a `tablas/` con inserción automática en el Editor LaTeX.
 - **Panel de macros TikZ para economía (`ui/tikz_panel.py`, `econ_tikz_macros.py`):** generador interactivo de **11 macros** 2D y 3D en TikZ/pgfplots sin dependencias de Qt en el núcleo puro.
   - **Catálogo 2D/3D (8 macros):** funciones `Cobb-Douglas`, `CES`, cuadrática y personalizada, con notación editable (`U(x, y)`, `Y(K, L)`, `π(q₁, q₂)` o personalizada), términos extra no homogéneos y variables exógenas (*ceteris paribus*) evaluados y derivados mediante AST seguro (sin `eval()`), más curvas de nivel por Marching Squares puro.
@@ -84,6 +88,7 @@ Lumen es una aplicación de escritorio para **Linux y Windows** pensada como un 
 
 | Contexto | Atajo | Acción |
 | :--- | :---: | :--- |
+| Ventana principal | `Ctrl+K` | Abrir **Paleta rápida** de acciones y búsqueda de libros |
 | Ventana principal | `F1` | Abrir guía de botones y recorridos guiados |
 | Ventana principal | `F5` | Iniciar modo presentación del documento actual |
 | Ventana principal | `Ctrl+Shift+F` | Buscar en toda la biblioteca |
@@ -157,18 +162,19 @@ pip install -r requirements-quant.txt
 python3 Lumen.py
 ```
 
-También puedes pasar un archivo al arrancar o ajustar el tamaño base de fuente mediante la variable de entorno `LUMEN_FONT_PX`:
+También puedes pasar un archivo al arrancar o ajustar el tamaño base de fuente (`LUMEN_FONT_PX`) y los procesos de indexación paralela (`LUMEN_INDEX_WORKERS`, rango `1–16`; por defecto `min(6, max(1, cpus // 2))`) mediante variables de entorno:
 
 ```bash
 python3 Lumen.py ruta/al/documento.pdf
 LUMEN_FONT_PX=15 python3 Lumen.py
+LUMEN_INDEX_WORKERS=4 python3 Lumen.py
 ```
 
 ---
 
 ## Pruebas
 
-La suite automatizada utiliza `unittest` de la biblioteca estándar de Python (sin necesidad de instalar `pytest`):
+La suite automatizada utiliza `unittest` de la biblioteca estándar de Python (sin necesidad de instalar `pytest`; 139 pruebas en verde, incluyendo `test_folder_sync`, `test_pending_tasks`, `test_pdf_health`, `test_latex_errors`, `test_command_palette` y `test_index_worker`):
 
 ```bash
 python3 -m unittest discover -s test
@@ -180,7 +186,7 @@ Para ejecutar un módulo de pruebas concreto con más detalle:
 python3 -m unittest -v test.test_proyectos test.test_citas test.test_export_proyecto test.test_econ_tikz
 ```
 
-La suite de paquetes portables `.lumenpkg` y casos borde también puede ejecutarse con `pytest`:
+La suite de paquetes portables `.lumenpkg` y casos borde (31 pruebas en verde) también puede ejecutarse con `pytest`:
 
 ```bash
 QT_QPA_PLATFORM=offscreen python3 -m pytest test/test_packages.py test/test_packages_edge_cases.py -v
@@ -195,6 +201,7 @@ Lumen/
 ├── Lumen.py                      # Punto de entrada de la aplicación
 ├── annotations.py                # Gestión de anotaciones
 ├── citas.py                      # Motor de búsqueda de fuentes y formateo de citas LaTeX
+├── command_palette.py            # Motor puro de filtrado y ranking para la paleta rápida (Ctrl+K)
 ├── config.py                     # Constantes, versión y extensiones soportadas
 ├── covers.py                     # Generación y caché de portadas
 ├── crash_log.py                  # Registro de errores y cierres inesperados
@@ -203,18 +210,21 @@ Lumen/
 ├── env_manager.py                # Detección y gestión de herramientas externas
 ├── export_proyecto.py            # Exportación pura de figuras y tablas al proyecto activo
 ├── icon_loader.py                # Carga y tintado de íconos SVG e identidad visual
+├── index_worker.py               # Worker ligero de extracción y SHA-256 (sin PySide6) para indexación paralela
 ├── latex.py                      # Utilidades y compilación LaTeX
+├── latex_errors.py               # Parser puro en español de errores y avisos de LaTeX
 ├── library_exporter.py           # Exportación y respaldo local (carpeta / .zip)
 ├── lumen_core.py                 # Lógica pura (DOI, BibTeX, fórmulas, utilidades)
 ├── ocr.py                        # Integración con Tesseract OCR
 ├── packages.py                   # Paquetes portables .lumenpkg (exportación/importación segura)
 ├── paths.py                      # Rutas multiplataforma de datos y recursos (soporta PyInstaller)
 ├── pdf_engine.py                 # Capa centralizada de acceso a PyMuPDF
+├── pdf_health.py                 # Clasificación de salud y defectos de PDFs a partir de avisos de MuPDF
 ├── proyectos.py                  # Creación y gestión de proyectos LaTeX (Thesis Studio)
 ├── reportes.py                   # Generación pura de reportes/reseñas/fichas en LaTeX
-├── store.py                      # Persistencia SQLite, FTS5 (fts_page_map), favoritos y SHA-256
+├── store.py                      # Persistencia SQLite, FTS5 (fts_page_map), carpetas vigiladas, salud, favoritos y SHA-256
 ├── theme.py                      # Temas, paletas y estilos QSS
-├── workers.py                    # Tareas en segundo plano e indexación fuera del bloqueo de escritura
+├── workers.py                    # Tareas en segundo plano, sincronización incremental e indexación paralela por lotes
 ├── win_installer.py              # Instalación guiada por perfil en Windows
 ├── requirements.txt              # Dependencias base (PySide6, PyMuPDF)
 ├── requirements-quant.txt        # Dependencias opcionales del IDE cuantitativo
@@ -227,12 +237,13 @@ Lumen/
 ├── ui/
 │   ├── main_window.py            # Ventana principal y barra superior de navegación
 │   ├── library.py                # Biblioteca virtualizada, barra rápida solo-icono y filtro por autores
-│   ├── card_delegate.py          # Pintado de tarjetas horizontales (vista Tarjetas)
+│   ├── card_delegate.py          # Pintado de tarjetas horizontales e indicador de salud de PDFs (vista Tarjetas)
 │   ├── page_view.py              # Visor de páginas del lector
 │   ├── dialogs.py                # Diálogos, ficha del documento y ajustes
+│   ├── command_palette.py        # Diálogo flotante de la paleta rápida (Ctrl+K)
 │   ├── env_dialog.py             # Diálogo del gestor de entorno
 │   ├── win_setup_dialog.py       # Asistente de instalación por perfil en Windows
-│   ├── editor.py                 # Lumen Editor (LaTeX y Markdown)
+│   ├── editor.py                 # Lumen Editor (LaTeX y Markdown) con lista clicable de diagnósticos (TexLogPanel)
 │   ├── latex_tools.py            # Herramientas auxiliares de LaTeX
 │   ├── presentation.py           # Modo presentación
 │   ├── quant_ide.py              # IDE cuantitativo en Python

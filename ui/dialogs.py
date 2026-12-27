@@ -20,6 +20,8 @@ from PySide6.QtWidgets import (
 
 from config import APP, TEXT_EXTS
 from covers import detect_identifier_in_doc, make_cover, store_custom_cover
+from PySide6.QtWidgets import QFrame
+from pdf_health import health_message, repair_hint
 from latex import render_note_html
 from lumen_core import (
     format_bibtex, identifier_kind, make_bibkey, normalize_doi,
@@ -298,6 +300,53 @@ class BookDetailDialog(QDialog):
         col2 = QVBoxLayout()
         col2.addLayout(form)
         col2.addWidget(self.info_lbl)
+        row_keys = set(self.row.keys())
+        h_status = (self.row["health_status"] if "health_status" in row_keys else "") or ""
+        h_detail = (self.row["health_detail"] if "health_detail" in row_keys else "") or ""
+        if h_status == "severe":
+            health_box = QFrame()
+            health_box.setObjectName("pdfHealthBox")
+            health_box.setStyleSheet(
+                "#pdfHealthBox {"
+                " background-color: rgba(217, 68, 68, 28);"
+                " border: 1px solid rgba(217, 68, 68, 120);"
+                " border-left: 3px solid #D94444;"
+                " border-radius: 6px;"
+                "}"
+            )
+            hb_lay = QVBoxLayout(health_box)
+            hb_lay.setContentsMargins(10, 8, 10, 8)
+            hb_lay.setSpacing(4)
+            h_msg = QLabel(health_message("severe", h_detail))
+            h_msg.setWordWrap(True)
+            h_msg.setStyleSheet("font-weight: 600; background: transparent; border: none;")
+            hb_lay.addWidget(h_msg)
+            if h_detail:
+                h_det = QLabel(h_detail)
+                h_det.setObjectName("mutedInfo")
+                h_det.setWordWrap(True)
+                h_det.setTextInteractionFlags(Qt.TextSelectableByMouse)
+                h_det.setStyleSheet("font-size: 11px; background: transparent; border: none;")
+                hb_lay.addWidget(h_det)
+            hint_txt = repair_hint("severe", self.path)
+            if hint_txt:
+                h_hint = QLabel(hint_txt)
+                h_hint.setObjectName("mutedInfo")
+                h_hint.setWordWrap(True)
+                h_hint.setTextInteractionFlags(Qt.TextSelectableByMouse)
+                h_hint.setStyleSheet("font-size: 11px; background: transparent; border: none;")
+                hb_lay.addWidget(h_hint)
+            col2.addWidget(health_box)
+        elif h_status == "minor":
+            minor_txt = health_message("minor", h_detail)
+            if h_detail:
+                minor_txt += f"\n{h_detail}"
+            h_minor = QLabel(minor_txt)
+            h_minor.setObjectName("mutedInfo")
+            h_minor.setWordWrap(True)
+            h_minor.setTextInteractionFlags(Qt.TextSelectableByMouse)
+            h_minor.setStyleSheet("font-size: 11px;")
+            col2.addWidget(h_minor)
         top.addLayout(col2, 1)
 
         lay = QVBoxLayout(self)

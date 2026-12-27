@@ -214,16 +214,34 @@ class BookCardDelegate(QStyledItemDelegate):
         painter.setPen(b_fg)
         painter.drawText(badge_rect, Qt.AlignCenter, badge_text)
 
-        # Indicador derecho superior: Tarea / Vencida / DOI detectado / archivo.tex
+        # Insignia discreta solo para defectos estructurales / de fuentes (no avisos menores)
+        health_severe = bool(meta.get("health_severe"))
+        used_left = bw
+        if health_severe:
+            warn_rect = QRectF(badge_rect.right() + 5.0, rect.top() + pad, 18.0, 20.0)
+            w_path = QPainterPath()
+            w_path.addRoundedRect(warn_rect, 4.0, 4.0)
+            painter.fillPath(w_path, QColor(217, 68, 68, 48 if dark else 28))
+            painter.setPen(QPen(QColor("#D94444"), 0.9))
+            painter.drawPath(w_path)
+            f_warn = QFont(base_font)
+            f_warn.setPixelSize(11)
+            f_warn.setWeight(QFont.Bold)
+            painter.setFont(f_warn)
+            painter.setPen(QColor("#F07171" if dark else "#B42318"))
+            painter.drawText(warn_rect, Qt.AlignCenter, "!")
+            used_left = bw + 23.0
+
+        # Indicador derecho superior: Tarea / Vencida / Salud / DOI detectado / archivo.tex
         status_text = str(meta.get("status_text") or "")
-        status_kind = str(meta.get("status_kind") or "")  # "overdue" | "task" | "muted"
+        status_kind = str(meta.get("status_kind") or "")  # "overdue" | "due_today" | "task" | "health_severe" | "muted"
         if status_text:
             f_st = QFont(base_font)
             f_st.setPixelSize(11)
-            f_st.setWeight(QFont.Medium if status_kind in ("task", "overdue") else QFont.Normal)
+            f_st.setWeight(QFont.Medium if status_kind in ("task", "due_today", "overdue", "health_severe") else QFont.Normal)
             fm_st = QFontMetrics(f_st)
-            max_st_w = max(20.0, tw - bw - 10.0)
-            has_dot = status_kind in ("task", "overdue")
+            max_st_w = max(20.0, tw - used_left - 10.0)
+            has_dot = status_kind in ("task", "due_today", "overdue")
             dot_space = 11.0 if has_dot else 0.0
             elided_st = fm_st.elidedText(status_text, Qt.ElideMiddle if is_tex else Qt.ElideRight, int(max_st_w - dot_space))
             sw = fm_st.horizontalAdvance(elided_st)
@@ -231,6 +249,10 @@ class BookCardDelegate(QStyledItemDelegate):
 
             if status_kind == "overdue":
                 st_col = QColor("#D94444")
+            elif status_kind == "due_today":
+                st_col = QColor("#E8A838")
+            elif status_kind == "health_severe":
+                st_col = QColor("#F07171" if dark else "#B42318")
             elif status_kind == "task":
                 st_col = QColor(pal["accent_fg"])
             else:

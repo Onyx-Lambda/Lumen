@@ -432,6 +432,68 @@ def days_until(due_ts: float, today: date | None = None) -> int | None:
     if not due_ts:
         return None
     return (date.fromtimestamp(due_ts) - (today or date.today())).days
+
+
+def due_status(due_ts: float, today: date | None = None) -> str:
+    """Clasifica una fecha límite: 'overdue', 'today', 'upcoming' o ''."""
+    d = days_until(due_ts, today=today)
+    if d is None:
+        return ""
+    if d < 0:
+        return "overdue"
+    if d == 0:
+        return "today"
+    return "upcoming"
+
+
+def due_label(due_ts: float, today: date | None = None, *, compact: bool = False) -> str:
+    """Etiqueta relativa legible en español para una fecha límite."""
+    d = days_until(due_ts, today=today)
+    if d is None:
+        return ""
+    if d < 0:
+        n = -d
+        if n == 1:
+            return "Venció ayer"
+        return f"Venció {n}d" if compact else f"Venció hace {n} días"
+    if d == 0:
+        return "Vence hoy"
+    if d == 1:
+        return "Mañana" if compact else "Vence mañana"
+    return f"En {d}d" if compact else f"Vence en {d} días"
+
+
+def pending_sort_key(due_ts: float, title: str = "", today: date | None = None) -> tuple[int, int, str]:
+    """Ordena pendientes por urgencia: vencidas, hoy, próximas y al final sin fecha."""
+    d = days_until(due_ts, today=today)
+    key_title = (title or "").lower()
+    if d is None:
+        return (3, 0, key_title)
+    if d < 0:
+        return (0, d, key_title)
+    if d == 0:
+        return (1, 0, key_title)
+    return (2, d, key_title)
+
+
+def summarize_pending(rows, today: date | None = None) -> dict[str, int]:
+    """Cuenta tareas pendientes por urgencia (solo filas con task_desc y no task_done)."""
+    counts = {"total": 0, "overdue": 0, "due_today": 0, "upcoming": 0, "no_date": 0}
+    ref = today or date.today()
+    for r in rows:
+        if not r["task_desc"] or r["task_done"]:
+            continue
+        counts["total"] += 1
+        st = due_status(r["due_date"], today=ref)
+        if st == "overdue":
+            counts["overdue"] += 1
+        elif st == "today":
+            counts["due_today"] += 1
+        elif st == "upcoming":
+            counts["upcoming"] += 1
+        else:
+            counts["no_date"] += 1
+    return counts
 # ─────────────────────── Utilidades LaTeX y parser .bib ────────────────────
 _LATEX_ESCAPES = {
     "\\": r"\textbackslash{}",

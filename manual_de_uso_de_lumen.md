@@ -58,15 +58,15 @@ Al iniciar por primera vez, el **gestor de entorno** (`env_manager`) detecta qu�
 
 En la barra superior de Lumen encontrarás las secciones principales del entorno:
 
-- **Biblioteca:** Organiza tus documentos (`PDF`, `EPUB`, `MOBI`, `FB2`, `XPS`, `CBZ`, `TXT` y `.tex`) por categorías, materias, semestres, etiquetas y pendientes de tarea.
+- **Biblioteca:** Organiza tus documentos (`PDF`, `EPUB`, `MOBI`, `FB2`, `XPS`, `CBZ`, `TXT` y `.tex`) por categorías, materias, semestres, etiquetas, carpetas vigiladas y pendientes proactivos con vencimiento. Incluye diagnóstico visible de salud de PDFs e indexación paralela en segundo plano.
 - **Lector y notas:** Visualiza documentos, realiza subrayados, añade marcadores y notas, consulta el diccionario sin conexión, aplica OCR y edita metadatos.
 - **Proyectos (Thesis Studio):** Asistente para crear tesis, artículos y reportes rápidos, gestionar secciones y sincronizar `referencias.bib`.
-- **Editor LaTeX:** Editor de texto (LaTeX y Markdown) con resaltado de sintaxis, vista previa lado a lado y compilación integrada (`F5`).
+- **Editor LaTeX:** Editor de texto (LaTeX y Markdown) con resaltado de sintaxis, vista previa lado a lado, compilación integrada (`F5`, `-file-line-error`) y lista clicable de errores y avisos en español (`TexLogPanel`).
 - **IDE (Quant IDE):** Entorno Python/SymPy para cálculos simbólicos, gráficas vectoriales y exportación directa de figuras y tablas al proyecto activo.
 - **Presentación:** Modo de visualización de diapositivas con anotaciones y cronómetro para el documento activo (`F5`).
-- **Ayuda y recorrido (`F1`):** Tutorial interactivo (incluyendo pasos de **Respaldo** y **Macros TikZ**) y guía buscable de controles y atajos.
+- **Paleta rápida (`Ctrl+K`) y ayuda (`F1`):** Buscador flotante (también en el menú `?`) para saltar a módulos, filtros, temas, exportaciones y libros; tutorial interactivo (incluyendo pasos de **Respaldo** y **Macros TikZ**) y guía buscable de controles y atajos.
 
-Además, Lumen incluye el **Panel de macros TikZ de economía** (`ui/tikz_panel.py`), integrado como la pestaña **Macros TikZ** dentro del **IDE** (acceso directo con `Ctrl+Shift+K`), para generar gráficas 2D/3D, Caja de Edgeworth y FPP con vista previa instantánea y compilación TeX real (ver [sección 7](#7-panel-de-macros-tikz-para-economía-uitikz_panelpy)).
+Además, Lumen incluye el **Panel de macros TikZ de economía** (`ui/tikz_panel.py`), integrado como la pestaña **Macros TikZ** dentro del **IDE** (acceso directo con `Ctrl+Shift+K`), para generar gráficas 2D/3D, Caja de Edgeworth y FPP con vista previa instantánea y compilación TeX real.
 
 *(Tip: Puedes alternar entre los temas **Día** y **Noche** desde la barra de herramientas; los cambios se sincronizan automáticamente con el Editor LaTeX y el Quant IDE. Aunque el tema **Sepia** está desactivado temporalmente en la interfaz general, el panel TikZ sí incluye las tres paletas de exportación: `claro`, `sepia` y `noche`. En **Ajustes** también encontrarás el botón **Exportar biblioteca…** dentro de **Respaldo** y un diálogo opcional de apoyo BTC/SOL.)*
 
@@ -74,6 +74,7 @@ Además, Lumen incluye el **Panel de macros TikZ de economía** (`ui/tikz_panel.
 
 | Contexto | Atajo | Acción |
 | :--- | :---: | :--- |
+| Ventana principal | `Ctrl+K` | Abrir **Paleta rápida** de acciones y búsqueda de libros |
 | Ventana principal | `F1` | Abrir guía de botones y recorridos guiados |
 | Ventana principal | `F5` | Iniciar modo presentación del documento actual |
 | Ventana principal | `Ctrl+Shift+F` | Buscar en toda la biblioteca |
@@ -98,6 +99,11 @@ Además, Lumen incluye el **Panel de macros TikZ de economía** (`ui/tikz_panel.
 3. **Diccionario offline (`Ctrl+Shift+D`):** Consulta definiciones localmente desde la barra de anotaciones (**Definir** en `AnnotBar`) o desde la ventana principal sin necesidad de conexión.
 4. **OCR en segundo plano (`Ctrl+Shift+O`):** Aplica reconocimiento de texto con `tesseract-ocr` sobre PDFs escaneados sin congelar la interfaz para poder buscar y subrayar su contenido.
 5. **Búsqueda global:** Todas las anotaciones y metadatos se almacenan en la base de datos local SQLite, lo que permite buscar en toda la biblioteca (`Ctrl+Shift+F`), exportar/importar archivos `.bib` y recuperar citas desde el panel de fuentes.
+6. **Sincronización incremental e indexación paralela:** Las carpetas importadas quedan registradas como carpetas vigiladas para detectar únicamente archivos nuevos o modificados (tamaño y fecha) sin reabrir PDFs intactos. En bibliotecas grandes, la primera carga ejecuta una fase inicial de escaneo y verificación seguida de indexación paralela en subprocesos ligeros; puedes ajustar el número de procesos con `LUMEN_INDEX_WORKERS` (`1–16`; por defecto `min(6, max(1, cpus // 2))`).
+7. **Pendientes proactivos:** Usa la vista **Pendientes** y la ordenación por fecha límite para ver etiquetas relativas de vencimiento en español. Cuando hay tareas vencidas o que vencen hoy aparece un banner superior descartable.
+8. **Diagnóstico de salud de PDFs:** Si MuPDF reporta daños o páginas ilegibles, el estado y detalle se muestran en la ficha del documento (con sugerencias manuales de `qpdf` o `mutool clean` sobre una copia); los defectos graves se destacan también en la tarjeta y avisan al abrir. Durante la indexación paralela, un PDF corrupto se aísla para no detener el resto del lote.
+9. **Paleta rápida (`Ctrl+K`):** Abre el buscador flotante desde cualquier vista (o desde el menú `?`) y filtra sin distinguir acentos para acceder a módulos, filtros rápidos, temas, sincronización, exportación `.lumenpkg`/`.bib` o cualquier libro reciente o guardado.
+10. **Respaldo local y paquetes portables (`.lumenpkg`):** Crea respaldos locales desde **Configuración → Respaldo** (`Ctrl+Shift+B`) y exporta o importa paquetes `.lumenpkg` en segundo plano (colecciones o biblioteca completa, con deduplicación por `SHA-256`, portadas, marcadores, anotaciones y `.bib`/`.csv` opcionales).
 
 ---
 
@@ -120,6 +126,9 @@ Accede desde el botón **Proyectos** en la barra de navegación.
 
 ### 4.2. Reportes rápidos
 En la pestaña **Reportes rápidos** puedes generar plantillas `.tex` preconfiguradas en la carpeta `reportes/` y abrirlas inmediatamente en el **Editor LaTeX** con el botón **Abrir en Editor**.
+
+### 4.3. Diagnóstico de errores de LaTeX (`TexLogPanel`)
+Al compilar con `F5` (o desde la biblioteca), Lumen ejecuta el motor con `-file-line-error` y extrae errores y avisos del `.log` en español. Haz clic en cualquier entrada de la lista para saltar a la línea exacta (pide confirmación si proviene de otro archivo `\input`) o pulsa **Ver registro** para consultar el `.log` crudo.
 
 ---
 

@@ -62,6 +62,8 @@ from PySide6.QtWidgets import (
     QMainWindow,
     QMenu,
     QMessageBox,
+    QListWidget,
+    QListWidgetItem,
     QPlainTextEdit,
     QPushButton,
     QSizePolicy,
@@ -672,6 +674,25 @@ def _build_editor_qss(
             background: transparent;
             border: none;
         }}
+        QListWidget#diagList {{
+            background-color: {p['bg']};
+            color: {p['fg']};
+            border: 1px solid {p['border']};
+            border-radius: 6px;
+            padding: 2px;
+            font-size: 12px;
+        }}
+        QListWidget#diagList::item {{
+            padding: 6px 8px;
+            border-bottom: 1px solid {p['border']};
+            border-radius: 4px;
+        }}
+        QListWidget#diagList::item:selected {{
+            background-color: {p['gutter_bg']};
+        }}
+        QListWidget#diagList::item:hover {{
+            background-color: {p['gutter_bg']};
+        }}
         QPlainTextEdit#logView {{
             background-color: {p['bg']};
             color: {p['muted']};
@@ -1230,20 +1251,23 @@ class _TexCompileWorker(QThread):
                 "pdf": "",
                 "engine": self._engine,
                 "log": f"Error durante la compilación: {ex}",
+                "diagnostics": [],
             }
         self.finishedResult.emit(res)
 
 
 class TexLogPanel(QWidget):
-    """Barra de estado plegable (estilo web) con salida detallada de LaTeX."""
+    """Barra de estado plegable (estilo web) con diagnósticos clicables y log crudo."""
 
     cancelRequested = Signal()
     openPdfRequested = Signal(str)
+    diagnosticActivated = Signal(str, int)
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
         self.setObjectName("logPanel")
         self._last_pdf = ""
+        self._last_diagnostics: list[dict] = []
         self._state = "idle"
         self._theme: dict[str, str] = THEMES["dark"]
 
@@ -1280,6 +1304,15 @@ class TexLogPanel(QWidget):
         head.addWidget(self.btn_cancel)
         head.addWidget(self.btn_close)
 
+        self.diag_list = QListWidget(self)
+        self.diag_list.setObjectName("diagList")
+        self.diag_list.setMaximumHeight(160)
+        self.diag_list.setWordWrap(True)
+        self.diag_list.setUniformItemSizes(False)
+        self.diag_list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.diag_list.setVisible(False)
+        self.diag_list.itemClicked.connect(self._on_diag_item_clicked)
+
         self.log_view = QPlainTextEdit(self)
         self.log_view.setObjectName("logView")
         self.log_view.setReadOnly(True)
@@ -1289,6 +1322,7 @@ class TexLogPanel(QWidget):
         self.log_view.setVisible(False)
 
         outer.addLayout(head)
+        outer.addWidget(self.diag_list)
         outer.addWidget(self.log_view)
 
         self.btn_toggle_log.clicked.connect(self._toggle_log_view)
@@ -1298,9 +1332,73 @@ class TexLogPanel(QWidget):
         self.setVisible(False)
         self._apply_dot_color()
 
+    def _is_dark_theme(self) -> bool:
+        bg = (self._theme.get("bg") or "#111214").strip().lstrip("#")
+        if len(bg) != 6:
+            return True
+        try:
+            r, g, b = int(bg[0:2], 16), int(bg[2:4], 16), int(bg[4:6], 16)
+        except ValueError:
+            return True
+        return (r * 299 + g * 587 + b * 114) / 1000 < 140
+
+    def _populate_diagnostics(self, diagnostics: list[dict]) -> None:
+        from PySide6.QtGui import QColor
+
+        self._last_diagnostics = list(diagnostics)
+        self.diag_list.clear()
+        if not diagnostics:
+            self.diag_list.setVisible(False)
+            return
+        dark = self._is_dark_theme()
+        err_col = QColor("#F07171" if dark else "#B42318")
+        warn_col = QColor("#E8A838" if dark else "#9A6700")
+        for d in diagnostics:
+            sev = str(d.get("severity") or "error")
+            fpath = str(d.get("file") or "")
+            raw_line = d.get("line")
+            line_no = int(raw_line) if isinstance(raw_line, int) and raw_line > 0 else 0
+            title = str(d.get("title") or "Error de compilación")
+            hint = str(d.get("hint") or "")
+            orig = str(d.get("message") or "")
+
+            if fpath and line_no:
+                loc = f"{Path(fpath).name}:{line_no}"
+            elif line_no:
+                loc = f"Línea {line_no}"
+            elif fpath:
+                loc = Path(fpath).name
+            else:
+                loc = ""
+            badge = "Error" if sev == "error" else "Aviso"
+            head = f"[{badge}] {loc} — {title}" if loc else f"[{badge}] {title}"
+            display = f"{head}\n   → {hint}" if hint else head
+
+            item = QListWidgetItem(display)
+            item.setData(Qt.ItemDataRole.UserRole, (fpath, line_no))
+            item.setForeground(err_col if sev == "error" else warn_col)
+            tip_parts = [head]
+            if orig:
+                tip_parts.append(f"TeX: {orig}")
+            if line_no:
+                tip_parts.append("Haz clic para saltar a esta línea.")
+            item.setToolTip("\n".join(tip_parts))
+            self.diag_list.addItem(item)
+        self.diag_list.setVisible(True)
+
+    def _on_diag_item_clicked(self, item: QListWidgetItem) -> None:
+        data = item.data(Qt.ItemDataRole.UserRole)
+        if not data:
+            return
+        fpath, line_no = data
+        if isinstance(line_no, int) and line_no > 0:
+            self.diagnosticActivated.emit(str(fpath or ""), line_no)
+
     def set_theme(self, p: dict[str, str]) -> None:
         self._theme = p
         self._apply_dot_color()
+        if self._last_diagnostics:
+            self._populate_diagnostics(self._last_diagnostics)
 
     def _apply_dot_color(self) -> None:
         color_map = {
@@ -1329,6 +1427,7 @@ class TexLogPanel(QWidget):
         self.setVisible(True)
         self._state = "running"
         self.status_lbl.setText(message)
+        self._populate_diagnostics([])
         self.btn_cancel.setEnabled(True)
         self.btn_open_pdf.setEnabled(False)
         self._apply_dot_color()
@@ -1344,6 +1443,7 @@ class TexLogPanel(QWidget):
         log: str,
         pdf_path: str = "",
         expand_log: bool | None = None,
+        diagnostics: list[dict] | None = None,
     ) -> None:
         self.setVisible(True)
         self._state = "ok" if ok else "error"
@@ -1351,9 +1451,14 @@ class TexLogPanel(QWidget):
         self.btn_cancel.setEnabled(False)
         self._last_pdf = pdf_path if ok and pdf_path else ""
         self.btn_open_pdf.setEnabled(bool(self._last_pdf))
+        diag_list = list(diagnostics or [])
+        self._populate_diagnostics(diag_list)
         if log:
             self.log_view.setPlainText(log)
-        show_log = (not ok) if expand_log is None else expand_log
+        if expand_log is None:
+            show_log = (not ok) and not diag_list
+        else:
+            show_log = expand_log
         self._set_log_expanded(show_log)
         self._apply_dot_color()
 
@@ -2332,6 +2437,7 @@ class TextEditorWidget(QWidget):
         self.lang_combo.currentIndexChanged.connect(self._on_lang_combo_changed)
         self.log_panel.cancelRequested.connect(self.stop_compile_if_running)
         self.log_panel.openPdfRequested.connect(self._open_compiled_pdf)
+        self.log_panel.diagnosticActivated.connect(self._on_diagnostic_activated)
         self.pdf_preview.openExternalRequested.connect(self._open_compiled_pdf)
 
     def _bind_shortcuts(self) -> None:
@@ -2494,12 +2600,45 @@ class TextEditorWidget(QWidget):
         worker.finishedResult.connect(self._on_compile_finished)
         worker.start()
 
+    def _on_diagnostic_activated(self, file_str: str, line_no: int) -> None:
+        if line_no <= 0:
+            return
+        cur = self._current_path.resolve() if self._current_path else None
+        if file_str and cur is not None:
+            cand = Path(file_str)
+            if not cand.is_absolute():
+                cand = (cur.parent / cand).resolve()
+            else:
+                cand = cand.resolve()
+            if cand != cur and cand.name != cur.name:
+                if cand.is_file():
+                    from PySide6.QtWidgets import QMessageBox
+
+                    resp = QMessageBox.question(
+                        self,
+                        "Ir al error",
+                        f"El problema está en «{cand.name}» (línea {line_no}).\n\n¿Abrir ese archivo en el editor?",
+                        QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                        QMessageBox.StandardButton.Yes,
+                    )
+                    if resp == QMessageBox.StandardButton.Yes and self.open_file(cand):
+                        self.editor.goto_line(line_no)
+                        self.editor.setFocus()
+                else:
+                    self.log_panel.status_lbl.setText(f"No se encontró {file_str} (línea {line_no}).")
+                return
+        self.editor.goto_line(line_no)
+        self.editor.setFocus()
+
     def _on_compile_finished(self, res: dict) -> None:
         ok = bool(res.get("ok"))
         cancelled = bool(res.get("cancelled"))
         engine = str(res.get("engine") or self._last_compile_engine or "auto")
         pdf_path = str(res.get("pdf") or "")
         log = str(res.get("log") or "")
+        diagnostics = list(res.get("diagnostics") or [])
+        n_err = sum(1 for d in diagnostics if d.get("severity") == "error")
+        n_warn = sum(1 for d in diagnostics if d.get("severity") == "warning")
 
         old_worker = self._compile_worker
         self._compile_worker = None
@@ -2518,12 +2657,15 @@ class TextEditorWidget(QWidget):
         if ok:
             pdf_name = Path(pdf_path).name if pdf_path else "documento.pdf"
             status = f"Compilado con {engine}: {pdf_name}"
+            if n_warn:
+                status += f" · {n_warn} aviso(s)"
             self.log_panel.set_result(
                 ok=True,
                 status=status,
                 log=log or "Sin errores.",
                 pdf_path=pdf_path,
                 expand_log=False,
+                diagnostics=diagnostics,
             )
             if pdf_path and Path(pdf_path).is_file():
                 self.pdf_preview.load_pdf(pdf_path, keep_scroll=True)
@@ -2535,13 +2677,23 @@ class TextEditorWidget(QWidget):
                 status="Compilación cancelada.",
                 log=log,
                 expand_log=False,
+                diagnostics=[],
             )
         else:
+            summary_parts = []
+            if n_err:
+                summary_parts.append(f"{n_err} error(es)")
+            if n_warn:
+                summary_parts.append(f"{n_warn} aviso(s)")
+            status = f"Error al compilar ({engine})"
+            if summary_parts:
+                status += ": " + " · ".join(summary_parts)
             self.log_panel.set_result(
                 ok=False,
-                status=f"Error al compilar ({engine})",
+                status=status,
                 log=log,
-                expand_log=True,
+                expand_log=(not diagnostics),
+                diagnostics=diagnostics,
             )
 
     def stop_compile_if_running(self) -> None:

@@ -601,8 +601,28 @@ class TestInstallPlans(unittest.TestCase):
         self.assertEqual(em.build_all_plans_for_profile("completo", ready_rep), [])
 
     def test_no_gui_or_pdf_imports_and_no_real_subprocess(self) -> None:
-        self.assertNotIn("PySide6", sys.modules)
-        self.assertNotIn("fitz", sys.modules)
+        import subprocess
+        from pathlib import Path
+
+        repo_root = str(Path(__file__).resolve().parent.parent)
+        probe = (
+            "import sys; "
+            "sys.path.insert(0, sys.argv[1]); "
+            "import env_manager as em; "
+            "em.build_all_plans_for_profile('completo', sys_platform='linux'); "
+            "em.parse_missing_latex_packages(\"! LaTeX Error: File `foo.sty' not found.\"); "
+            "em.default_config_for_profile('completo'); "
+            "bad = [m for m in ('PySide6', 'fitz', 'pymupdf') if m in sys.modules]; "
+            "assert not bad, f'Módulos prohibidos importados: {bad}'"
+        )
+        res = subprocess.run(
+            [sys.executable, "-c", probe, repo_root],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(res.returncode, 0, msg=res.stderr or res.stdout)
+
         with mock.patch("subprocess.run", side_effect=AssertionError("No debe invocar subprocess.run")):
             em.build_all_plans_for_profile("completo", sys_platform="linux")
             em.parse_missing_latex_packages("! LaTeX Error: File `foo.sty' not found.")

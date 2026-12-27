@@ -5,7 +5,7 @@
 Estudio personal de escritorio para Linux y Windows: biblioteca local, lector con notas y fórmulas, proyectos LaTeX/BibTeX, IDE cuantitativo en Python y macros TikZ para economía.
 
 - **Sitio web:** <https://onyx-lambda.github.io/Lumen/>
-- **Última versión:** [v0.2.6 en GitHub Releases](https://github.com/Onyx-Lambda/Lumen/releases/latest) (Linux `.tar.gz` y Windows `.zip`, con su archivo `.sha256`)
+- **Última versión:** [v0.2.7 en GitHub Releases](https://github.com/Onyx-Lambda/Lumen/releases/latest) (Linux `.tar.gz` y Windows `.zip`, con su archivo `.sha256`)
 - **Contacto:** [onyxlambda@proton.me](mailto:onyxlambda@proton.me)
 - **Licencia:** [GNU AGPL-3.0](LICENSE) · Copyright © 2026 Onyx Lambda
 
@@ -45,13 +45,15 @@ Lumen es una aplicación de escritorio de código abierto (Python, PySide6, PyMu
 ## Funcionalidades
 
 **Lectura**
-- Formatos: **PDF, EPUB, MOBI, FB2, XPS, CBZ y TXT**.
+- Formatos: **PDF, EPUB, MOBI, FB2, XPS, CBZ, TXT y `.tex`**.
 - Desplazamiento continuo, vista doble, zoom y ajuste, tamaño de fuente en formatos de texto reflujo, pantalla completa, marcadores, índice (TOC) e historial Atrás/Adelante.
 - Temas **Noche** (predeterminado) y **Día**.
 
 **Biblioteca local (SQLite)**
-- Categorías y subcarpetas, materias, semestres, etiquetas, tareas y pendientes con fecha límite, arrastrar y soltar y detección de duplicados.
-- Búsqueda global indexada con **FTS5** y **OCR** con Tesseract para PDFs escaneados.
+- Categorías y subcarpetas, materias, semestres, etiquetas, tareas y **pendientes proactivos** con fecha límite (vista dedicada, orden por vencimiento y banner descartable), arrastrar y soltar y detección de duplicados.
+- **Paleta rápida (`Ctrl+K`)** para buscar libros y lanzar acciones, navegación, filtros, temas y exportaciones (insensible a acentos).
+- Búsqueda global indexada con **FTS5** en paralelo (configurable con `LUMEN_INDEX_WORKERS`, rango `1–16`), **sincronización incremental** de carpetas vigiladas, **diagnóstico de salud de PDFs** y **OCR** con Tesseract para PDFs escaneados.
+- **Respaldo local y paquetes portables `.lumenpkg`** en segundo plano (colecciones o biblioteca completa, deduplicación por `SHA-256` y exportación opcional a `.bib`/`.csv`).
 
 **Metadatos y citas**
 - Detección de ISBN/DOI, consulta en CrossRef, Google Books y OpenLibrary, portadas manuales y generación/exportación **BibTeX (`.bib`)**.
@@ -62,7 +64,7 @@ Lumen es una aplicación de escritorio de código abierto (Python, PySide6, PyMu
 - Modo de estudio/repaso de anotaciones.
 
 **Escritura y tesis**
-- Editor LaTeX/Markdown integrado con vista previa PDF/MD y proyectos BibTeX/Biber.
+- Editor LaTeX/Markdown integrado con vista previa PDF/MD, proyectos BibTeX/Biber y diagnósticos clicables de errores/avisos en español (`-file-line-error` en `TexLogPanel`).
 - Selector de motor: `auto`, `pdflatex`, `xelatex`, `lualatex`, `latexmk` y `tectonic`.
 - Modo presentación (pantalla completa, láser, lápiz, resaltador y cronómetro).
 
@@ -76,7 +78,7 @@ Lumen es una aplicación de escritorio de código abierto (Python, PySide6, PyMu
 
 ### Descarga
 
-1. Abre la [última release](https://github.com/Onyx-Lambda/Lumen/releases/latest) (v0.2.6).
+1. Abre la [última release](https://github.com/Onyx-Lambda/Lumen/releases/latest) (v0.2.7).
 2. Descarga el paquete de tu sistema **y su archivo `.sha256`**:
    - **Linux:** `Lumen-<versión>-linux-x86_64.tar.gz`
    - **Windows:** `Lumen-<versión>-windows-x86_64.zip`

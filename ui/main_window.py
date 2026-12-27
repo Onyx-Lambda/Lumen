@@ -162,6 +162,7 @@ class MainWindow(QMainWindow):
         self.library.detailRequested.connect(self.show_detail)
         self.library.addFilesRequested.connect(self.add_files_dialog)
         self.library.addFolderRequested.connect(self.add_folder_dialog)
+        self.library.syncFoldersRequested.connect(self.sync_folders)
         self.library.globalSearchRequested.connect(self.show_global_search)
         self.library.reindexRequested.connect(self.reindex_library)
         self.library.exportBibRequested.connect(self.export_library_bib)
@@ -177,6 +178,10 @@ class MainWindow(QMainWindow):
 
         self._act("Buscar en toda la biblioteca", self.show_global_search, "Ctrl+Shift+F",
                   "Buscar texto en todos los libros indexados")
+        self.act_command_palette = self._act(
+            "Paleta rápida de acciones…", self.open_command_palette, "Ctrl+K",
+            "Buscar y ejecutar acciones, módulos, filtros o libros recientes",
+        )
 
         app_theme = self.settings.value("theme", "night")
         doc_theme = self.settings.value("doc_theme", app_theme)
@@ -877,7 +882,27 @@ class MainWindow(QMainWindow):
                 box.setWindowTitle(f"{APP} — Error al compilar .tex")
                 box.setIcon(QMessageBox.Warning)
                 box.setText(f"No se pudo compilar «{tex_path.name}» ({res.get('engine') or pref}).")
-                box.setInformativeText("Despliega los detalles para ver el final del registro (.log).")
+                from latex_errors import LatexDiagnostic, format_diagnostics_text
+
+                raw_diags = list(res.get("diagnostics") or [])
+                diag_objs = [
+                    LatexDiagnostic(
+                        severity=d.get("severity", "error"),
+                        file=d.get("file", ""),
+                        line=d.get("line"),
+                        title=d.get("title", ""),
+                        message=d.get("message", ""),
+                        hint=d.get("hint", ""),
+                        raw=d.get("raw", ""),
+                    )
+                    for d in raw_diags
+                ]
+                friendly = format_diagnostics_text(diag_objs, max_items=5)
+                box.setInformativeText(
+                    friendly
+                    if friendly
+                    else "Despliega los detalles para ver el final del registro (.log)."
+                )
                 box.setDetailedText(res.get("log") or "(sin detalles)")
                 btn_ed = box.addButton("Abrir .tex en editor…", QMessageBox.ActionRole)
                 box.addButton("Cerrar", QMessageBox.RejectRole)
@@ -1437,72 +1462,44 @@ class MainWindow(QMainWindow):
         author = grab_cmd("author")
         return title, author
 
-    def add_paths(self, paths, on_done=None):
-        """Fase rápida (hilo principal): solo lee metadatos (título/autor),
-        nunca el archivo completo. El hash SHA-256 —lo costoso— y la decisión
-        de duplicados/reubicación se mandan a _on_add_paths_done vía
-        hash_and_dedupe_bg, en segundo plano.
+    def add_paths(self, paths, on_done=None, *, remember_folders: bool = True,
+                  report_missing: bool = True):
+        """Escanea archivos/carpetas y verifica cambios incrementalmente en
+        segundo plano (size/mtime antes de abrir PDFs o calcular SHA-256),
+        sin bloquear la interfaz.
 
-        on_done, si se da, se llama (sin argumentos) cuando ese trabajo en
-        segundo plano termina — úsalo si necesitas hacer algo con un archivo
-        justo después de agregarlo (ver _open_from_detail); ya no puedes
-        asumir que el archivo quedó en self.store al volver de esta función."""
-        files = []
-        for p in map(Path, paths):
-            if p.is_dir():
-                files += [f for f in p.rglob("*") if f.suffix.lower() in EXTS]
-            elif p.suffix.lower() in EXTS:
-                files.append(p)
-        QApplication.setOverrideCursor(Qt.WaitCursor)
-        candidates: list[tuple[str, str, str]] = []  # resuelta, título, autor
-        backfill_paths: list[str] = []  # ya registrados, sin content_hash todavía
-        seen_resolved: set[str] = set()
-        try:
-            for f in files:
-                try:
-                    resolved = str(f.resolve())
-                    if resolved in seen_resolved:
-                        continue
-                    seen_resolved.add(resolved)
-                    existing = self.store.get(resolved)
-                    if existing:
-                        if not (existing["content_hash"] or ""):
-                            backfill_paths.append(resolved)
-                        continue
-                    if f.suffix.lower() in TEXT_EXTS:
-                        title, author = self._extract_text_meta(f)
-                    else:
-                        d = pymupdf.open(str(f))
-                        try:
-                            meta = d.metadata or {}
-                            title = (meta.get("title") or "").strip() or f.stem
-                            author = (meta.get("author") or "").strip()
-                        finally:
-                            d.close()
-                    candidates.append((resolved, title, author))
-                except Exception:
-                    continue
-        finally:
-            QApplication.restoreOverrideCursor()
-
-        if not candidates and not backfill_paths:
-            self.statusBar().showMessage("No se encontraron archivos nuevos para agregar", 4000)
+        on_done, si se da, se llama (sin argumentos) cuando el escaneo y la
+        actualización de la biblioteca terminan."""
+        path_list = [str(p) for p in paths if p]
+        if not path_list:
             if on_done:
                 on_done()
             return 0
 
+        from workers import scan_and_add_paths_bg  # noqa: PLC0415
+
         self._run_bg(
-            "Agregando y verificando duplicados",
-            lambda emit_cb, cancel_cb: hash_and_dedupe_bg(candidates, backfill_paths, emit_cb, cancel_cb),
+            "Escaneando y verificando archivos",
+            lambda emit_cb, cancel_cb: scan_and_add_paths_bg(
+                path_list, emit_cb, cancel_cb,
+                remember_folders=remember_folders,
+                report_missing=report_missing,
+            ),
             lambda result: self._on_add_paths_done(result, on_done),
         )
-        return len(candidates)
+        return len(path_list)
 
     def _on_add_paths_done(self, result: dict, on_done=None):
         relink_candidates = result["relink_candidates"]
         new_paths = list(result["new_paths"])
+        modified_paths = list(result.get("modified_paths") or [])
+        unchanged = int(result.get("unchanged") or 0)
+        missing_paths = list(result.get("missing_paths") or [])
+        unavailable = list(result.get("unavailable_folders") or [])
+        unreadable = int(result.get("unreadable") or 0)
         added = result["added"]
         relocated = 0
+        relinked_old: set[str] = set()
         if relink_candidates:
             n_cand = len(relink_candidates)
             resp = QMessageBox.question(
@@ -1513,11 +1510,15 @@ class MainWindow(QMainWindow):
                 QMessageBox.Yes | QMessageBox.No,
                 QMessageBox.Yes,
             )
-            for old_p, new_p, digest, title, author in relink_candidates:
+            for cand in relink_candidates:
+                old_p, new_p, digest, title, author = cand[:5]
+                fsize = cand[5] if len(cand) > 5 else -1
+                fmtime = cand[6] if len(cand) > 6 else 0.0
                 if resp == QMessageBox.Yes:
                     try:
                         self.store.relocate_book(old_p, new_p, digest)
                         relocated += 1
+                        relinked_old.add(old_p)
                     except ValueError:
                         self.store.upsert(new_p, title, author, content_hash=digest)
                         new_paths.append(new_p)
@@ -1526,17 +1527,55 @@ class MainWindow(QMainWindow):
                     self.store.upsert(new_p, title, author, content_hash=digest)
                     new_paths.append(new_p)
                     added += 1
+                if fsize >= 0:
+                    self.store.set_file_stat(new_p, fsize, fmtime)
 
-        self.library.rebuild_filters()
-        self.library.refresh()
-        parts = [f"{added} libro(s) agregado(s)"]
+        if added or relocated:
+            self.library.rebuild_filters()
+            self.library.refresh()
+
+        remaining_missing = [p for p in missing_paths if p not in relinked_old]
+        parts = []
+        if added:
+            parts.append(f"{added} agregado(s)")
+        if modified_paths:
+            parts.append(f"{len(modified_paths)} modificado(s)")
         if relocated:
             parts.append(f"{relocated} reubicado(s)")
+        if unchanged:
+            parts.append(f"{unchanged} sin cambios")
         if result["skipped_dup"]:
             parts.append(f"{result['skipped_dup']} duplicado(s) omitido(s)")
-        self.statusBar().showMessage(" · ".join(parts), 5000)
-        if new_paths:
-            self._index_paths_in_background(new_paths)
+        if remaining_missing:
+            parts.append(f"{len(remaining_missing)} no encontrado(s) en disco")
+        if unreadable:
+            parts.append(f"{unreadable} ilegible(s)")
+        if unavailable:
+            parts.append(f"{len(unavailable)} carpeta(s) no accesible(s)")
+        if result.get("cancelled"):
+            parts.append("escaneo cancelado")
+        if not parts:
+            parts.append("No se encontraron archivos nuevos para agregar")
+        self.statusBar().showMessage(" · ".join(parts), 7000)
+
+        index_targets = list(dict.fromkeys(new_paths + modified_paths))
+        if index_targets:
+            if modified_paths:
+                from workers import index_books_bg  # noqa: PLC0415
+
+                db_path = str(DATA / "library.db")
+                use_fts = self.store.fts
+                rehash_set = set(modified_paths)
+                self._run_bg(
+                    "Indexando biblioteca",
+                    lambda emit_cb, cancel_cb: index_books_bg(
+                        db_path, use_fts, index_targets, emit_cb, cancel_cb,
+                        rehash_paths=rehash_set,
+                    ),
+                    lambda count: self.statusBar().showMessage(f"{count} libro(s) indexado(s)", 5000),
+                )
+            else:
+                self._index_paths_in_background(new_paths)
         if on_done:
             on_done()
 
@@ -1563,6 +1602,16 @@ class MainWindow(QMainWindow):
         d = QFileDialog.getExistingDirectory(self, "Agregar carpeta", str(Path.home()))
         if d:
             self.add_paths([d])
+
+    def sync_folders(self):
+        """Revisa incrementalmente todas las carpetas importadas previamente."""
+        folders = self.store.watched_folders()
+        if not folders:
+            self.statusBar().showMessage(
+                "Aún no hay carpetas guardadas; usa «Agregar carpeta…» primero", 5000
+            )
+            return
+        self.add_paths(folders, remember_folders=False, report_missing=True)
 
     def open_file_dialog(self):
         flt = "Documentos (" + " ".join("*" + e for e in sorted(EXTS)) + ")"
@@ -1649,7 +1698,7 @@ class MainWindow(QMainWindow):
         worker.start()
 
     def reindex_library(self):
-        paths = [r["path"] for r in self.store.all() if self.store.needs_reindex(r["path"])]
+        paths = self.store.paths_needing_reindex()
         if not paths:
             self.statusBar().showMessage("Todo el texto ya está indexado", 4000)
             return
@@ -1759,27 +1808,55 @@ class MainWindow(QMainWindow):
         if Path(path).suffix.lower() in TEXT_EXTS:
             self.show_detail(path)
             return
+        from pdf_engine import drain_mupdf_warnings, reset_mupdf_warnings
+        from pdf_health import classify_pdf_health, health_message, repair_hint
+
         pw = ""
         doc = None
+        pw_failed = False
+        reset_mupdf_warnings()
         try:
             doc = pymupdf.open(path)
             if doc.needs_pass:
                 pw, ok = QInputDialog.getText(self, "Documento protegido", "Contraseña:",
                                               QLineEdit.Password)
                 if not ok or not doc.authenticate(pw):
+                    pw_failed = True
                     raise ValueError("Contraseña incorrecta.")
             if doc.page_count == 0:
                 raise ValueError("El documento no tiene páginas.")
         except Exception as ex:
             if doc is not None:
                 doc.close()
-            QMessageBox.warning(self, APP, f"No se pudo abrir el archivo:\n{ex}")
+            raw_warns = drain_mupdf_warnings()
+            msg = f"No se pudo abrir el archivo:\n{ex}"
+            if not pw_failed and self.store.get(path) is not None:
+                h_status, h_detail = classify_pdf_health(raw_warns, open_error=str(ex))
+                if h_status:
+                    self.store.set_health(path, h_status, h_detail)
+                    self.library.refresh(reload_fs=False)
+                if h_status == "severe":
+                    msg += f"\n\n{repair_hint('severe', path)}"
+            QMessageBox.warning(self, APP, msg)
             return
+        raw_warns = drain_mupdf_warnings()
         row = self.store.get(path)
         if row is None:
             doc.close()
             QMessageBox.warning(self, APP, f"No se encontró el libro en la biblioteca:\n{path}")
             return
+        row_keys = set(row.keys())
+        stored_status = (row["health_status"] if "health_status" in row_keys else "") or ""
+        open_status, open_detail = classify_pdf_health(raw_warns)
+        eff_status = stored_status
+        eff_detail = (row["health_detail"] if "health_detail" in row_keys else "") or ""
+        if open_status == "severe":
+            self.store.set_health(path, open_status, open_detail)
+            eff_status, eff_detail = open_status, open_detail
+            self.library.refresh(reload_fs=False)
+        elif open_status == "minor" and not stored_status:
+            self.store.set_health(path, open_status, open_detail)
+            eff_status, eff_detail = open_status, open_detail
         self.close_book()
         self.doc, self.path = doc, path
         self._pw = pw
@@ -1794,6 +1871,11 @@ class MainWindow(QMainWindow):
         self.hit_list = []
         self._hit_idx = -1
         expected_doc = doc
+        if eff_status == "severe":
+            self.statusBar().showMessage(
+                health_message("severe", eff_detail) + " (revisa Detalles para más información)",
+                10000,
+            )
         QTimer.singleShot(0, lambda p=row["progress"], d=expected_doc: self._finish_open(p, d))
         self.view.setFocus()
 
@@ -3196,6 +3278,212 @@ class MainWindow(QMainWindow):
 
         QTimer.singleShot(0, _present)
 
+    def _apply_library_filter(self, kind: str) -> None:
+        self.show_library()
+        lib = self.library
+        labels = {
+            "all": "Tu biblioteca",
+            "resume": "Retomar",
+            "favorite": "Favoritos",
+            "to_read": "Por leer",
+            "pending": "Pendientes de tarea",
+        }
+        if kind == "all":
+            lib.current_filter = lib.FILTER_ALL
+            lib.filter_lbl.setText(labels["all"])
+            lib.rebuild_filters()
+            lib._sync_quick_buttons()
+            lib._sync_pending_sort(getattr(lib, "_type_filter", "") == "pending")
+            lib.refresh(reload_fs=False)
+            return
+        lib.current_filter = (kind, None)
+        lib.filter_lbl.setText(labels.get(kind, "Tu biblioteca"))
+        lib.filters.clearSelection()
+        lib.filters.setCurrentItem(None)
+        lib._sync_quick_buttons()
+        lib._sync_pending_sort(kind == "pending" or getattr(lib, "_type_filter", "") == "pending")
+        lib.refresh(reload_fs=False)
+
+    def _build_palette_actions(self):
+        from command_palette import PaletteAction, build_book_actions, dedupe_actions
+
+        actions: list[PaletteAction] = [
+            # Navegación y módulos
+            PaletteAction("nav:library", "Ir a Biblioteca", "Navegación",
+                          keywords="inicio libros cuadricula coleccion", priority=60,
+                          payload=self.show_library),
+            PaletteAction("nav:search", "Buscar en toda la biblioteca", "Navegación",
+                          shortcut="Ctrl+Shift+F", keywords="texto completo fts buscar", priority=58,
+                          payload=self.show_global_search),
+            PaletteAction("nav:editor", "Abrir Editor LaTeX", "Navegación",
+                          shortcut="Ctrl+Shift+E", keywords="tex escribir compilar overleaf", priority=56,
+                          payload=lambda: self.open_in_editor()),
+            PaletteAction("nav:ide", "Abrir IDE cuantitativo", "Navegación",
+                          shortcut="Ctrl+Shift+I", keywords="python r stata julia scripts datos", priority=54,
+                          payload=lambda: self.open_quant_ide()),
+            PaletteAction("nav:tikz", "Abrir panel de Macros TikZ", "Navegación",
+                          shortcut="Ctrl+Shift+K", keywords="graficos diagramas pgfplots", priority=50,
+                          payload=self.open_tikz_panel),
+            PaletteAction("nav:projects", "Abrir Proyectos (Thesis Studio)", "Navegación",
+                          keywords="tesis proyecto carpeta capitulos", priority=49,
+                          payload=self.open_thesis_studio),
+            PaletteAction("nav:study", "Repaso de estudio", "Navegación",
+                          keywords="repasar tarjetas notas lectura", priority=46,
+                          payload=self.show_study_review),
+            PaletteAction("nav:dictionary", "Abrir Diccionario", "Navegación",
+                          shortcut="Ctrl+Shift+D", keywords="definicion glosario terminos", priority=44,
+                          payload=lambda: self.open_dictionary_dialog()),
+            PaletteAction("nav:external_editor", "Abrir en editor externo…", "Navegación",
+                          keywords="vscode vim sublime texstudio", priority=28,
+                          payload=lambda: self.open_in_external_editor()),
+
+            # Filtros rápidos de biblioteca
+            PaletteAction("filter:all", "Mostrar toda la biblioteca", "Filtros",
+                          keywords="limpiar filtro todos libros", priority=45,
+                          payload=lambda: self._apply_library_filter("all")),
+            PaletteAction("filter:resume", "Filtrar: Retomar lectura", "Filtros",
+                          keywords="progreso recientes continuar", priority=43,
+                          payload=lambda: self._apply_library_filter("resume")),
+            PaletteAction("filter:favorite", "Filtrar: Favoritos", "Filtros",
+                          keywords="estrella destacados", priority=42,
+                          payload=lambda: self._apply_library_filter("favorite")),
+            PaletteAction("filter:to_read", "Filtrar: Por leer", "Filtros",
+                          keywords="pendientes lectura cola", priority=41,
+                          payload=lambda: self._apply_library_filter("to_read")),
+            PaletteAction("filter:pending", "Filtrar: Pendientes de tarea", "Filtros",
+                          keywords="tareas vencidas entrega fecha", priority=40,
+                          payload=lambda: self._apply_library_filter("pending")),
+
+            # Biblioteca, archivos y exportación
+            PaletteAction("lib:open", "Agregar o abrir archivo…", "Biblioteca",
+                          keywords="importar pdf epub tex", priority=39,
+                          payload=self.open_file_dialog),
+            PaletteAction("lib:sync", "Sincronizar carpetas vigiladas", "Biblioteca",
+                          keywords="actualizar escanear nuevos libros", priority=38,
+                          payload=self.sync_folders),
+            PaletteAction("lib:compile_tex", "Compilar archivo .tex a PDF…", "Biblioteca",
+                          keywords="latex pdflatex xelatex compilar", priority=37,
+                          payload=self.compile_tex_dialog),
+            PaletteAction("bib:import", "Importar bibliografía (.bib)…", "Bibliografía",
+                          keywords="bibtex referencias citas", priority=35,
+                          payload=self.import_library_bib),
+            PaletteAction("bib:export", "Exportar vista actual a .bib…", "Bibliografía",
+                          keywords="bibtex citas overleaf", priority=34,
+                          payload=self.export_library_bib),
+            PaletteAction("pkg:export", "Exportar paquete portable (.lumenpkg)…", "Exportar",
+                          keywords="compartir coleccion seleccion paquete", priority=36,
+                          payload=lambda: self.export_package_dialog()),
+            PaletteAction("lib:export", "Exportar / respaldar biblioteca…", "Exportar",
+                          shortcut="Ctrl+Shift+B", keywords="backup respaldo zip", priority=33,
+                          payload=self.export_library_dialog),
+            PaletteAction("app:settings", "Ajustes y entorno…", "Ajustes",
+                          keywords="configuracion rutas latex python tinytex", priority=32,
+                          payload=self.open_settings_dialog),
+
+            # Apariencia
+            PaletteAction("theme:cycle", "Cambiar tema de la aplicación", "Tema",
+                          keywords="oscuro claro noche dia sepia", priority=31,
+                          payload=self.cycle_app_theme),
+        ]
+
+        for t in THEME_ORDER:
+            t_name = THEME_NAMES[t]
+            actions.append(
+                PaletteAction(
+                    f"theme:app:{t}",
+                    f"Tema de la app: {t_name}",
+                    "Tema",
+                    keywords=f"apariencia colores {t} {t_name}",
+                    priority=22,
+                    payload=lambda th=t: self.set_app_theme(th),
+                )
+            )
+
+        # Acciones contextuales cuando hay un libro abierto en el lector
+        if getattr(self, "doc", None) is not None:
+            actions.extend([
+                PaletteAction("reader:dock", "Mostrar u ocultar panel de lectura", "Lector",
+                              keywords="indice sidebar anotaciones", priority=48,
+                              payload=self.toggle_dock),
+                PaletteAction("reader:annots", "Ver anotaciones del documento", "Lector",
+                              keywords="notas subrayados resaltados", priority=47,
+                              payload=self.show_annots),
+                PaletteAction("reader:theme_cycle", "Cambiar tema del documento", "Tema",
+                              keywords="pdf color lectura noche dia sepia", priority=30,
+                              payload=self.cycle_doc_theme),
+                PaletteAction("export:md", "Exportar notas a Markdown…", "Exportar",
+                              keywords="md apuntes", priority=26,
+                              payload=lambda: self.export_markdown()),
+                PaletteAction("export:tex", "Exportar notas a LaTeX…", "Exportar",
+                              keywords="tex apuntes", priority=25,
+                              payload=lambda: self.export_latex()),
+                PaletteAction("export:pdf", "Exportar documento anotado a PDF…", "Exportar",
+                              keywords="pdf subrayados", priority=24,
+                              payload=lambda: self.export_pdf()),
+                PaletteAction("export:csv", "Exportar anotaciones a CSV…", "Exportar",
+                              keywords="excel tabla datos", priority=21,
+                              payload=lambda: self.export_csv()),
+                PaletteAction("export:json", "Exportar anotaciones a JSON…", "Exportar",
+                              keywords="respaldo notas", priority=20,
+                              payload=lambda: self.export_json()),
+            ])
+            if getattr(self, "path", ""):
+                cur_path = self.path
+                actions.append(
+                    PaletteAction("reader:detail", "Detalles del documento actual", "Lector",
+                                  keywords="metadatos bibkey salud pdf isbn doi", priority=46,
+                                  payload=lambda p=cur_path: self.show_detail(p))
+                )
+            for t in THEME_ORDER:
+                t_name = THEME_NAMES[t]
+                actions.append(
+                    PaletteAction(
+                        f"theme:doc:{t}",
+                        f"Tema del PDF: {t_name}",
+                        "Tema",
+                        keywords=f"documento lector color {t} {t_name}",
+                        priority=19,
+                        payload=lambda th=t: self.set_doc_theme(th),
+                    )
+                )
+
+        # Ventana y ayuda
+        actions.extend([
+            PaletteAction("win:fullscreen", "Pantalla completa", "Ventana",
+                          keywords="fullscreen maximizar distraccion", priority=29,
+                          payload=self.toggle_fullscreen),
+            PaletteAction("help:guide", "Guía de botones y atajos…", "Ayuda",
+                          shortcut="F1", keywords="manual ayuda atajos", priority=27,
+                          payload=self.open_button_guide),
+            PaletteAction("help:tour", "Iniciar tutorial guiado", "Ayuda",
+                          keywords="recorrido introduccion", priority=18,
+                          payload=self.start_guided_tour),
+            PaletteAction("help:support", "Soporte y diagnósticos…", "Ayuda",
+                          keywords="error logs entorno version", priority=17,
+                          payload=lambda: self.open_support_dialog()),
+        ])
+
+        # Recientes y biblioteca completa (incluye bibkey, autor, año, materia y archivo)
+        rows = self.store.all()
+        book_actions = build_book_actions(
+            rows,
+            recent_limit=12,
+            max_books=max(300, len(rows)),
+            payload_factory=lambda p: (lambda path=p: self.open_book(path)),
+        )
+        actions.extend(book_actions)
+        return dedupe_actions(actions)
+
+    def open_command_palette(self) -> None:
+        from ui.command_palette import CommandPaletteDialog
+
+        theme = getattr(self, "app_theme", "night") or "night"
+        dlg = CommandPaletteDialog(self, self._build_palette_actions(), theme=theme, limit=50)
+        if dlg.exec() and dlg.selected_action is not None:
+            cb = dlg.selected_action.payload
+            if callable(cb):
+                cb()
+
     def _setup_tour_ui(self) -> None:
         """Conecta botón ?, atajo F1 y referencias para el spotlight sin alterar los builders."""
         from PySide6.QtGui import QAction as _QAction  # noqa: PLC0415
@@ -3218,6 +3506,9 @@ class MainWindow(QMainWindow):
         self._btn_help.setIconSize(_MwHelpQSize(15, 15))
         self._btn_help.setIcon(load_icon("help-circle.svg", getattr(getattr(self, "library", None), "_theme", None) or "night"))
         help_menu = _QMenu(self._btn_help)
+        if hasattr(self, "act_command_palette"):
+            help_menu.addAction(self.act_command_palette)
+            help_menu.addSeparator()
         help_menu.addAction(self._act_start_tour)
         help_menu.addAction(self.act_help_guide)
         self._btn_help.setMenu(help_menu)
