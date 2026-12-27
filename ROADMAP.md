@@ -1,8 +1,8 @@
 # Hoja de ruta (Roadmap) de Lumen
 
-Este documento registra los pendientes abiertos, la deuda técnica de mayor complejidad y el plan hacia **`v0.3.0`** (soporte para manga). Los cambios ya publicados se documentan en [`CHANGELOG.md`](CHANGELOG.md).
+Este documento registra los pendientes abiertos, la deuda técnica de mayor complejidad y el plan hacia **`v0.2.8`** (capa para PDFs con imágenes y piloto ARM64), **`v0.2.9`** (compatibilidad avanzada ARM64 y núcleo desacoplado) y **`v0.3.0`** (soporte para manga). Los cambios ya publicados se documentan en [`CHANGELOG.md`](CHANGELOG.md).
 
-**Estado actual:** `v0.2.7` (calidad de vida, sincronización incremental, pendientes proactivos, diagnóstico de PDFs, errores de LaTeX clicables, paleta rápida `Ctrl+K` e indexación paralela en subprocesos).
+**Estado actual:** `v0.2.7` (`9374322` en `main`, tag `v0.2.7` — calidad de vida, sincronización incremental, pendientes proactivos, diagnóstico de PDFs, errores de LaTeX clicables, paleta rápida `Ctrl+K`, indexación paralela en subprocesos y ajuste de CI en `test/test_folder_sync.py`).
 
 ---
 
@@ -18,7 +18,7 @@ Este documento registra los pendientes abiertos, la deuda técnica de mayor comp
 
 ### Lote completado `v0.2.7` — Calidad de vida, diagnóstico y sincronización
 
-*Regla de ritmo:* cambios agrupados en `feat/v0.2.7` (139 pruebas `unittest` y 31 pruebas `pytest` en verde).
+*Regla de ritmo:* cambios desarrollados en `feat/v0.2.7`, integrados en `main` (`367b980`) y ajustados para CI en `9374322` (139 pruebas `unittest` y 31 pruebas `pytest` en verde; simulación sin `PySide6`/`pymupdf`: `172 passed, 1 skipped` sin `test_folder_sync.py`, y `6 passed` locales en `test/test_folder_sync.py`).
 
 - [x] **Sincronización incremental de carpetas sin congelar la UI (`ui/main_window.py`, `workers.py`, `store.py`, `test/test_folder_sync.py`):**
   - Escaneo y detección de cambios en segundo plano (`scan_and_add_paths_bg`, `_row_needs_reindex`, `set_file_stat`) antes de reabrir PDFs o rehashear archivos sin cambios.
@@ -34,6 +34,8 @@ Este documento registra los pendientes abiertos, la deuda técnica de mayor comp
   - Buscador flotante con `Ctrl+K` (y entrada en `?`) construido directamente desde `_build_palette_actions()` sobre los métodos y atajos de `MainWindow` (módulos, filtros rápidos, tema, exportar `.lumenpkg`/`.bib`, sincronización y libros recientes/biblioteca).
 - [x] **Indexación paralela en subprocesos ligeros (`index_worker.py`, `workers.py`, `Lumen.py`, `test/test_index_worker.py`):**
   - Extracción con `ProcessPoolExecutor` (`spawn`, `max_tasks_per_child=1000`, `LUMEN_INDEX_WORKERS`), escritor SQLite único por lotes (`32` libros o `0.5 s`), aislamiento ante `BrokenProcessPool`, silenciado de consola de MuPDF en workers, cancelación con `terminate_workers()` (Python 3.14), `emit_cb` regulado a `120 ms` y `freeze_support()` + imports diferidos en `Lumen.py`.
+- [x] **Ajuste de CI en entorno limpio (`test/test_folder_sync.py`, `9374322`):**
+  - Omitir `TestFolderSync` mediante `@unittest.skipIf` cuando no estén disponibles `pymupdf`, `fitz` o `PySide6`, permitiendo correr el job de pruebas en GitHub Actions sin dependencias pesadas.
 
 ---
 
@@ -50,6 +52,8 @@ Este documento registra los pendientes abiertos, la deuda técnica de mayor comp
   - Confirmar que `needs_reindex()` considere `file_size` además de `file_mtime` en todas las rutas (ya aplicado en `_row_needs_reindex()`).
   - Optimizar la paleta `Ctrl+K` (evitar `self.store.all()` en memoria y consultar SQL/FTS con `LIMIT`) y revisar que `rebuild_filters()` y `refresh()` no repitan consultas innecesarias con decenas de miles de documentos.
   - Ajustar la cadencia legible de los diálogos de progreso (ej. refresco ~`0.3 s` con ritmo `docs/s` o ETA) y reducir el repintado continuo en la fase de verificación.
+- [ ] **Deuda de CI y desacoplamiento (`store.py`, `annotations.py`, `workers.py`):**
+  - Separar los imports superiores de `pymupdf` y `PySide6` respecto a la lógica pura de sincronización de carpetas para que `test/test_folder_sync.py` vuelva a ejecutarse en CI sin dependencias pesadas.
 - [ ] **Integración de escritorio en Linux:**
   - Resolver el aviso `qt.qpa.services: Could not register app ID: App info not found for 'lumen'` documentando o incluyendo un archivo `lumen.desktop` coherente con `setDesktopFileName()`.
 - [ ] **Portabilidad de favoritos locales:**
@@ -57,15 +61,20 @@ Este documento registra los pendientes abiertos, la deuda técnica de mayor comp
 
 ---
 
-### Lote pendiente `v0.2.8` — PDFs de solo imagen y pulido post-95k (siguiente revisión)
+### Lote pendiente `v0.2.8` — Capa para PDFs con imágenes, piloto ARM64 y pulido post-95k
 
-*Prioridad previa a `v0.3.0`: evitar cuellos de botella con tomos de manga, cómics y libros escaneados sin capa de texto, y recoger los ajustes finos de la corrida de 95,997 archivos.*
+*Objetivo:* evitar cuellos de botella con tomos de manga, cómics y libros escaneados sin capa de texto, añadir OCR opcional bajo demanda, limpiar el ruido de `pdf_health` y lanzar el primer piloto ARM64 en CI (Linux y prueba experimental en Windows).
 
-- [ ] **Detección temprana de PDFs de solo imagen (`index_worker.py`, `pdf_engine.py`, `store.py`):**
+- [ ] **Detección temprana y capa de texto para PDFs de solo imagen (`index_worker.py`, `pdf_engine.py`, `store.py`):**
   - Implementar muestreo distribuido (inicio, ~25 %, ~50 %, ~75 % y cerca del final; tope de 8–10 páginas o pocos cientos de ms) para no generar falsos positivos con portadas o ilustraciones.
   - Cortar el recorrido completo si todas las páginas muestreadas carecen de texto útil y predominan imágenes; si al menos una tiene texto (p. ej. OCR previo), indexar normal.
   - Guardar una marca propia distinta de `pdf_health` (p. ej. `image_only` / `sin texto`) para no confundirlo con PDF dañado, sugerir **OCR (`Ctrl+Shift+O`)** y limpiar la marca al ejecutar OCR.
+  - Añadir/refinar la capa de texto bajo demanda usando Tesseract (respetando la detección y avisos de `env_manager.py`), indexando el resultado en FTS5 en segundo plano sin bloquear la UI.
   - Evaluar tope de tiempo por documento o detección defensiva de tablas `xref` enormes para evitar colas largas en workers.
+- [ ] **Piloto ARM64 en CI (`release.yml`, no bloqueante):**
+  - Añadir compilación piloto para **Linux `aarch64`** (`ubuntu-24.04-arm`) con su `.sha256`, etiquetada como experimental.
+  - Añadir prueba de compilación para **Windows `arm64`** (`windows-11-arm`) como experimental y no bloqueante (sin frenar las releases `x86_64`).
+  - Registrar compatibilidad real y posibles fallos de empaquetado (`PyInstaller`, `PySide6`, `pymupdf`) como insumo para `v0.2.9`.
 - [ ] **Revisión de `pdf_health` y consola de MuPDF:**
   - Reclasificar en `pdf_health.py` los falsos `severe` provocados por el prefijo `format error:`: fuentes ausentes en EPUB (`cannot locate font ... specified by css`, `cannot find entry .../*.otf|*.ttf`) y *Optional Content* roto (`No default Layer config` en `Trotsky-Mi_Vida.pdf`), reservando `severe` para errores reales (`cannot find startxref` —55 casos— o fallos de apertura como `code=7: Invalid number of pages`).
   - Confirmar si conviene aplicar `mupdf_display_errors(False)` / `mupdf_display_warnings(False)` en la apertura interactiva de `pdf_engine.py` sin perder el búfer que alimenta `pdf_health`.
@@ -74,6 +83,34 @@ Este documento registra los pendientes abiertos, la deuda técnica de mayor comp
   - Optimizar `Ctrl+K` (evitar `self.store.all()` y consultar SQL/FTS con `LIMIT`) y `rebuild_filters()` si se detectan pausas con 95k registros.
   - Mejorar la cadencia legible de los diálogos de progreso (~`0.3 s` con ritmo `docs/s` o ETA).
   - Valorar si en otra revisión se documentan las secciones de IDE cuantitativo y Macros TikZ al final de `manual_de_uso_de_lumen.md`.
+- [ ] **Deuda de CI (`test/test_folder_sync.py`):**
+  - Desacoplar la lógica pura de sincronización respecto a `pymupdf` y `PySide6` (`store.py`, `annotations.py`, `workers.py`) para volver a ejecutarla en CI.
+
+**Criterio de cierre `v0.2.8`:**
+- Suite de pruebas en verde en CI y local (con `test_folder_sync.py` activo o debidamente separado).
+- Un PDF de solo imagen se detecta automáticamente y permite generar/indexar capa de texto con OCR opcional cuando Tesseract está disponible.
+- Reducción clara de falsos positivos `severe` en la muestra real (EPUB y capas opcionales).
+- Binario piloto Linux `aarch64` generado en CI y estado real de `windows-11-arm` documentado.
+
+---
+
+### Lote pendiente `v0.2.9` — Compatibilidad avanzada ARM64 y núcleo desacoplado
+
+*Objetivo:* estabilizar ARM64 en escritorio según los hallazgos del piloto de `v0.2.8` y dejar el núcleo Python desacoplado de la UI y del motor PDF de escritorio.
+
+- [ ] **Promoción de ARM64:**
+  - Pasar **Linux `aarch64`** (y **Windows `arm64`** si el piloto resultó estable) de compilación piloto a artefacto soportado en `release.yml`, con sus archivos `.sha256`.
+- [ ] **Entorno y rendimiento en ARM64:**
+  - Verificar detección de herramientas en `env_manager.py`, empaquetado con `PyInstaller`, consumo de RAM, número de `workers` por defecto y tiempos de render/indexación en hardware ARM (o emulación documentada).
+- [ ] **Desacoplamiento del núcleo Python:**
+  - Aislar SQLite/FTS5, lectura/escritura de paquetes `.lumenpkg`, metadatos y tareas base respecto a `PySide6` y `pymupdf` para facilitar pruebas en CI y futuros clientes alternativos.
+- [ ] **Matriz de soporte oficial:**
+  - Documentar con claridad el nivel de soporte (`Linux x86_64`/`aarch64`, `Windows x64`/`arm64`) y los requisitos mínimos por plataforma.
+
+**Criterio de cierre `v0.2.9`:**
+- Artefactos ARM64 publicados con `.sha256` y *smoke test* básico documentado.
+- Núcleo de datos importable y testeable sin `PySide6`.
+- Sin regresiones de rendimiento en `x86_64`.
 
 ---
 
@@ -90,6 +127,14 @@ Este documento registra los pendientes abiertos, la deuda técnica de mayor comp
   - Modos de escalado (ajustar a ancho, ajustar a alto, tamaño real) y precarga/caché diferida de páginas cercanas.
 - [ ] **Organización en biblioteca y metadatos:**
   - Agrupación por **serie / volumen / capítulo** para no saturar la vista principal con capítulos sueltos.
-  - Metadatos específicos (serie, tomo/capítulo, autor/ilustrador) y compatibilidad con `Retomar`, `Favoritos` y `Por leer`.
+  - Metadatos específicos (serie, tomo/capítulo, autor/ilustrador) y compatibilidad con `Retomar`, `Favoritos`, `Por leer` y búsqueda en `Ctrl+K`.
 - [ ] **Cobertura e integración:**
   - Compatibilidad con marcadores, temas (`Noche`/`Día`/`Sepia`), exportación `.lumenpkg` y suite de pruebas automatizadas para ordenamiento de páginas, RTL y agrupación.
+
+---
+
+## 4. Backlog / Exploración (sin fecha comprometida)
+
+- [ ] **Android (lector compañero mínimo):** evaluar un cliente ligero centrado en leer, buscar, anotar y sincronizar `.lumenpkg` / `library.db` (sin LaTeX ni entorno cuantitativo), apoyado en el núcleo desacoplado de `v0.2.9` y un motor PDF nativo de Android (sin depender de `PyMuPDF`).
+- [ ] **Conector opcional de IA local (`localhost`):** reservado para `v1.0.0`.
+- [ ] **macOS (fuera del alcance activo):** sin soporte oficial ni binarios firmados/notarizados por el mantenimiento principal (solo ejecución desde código fuente). Se reconsiderará únicamente si aparecen colaboradores dedicados o financiación/donaciones suficientes.
