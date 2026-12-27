@@ -8,9 +8,13 @@ from pathlib import Path
 from packages import (
     PACKAGE_FORMAT,
     PACKAGE_SCHEMA_VERSION,
+    PackageError,
     PackageExportOptions,
+    PackageImportOptions,
     compute_ref_id,
     export_package,
+    import_package,
+    inspect_package,
     is_virtual_path,
     virtual_path_for_ref,
 )
@@ -195,3 +199,177 @@ class TestPackagesPhase1(unittest.TestCase):
         vp = virtual_path_for_ref("doi:10.2307/1907242")
         self.assertTrue(is_virtual_path(vp))
         self.assertFalse(is_virtual_path(str(self.pdf_a)))
+
+
+class TestPackagesPhase2(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.pdf_a = self.root / "keynes.pdf"
+        self.pdf_b = self.root / "hicks.pdf"
+        self.pdf_c = self.root / "novela.pdf"
+        self.pdf_a.write_bytes(b"%PDF-1.4 keynes content")
+        self.pdf_b.write_bytes(b"%PDF-1.4 hicks content")
+        self.pdf_c.write_bytes(b"%PDF-1.4 novela content")
+        self.src_db = self.root / "source.db"
+        _create_sample_db(self.src_db, self.pdf_a, self.pdf_b, self.pdf_c)
+        self.dst_db = self.root / "friend.db"
+        self.files_dir = self.root / "friend_files"
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_inspect_and_import_metadata_into_empty_db_is_idempotent(self):
+        pkg = export_package(
+            self.src_db, self.root / "semana3_meta.lumenpkg",
+            PackageExportOptions(package_type="collection", collection_id=2),
+        ).output_path
+
+        preview = inspect_package(pkg, self.dst_db)
+        self.assertEqual(preview.new_books_count, 3)
+        self.assertEqual(preview.matched_books_count, 0)
+        self.assertEqual(preview.needs_local_file_count, 3)
+        self.assertEqual(preview.new_bookmarks_count, 1)
+        self.assertEqual(preview.new_annotations_count, 1)
+        self.assertFalse(self.dst_db.exists())
+
+        rep1 = import_package(pkg, self.dst_db, PackageImportOptions(files_dir=self.files_dir))
+        self.assertIsNone(rep1.backup_path)
+        self.assertEqual(rep1.books_added, 3)
+        self.assertEqual(rep1.books_needing_local_file, 3)
+        self.assertEqual(rep1.collections_created, 2)
+        self.assertEqual(rep1.collection_links_added, 3)
+        self.assertEqual(rep1.bookmarks_added, 1)
+        self.assertEqual(rep1.annotations_added, 1)
+        self.assertTrue(all(is_virtual_path(p) for p in rep1.virtual_paths))
+
+        preview2 = inspect_package(pkg, self.dst_db)
+        self.assertEqual(preview2.new_books_count, 0)
+        self.assertEqual(preview2.matched_books_count, 3)
+        self.assertEqual(preview2.duplicate_bookmarks_count, 1)
+        self.assertEqual(preview2.duplicate_annotations_count, 1)
+
+        rep2 = import_package(pkg, self.dst_db, PackageImportOptions(files_dir=self.files_dir))
+        self.assertIsNotNone(rep2.backup_path)
+        self.assertTrue(rep2.backup_path.is_file())
+        self.assertEqual(rep2.books_added, 0)
+        self.assertEqual(rep2.books_matched, 3)
+        self.assertEqual(rep2.collections_created, 0)
+        self.assertEqual(rep2.collections_reused, 2)
+        self.assertEqual(rep2.collection_links_added, 0)
+        self.assertEqual(rep2.bookmarks_added, 0)
+        self.assertEqual(rep2.bookmarks_skipped, 1)
+        self.assertEqual(rep2.annotations_added, 0)
+        self.assertEqual(rep2.annotations_skipped, 1)
+
+    def test_merge_preserves_local_progress_notes_and_upgrades_virtual(self):
+        conn = sqlite3.connect(self.dst_db)
+        conn.executescript("""
+            CREATE TABLE books(
+                path TEXT PRIMARY KEY, title TEXT, author TEXT,
+                progress REAL DEFAULT 0, fontsize REAL DEFAULT 12,
+                last_opened REAL DEFAULT 0, added REAL,
+                subject TEXT DEFAULT '', semester TEXT DEFAULT '',
+                tags TEXT DEFAULT '', task_desc TEXT DEFAULT '',
+                task_done INTEGER DEFAULT 0, due_date REAL DEFAULT 0,
+                custom_cover TEXT DEFAULT '', identifier TEXT DEFAULT '',
+                indexed_at REAL DEFAULT 0, bibkey TEXT DEFAULT '',
+                year TEXT DEFAULT '', venue TEXT DEFAULT '',
+                content_hash TEXT DEFAULT ''
+            );
+            CREATE TABLE bookmarks(id INTEGER PRIMARY KEY, path TEXT, frac REAL, label TEXT, created REAL);
+            CREATE TABLE annotations(id INTEGER PRIMARY KEY, path TEXT, kind TEXT, color TEXT, text TEXT, note TEXT, frac REAL, fontsize REAL, rects TEXT, created REAL);
+            CREATE TABLE collections(id INTEGER PRIMARY KEY, name TEXT NOT NULL, parent_id INTEGER);
+            CREATE TABLE book_collections(path TEXT NOT NULL, collection_id INTEGER NOT NULL, PRIMARY KEY(path, collection_id));
+        """)
+        friend_hicks = self.root / "mi_hicks_local.pdf"
+        friend_hicks.write_bytes(b"otra copia local de hicks")
+        conn.execute(
+            "INSERT INTO books(path, title, author, progress, fontsize, tags, task_desc, identifier) VALUES(?,?,?,?,?,?,?,?)",
+            (str(friend_hicks), "IS-LM Local", "John Hicks", 0.88, 16, "Macro, Examen", "Mi tarea", "https://doi.org/10.2307/1907242"),
+        )
+        conn.execute(
+            "INSERT INTO annotations(path, kind, color, text, note, frac, fontsize, rects, created) VALUES(?,?,?,?,?,?,?,?,?)",
+            (str(friend_hicks), "highlight", "green", "Mi cita", "Nota propia", 0.12, 16, "{}", 1700009000),
+        )
+        conn.commit()
+        conn.close()
+
+        pkg_meta = export_package(
+            self.src_db, self.root / "semana3_v1.lumenpkg",
+            PackageExportOptions(package_type="collection", collection_id=2),
+        ).output_path
+        import_package(pkg_meta, self.dst_db, PackageImportOptions(files_dir=self.files_dir))
+
+        conn = sqlite3.connect(self.dst_db)
+        conn.row_factory = sqlite3.Row
+        hrow = conn.execute("SELECT * FROM books WHERE path=?", (str(friend_hicks),)).fetchone()
+        self.assertEqual(hrow["title"], "IS-LM Local")
+        self.assertAlmostEqual(hrow["progress"], 0.88)
+        self.assertEqual(hrow["fontsize"], 16)
+        self.assertEqual(hrow["task_desc"], "Mi tarea")
+        self.assertEqual(hrow["venue"], "Econometrica")
+        self.assertEqual(hrow["tags"], "Macro, Examen")
+        anns = conn.execute("SELECT note FROM annotations WHERE path=? ORDER BY frac", (str(friend_hicks),)).fetchall()
+        self.assertEqual([a["note"] for a in anns], ["Nota propia", "Comparar con Blanchard"])
+        conn.close()
+
+        pkg_full = export_package(
+            self.src_db, self.root / "semana3_v2.lumenpkg",
+            PackageExportOptions(package_type="collection", collection_id=2, include_files=True),
+        ).output_path
+        prev = inspect_package(pkg_full, self.dst_db)
+        self.assertEqual(prev.upgrade_virtual_count, 1)
+
+        rep = import_package(pkg_full, self.dst_db, PackageImportOptions(files_dir=self.files_dir))
+        self.assertEqual(rep.books_upgraded_from_virtual, 1)
+        self.assertEqual(rep.files_extracted, 1)
+
+        conn = sqlite3.connect(self.dst_db)
+        conn.row_factory = sqlite3.Row
+        krow = conn.execute("SELECT * FROM books WHERE title='Keynes General Theory'").fetchone()
+        self.assertFalse(is_virtual_path(krow["path"]))
+        self.assertTrue(Path(krow["path"]).is_file())
+        bms = conn.execute("SELECT label FROM bookmarks WHERE path=?", (krow["path"],)).fetchall()
+        self.assertEqual([b["label"] for b in bms], ["Definición clave"])
+        conn.close()
+
+    def test_rejects_zip_slip_and_bad_sha256(self):
+        slip_pkg = self.root / "slip.lumenpkg"
+        with zipfile.ZipFile(slip_pkg, "w") as zf:
+            zf.writestr("manifest.json", json.dumps({
+                "format": PACKAGE_FORMAT, "format_version": PACKAGE_SCHEMA_VERSION,
+                "package_type": "selection", "package_id": "x", "title": "bad",
+            }))
+            zf.writestr("data/bundle.json", json.dumps({
+                "collections": [],
+                "books": [{"ref_id": "fp:1", "title": "Evil", "archive_file": "files/../../evil.pdf"}],
+                "bookmarks": [], "annotations": [],
+            }))
+            zf.writestr("files/../../evil.pdf", b"bad")
+
+        with self.assertRaises(PackageError):
+            import_package(slip_pkg, self.dst_db, PackageImportOptions(files_dir=self.files_dir))
+
+        tampered_pkg = self.root / "tampered.lumenpkg"
+        with zipfile.ZipFile(tampered_pkg, "w") as zf:
+            zf.writestr("manifest.json", json.dumps({
+                "format": PACKAGE_FORMAT, "format_version": PACKAGE_SCHEMA_VERSION,
+                "package_type": "selection", "package_id": "y", "title": "badhash",
+            }))
+            zf.writestr("data/bundle.json", json.dumps({
+                "collections": [],
+                "books": [{
+                    "ref_id": "sha256:0000", "title": "Corrupt",
+                    "content_hash": "0" * 64, "archive_file": "files/doc.pdf",
+                }],
+                "bookmarks": [], "annotations": [],
+            }))
+            zf.writestr("files/doc.pdf", b"tampered bytes")
+
+        with self.assertRaises(PackageError):
+            import_package(tampered_pkg, self.dst_db, PackageImportOptions(files_dir=self.files_dir))
+        self.assertFalse((self.files_dir / "doc.pdf").exists())
+        conn = sqlite3.connect(self.dst_db)
+        self.assertEqual(conn.execute("SELECT COUNT(*) FROM books").fetchone()[0], 0)
+        conn.close()
