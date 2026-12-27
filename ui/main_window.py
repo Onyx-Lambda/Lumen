@@ -1129,6 +1129,17 @@ class MainWindow(QMainWindow):
         export_lib_btn.clicked.connect(lambda: (dlg.accept(), self.export_library_dialog()))
         form.addRow("Respaldo", export_lib_btn)
 
+        pkg_row = QHBoxLayout()
+        export_pkg_btn = QPushButton("Exportar…")
+        export_pkg_btn.setToolTip("Exportar colección, selección, bibliografía o biblioteca a .lumenpkg")
+        export_pkg_btn.clicked.connect(lambda: (dlg.accept(), self.export_package_dialog()))
+        import_pkg_btn = QPushButton("Importar…")
+        import_pkg_btn.setToolTip("Inspeccionar e importar un paquete .lumenpkg con fusión segura")
+        import_pkg_btn.clicked.connect(lambda: (dlg.accept(), self.import_package_dialog()))
+        pkg_row.addWidget(export_pkg_btn)
+        pkg_row.addWidget(import_pkg_btn)
+        form.addRow("Paquetes (.lumenpkg)", pkg_row)
+
         btns = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
         save_btn = btns.button(QDialogButtonBox.Save)
         if save_btn is not None:
@@ -2852,6 +2863,12 @@ class MainWindow(QMainWindow):
         if not db_path:
             QMessageBox.warning(self, APP, "No se encontró la base de datos de la biblioteca.")
             return None
+        db_conn = getattr(store, "db", None)
+        if db_conn is not None:
+            try:
+                db_conn.commit()
+            except Exception:
+                pass
         return Path(db_path)
 
     def export_package_dialog(self, *, collection_id: int | None = None, book_paths=None):

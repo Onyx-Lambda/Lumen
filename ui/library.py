@@ -942,6 +942,7 @@ class Library(QWidget):
                 self.rebuild_filters()
                 self.refresh(reload_fs=False)
         elif a_export_pkg and chosen is a_export_pkg:
+            self.store.db.commit()
             from ui.package_dialogs import run_export_package_dialog
 
             report = run_export_package_dialog(
@@ -1251,6 +1252,7 @@ class Library(QWidget):
         elif act == a_detail:
             self.detailRequested.emit(path)
         elif act == a_export_pkg:
+            self.store.db.commit()
             from ui.package_dialogs import run_export_package_dialog
 
             report = run_export_package_dialog(
