@@ -3,29 +3,31 @@
 **Lumen** es una aplicación de escritorio para **Linux y Windows** que integra lectura académica, gestión de bibliografía, escritura en LaTeX/Markdown, cómputo cuantitativo/simbólico, generación visual de macros TikZ/pgfplots para economía y respaldo local de tu biblioteca. Este manual describe cómo instalar, configurar y utilizar cada módulo de la aplicación.
 
 > **Página del proyecto:** https://onyx-lambda.github.io/Lumen/  
-> **Documentación relacionada:** [`README.md`](README.md) · [`CHANGELOG.md`](CHANGELOG.md) · [`VERSIONING.md`](VERSIONING.md) · [`LICENSE`](LICENSE) (GNU AGPL-3.0)
+> **Documentación relacionada:** [`README.md`](README.md) · [`CHANGELOG.md`](CHANGELOG.md) · [`ROADMAP.md`](ROADMAP.md) · [`VERSIONING.md`](VERSIONING.md) · [`LICENSE`](LICENSE) (GNU AGPL-3.0)
 
 ---
 
 ## 1. Requisitos e Instalación
 
 ### Descarga rápida (binarios compilados)
-Desde el [último Release en GitHub](https://github.com/Onyx-Lambda/Lumen/releases/latest) puedes descargar los paquetes compilados sin instalar Python manualmente:
+Desde el [último Release en GitHub](https://github.com/Onyx-Lambda/Lumen/releases/latest) puedes descargar los paquetes compilados sin instalar Python manualmente *(ejemplo para `v0.2.7`; sustituye la versión si descargas una posterior)*:
 
-- **Linux (`x86_64`):** `Lumen-v0.2.2-linux-x86_64.tar.gz` y su archivo `.sha256`.
-- **Windows (`x86_64`):** `Lumen-v0.2.2-windows-x86_64.zip` y su archivo `.sha256`.
+- **Linux (`x86_64`):** `Lumen-v0.2.7-linux-x86_64.tar.gz` y su archivo `.sha256`.
+- **Windows (`x86_64`):** `Lumen-v0.2.7-windows-x86_64.zip` y su archivo `.sha256`.
+
+*(**macOS:** no cuenta con binarios oficiales compilados ni soporte activo en este momento; quienes deseen usarlo en macOS pueden ejecutarlo manualmente desde el código fuente.)*
 
 Para verificar integridad antes de descomprimir:
 
 ```bash
 # Linux
-sha256sum -c Lumen-v0.2.2-linux-x86_64.tar.gz.sha256
-tar -xzf Lumen-v0.2.2-linux-x86_64.tar.gz
+sha256sum -c Lumen-v0.2.7-linux-x86_64.tar.gz.sha256
+tar -xzf Lumen-v0.2.7-linux-x86_64.tar.gz
 ```
 
 ```powershell
-# Windows (PowerShell / CMD)
-certutil -hashfile Lumen-v0.2.2-windows-x86_64.zip SHA256
+# Windows (PowerShell / CMD) — compara la salida con el contenido del archivo .sha256
+certutil -hashfile Lumen-v0.2.7-windows-x86_64.zip SHA256
 ```
 
 ### Requisitos para ejecutar desde código fuente
@@ -101,7 +103,7 @@ Además, Lumen incluye el **Panel de macros TikZ de economía** (`ui/tikz_panel.
 5. **Búsqueda global:** Todas las anotaciones y metadatos se almacenan en la base de datos local SQLite, lo que permite buscar en toda la biblioteca (`Ctrl+Shift+F`), exportar/importar archivos `.bib` y recuperar citas desde el panel de fuentes.
 6. **Sincronización incremental e indexación paralela:** Las carpetas importadas quedan registradas como carpetas vigiladas para detectar únicamente archivos nuevos o modificados (tamaño y fecha) sin reabrir PDFs intactos. En bibliotecas grandes, la primera carga ejecuta una fase inicial de escaneo y verificación seguida de indexación paralela en subprocesos ligeros; puedes ajustar el número de procesos con `LUMEN_INDEX_WORKERS` (`1–16`; por defecto `min(6, max(1, cpus // 2))`).
 7. **Pendientes proactivos:** Usa la vista **Pendientes** y la ordenación por fecha límite para ver etiquetas relativas de vencimiento en español. Cuando hay tareas vencidas o que vencen hoy aparece un banner superior descartable.
-8. **Diagnóstico de salud de PDFs:** Si MuPDF reporta daños o páginas ilegibles, el estado y detalle se muestran en la ficha del documento (con sugerencias manuales de `qpdf` o `mutool clean` sobre una copia); los defectos graves se destacan también en la tarjeta y avisan al abrir. Durante la indexación paralela, un PDF corrupto se aísla para no detener el resto del lote.
+8. **Diagnóstico de salud de PDFs:** Si MuPDF reporta daños o páginas ilegibles, el estado y detalle se muestran en la ficha del documento (con sugerencias manuales de `qpdf` o `mutool clean` sobre una copia); los defectos graves se destacan también en la tarjeta y avisan al abrir. Durante la indexación paralela, un PDF corrupto se aísla para no detener el resto del lote. *(En `v0.2.7`, algunos avisos menores —como fuentes ausentes en EPUB o configuraciones opcionales de capas— pueden mostrarse como graves aunque el archivo abra con normalidad.)*
 9. **Paleta rápida (`Ctrl+K`):** Abre el buscador flotante desde cualquier vista (o desde el menú `?`) y filtra sin distinguir acentos para acceder a módulos, filtros rápidos, temas, sincronización, exportación `.lumenpkg`/`.bib` o cualquier libro reciente o guardado.
 10. **Respaldo local y paquetes portables (`.lumenpkg`):** Crea respaldos locales desde **Configuración → Respaldo** (`Ctrl+Shift+B`) y exporta o importa paquetes `.lumenpkg` en segundo plano (colecciones o biblioteca completa, con deduplicación por `SHA-256`, portadas, marcadores, anotaciones y `.bib`/`.csv` opcionales).
 
