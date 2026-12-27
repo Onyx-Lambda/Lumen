@@ -111,6 +111,21 @@ def _mw_prep_library(host: Any) -> None:
         fn()
 
 
+def _lib_attr(host: Any, attr: str) -> Any:
+    lib = getattr(host, "library", None)
+    return getattr(lib, attr, None) if lib is not None else None
+
+
+def _mw_prep_library_sidebar(host: Any) -> None:
+    _mw_prep_library(host)
+    lib = getattr(host, "library", None)
+    if lib is not None and hasattr(lib, "set_sidebar_visible"):
+        try:
+            lib.set_sidebar_visible(True)
+        except Exception:
+            pass
+
+
 def _mw_prep_reader(host: Any) -> None:
     fn = getattr(host, "_tour_show_reader_chrome", None)
     if callable(fn):
@@ -134,10 +149,50 @@ def build_scopes() -> tuple[TourScope, ...]:
             scope=SCOPE_MAIN,
             section="Navegación",
             title="Barra lateral de biblioteca",
-            description="Muestra u oculta categorías, materias, semestres, etiquetas, pendientes de tarea y accesos rápidos (Editor, IDE, .tex y .bib).",
+            description="Muestra u oculta los accesos rápidos (Retomar, Favoritos, Por leer y Crear una colección), categorías, autores, materias, semestres, etiquetas, pendientes de tarea y utilidades (Editor, IDE, .tex y .bib).",
             target_getter=lambda w: getattr(w, "_btn_sb_toggle", None),
             prepare=_mw_prep_library,
             preferred_side="bottom",
+        ),
+        TourStep(
+            step_id="mw_quick_resume",
+            scope=SCOPE_MAIN,
+            section="Navegación",
+            title="Retomar lectura",
+            description="Filtra los libros ya empezados y aún sin terminar (progreso mayor a 0 % y menor a 100 %). Pulsa de nuevo para volver a toda la biblioteca.",
+            target_getter=lambda w: _lib_attr(w, "btn_resume"),
+            prepare=_mw_prep_library_sidebar,
+            preferred_side="right",
+        ),
+        TourStep(
+            step_id="mw_quick_favorite",
+            scope=SCOPE_MAIN,
+            section="Navegación",
+            title="Favoritos (estrella)",
+            description="Muestra únicamente los libros marcados como favoritos. Para añadir o quitar uno, haz clic derecho sobre el libro y elige Añadir/Quitar de favoritos.",
+            target_getter=lambda w: _lib_attr(w, "btn_fav"),
+            prepare=_mw_prep_library_sidebar,
+            preferred_side="right",
+        ),
+        TourStep(
+            step_id="mw_quick_to_read",
+            scope=SCOPE_MAIN,
+            section="Navegación",
+            title="Por leer",
+            description="Filtra automáticamente los libros que todavía no has empezado (progreso en 0 %). Pulsa de nuevo para quitar el filtro.",
+            target_getter=lambda w: _lib_attr(w, "btn_to_read"),
+            prepare=_mw_prep_library_sidebar,
+            preferred_side="right",
+        ),
+        TourStep(
+            step_id="mw_quick_new_collection",
+            scope=SCOPE_MAIN,
+            section="Navegación",
+            title="Crear una colección",
+            description="Abre el diálogo para crear una nueva colección raíz dentro de Categorías sin usar el menú contextual.",
+            target_getter=lambda w: _lib_attr(w, "btn_new_col"),
+            prepare=_mw_prep_library_sidebar,
+            preferred_side="right",
         ),
         TourStep(
             step_id="mw_nav_library",

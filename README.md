@@ -13,6 +13,7 @@ Lumen es una aplicación de escritorio para **Linux y Windows** pensada como un 
 > **Página del proyecto:** https://onyx-lambda.github.io/Lumen/  
 > **Manual completo:** [`manual_de_uso_de_lumen.md`](manual_de_uso_de_lumen.md)  
 > **Versionado:** [`VERSIONING.md`](VERSIONING.md)  
+> **Hoja de ruta:** [`ROADMAP.md`](ROADMAP.md)  
 > **Descargas:** [Último Release en GitHub](https://github.com/Onyx-Lambda/Lumen/releases/latest)
 
 ---
@@ -53,12 +54,12 @@ Lumen es una aplicación de escritorio para **Linux y Windows** pensada como un 
 
 - **Biblioteca local en SQLite (escalable a 1,000+ documentos):** indexa archivos `PDF`, `EPUB`, `MOBI`, `FB2`, `XPS`, `CBZ`, `TXT` y documentos `.tex`. Utiliza una vista virtualizada (`QListView` + `QAbstractListModel`) con carga diferida de portadas y caché LRU acotada para mantener el arranque y el desplazamiento fluidos. Incluye:
   - Vista híbrida con selector **Tarjetas / Portadas** y tarjeta rápida para agregar archivos o carpetas.
-  - Barra lateral colapsable con **Categorías** (y subcarpetas), **Materias**, **Semestres**, **Etiquetas** y **Pendientes de tarea** con control de vencimiento.
+  - Barra lateral colapsable con banda horizontal compacta de **4 accesos rápidos solo-icono** (**Retomar**, **Favoritos**, **Por leer** y **Crear una colección**, sin contadores numéricos), **Categorías** (y subcarpetas), **Autores** (separados por `;`), **Materias**, **Semestres**, **Etiquetas** y **Pendientes de tarea** con control de vencimiento.
   - Chips de filtro por tipo (`Todos`, `PDF`, `.tex`, `Pendientes`, `Libros`, `Otros`), ordenación (`Recientes`, `Título`, `Autor`, `Añadidos`), búsqueda instantánea y búsqueda global de texto dentro de la biblioteca (`Ctrl+Shift+F`).
-  - Reubicación de archivos movidos con verificación de contenido mediante `SHA-256`.
+  - Favoritos locales (columna `favorite` en SQLite desde el menú contextual, no incluidos en paquetes compartidos por defecto), indexación FTS5 acelerada mediante tabla auxiliar `fts_page_map` y extracción fuera del bloqueo de escritura (`store.py`, `workers.py`), y reubicación de archivos movidos con verificación `SHA-256`.
 - **Gestor de entorno (`env_manager`) y asistente inicial:** detecta herramientas externas (LaTeX, Tesseract y dependencias del IDE cuantitativo), muestra guía de instalación y ofrece un asistente en la primera ejecución.
-- **Tutorial guiado y guía de botones (`F1`):** recorrido interactivo bajo demanda en la ventana principal, mini-tours de primera vez con opción *Saltar* o *No volver a mostrar* en **Editor**, **IDE cuantitativo** y **Thesis Studio**, y guía buscable de controles y atajos (`ui/tour.py`, `ui/tour_catalog.py`), incluyendo pasos de **Respaldo** y **Macros TikZ**.
-- **Navegación unificada e identidad visual:** barra superior para moverse entre **Biblioteca**, **Lector y notas**, **Proyectos (Thesis Studio)**, **Editor LaTeX**, **IDE** y **Presentación**, con sincronización automática de tema (`Noche` / `Día`), 116 iconos SVG y tipografías **Space Grotesk** y **Plus Jakarta Sans** empaquetadas en los releases.
+- **Tutorial guiado y guía de botones (`F1`):** recorrido interactivo bajo demanda en la ventana principal, mini-tours de primera vez con opción *Saltar* o *No volver a mostrar* en **Editor**, **IDE cuantitativo** y **Thesis Studio**, y guía buscable de controles y atajos (`ui/tour.py`, `ui/tour_catalog.py`), incluyendo pasos para los accesos rápidos de la barra lateral (**Retomar lectura**, **Favoritos**, **Por leer** y **Crear una colección**), **Respaldo** y **Macros TikZ**.
+- **Navegación unificada e identidad visual:** barra superior para moverse entre **Biblioteca**, **Lector y notas**, **Proyectos (Thesis Studio)**, **Editor LaTeX**, **IDE** y **Presentación**, con sincronización automática de tema (`Noche` / `Día`), 118 iconos SVG y tipografías **Space Grotesk** y **Plus Jakarta Sans** empaquetadas en los releases.
 - **Lector de escritorio y diccionario sin conexión:** desplazamiento continuo, vista de doble página, panel lateral (índice, marcadores, búsqueda interna y anotaciones), temas de interfaz/lectura (`Noche`, `Día` y soporte `Sepia`), marcadores, subrayados, notas con renderizado de fórmulas y diccionario offline (`Ctrl+Shift+D`).
 - **Proyectos de escritura — Thesis Studio (`ui/thesis_studio.py`, `proyectos.py`):** asistente para crear y gestionar proyectos de tesis, artículos (APA/IEEE) y reportes rápidos (`reportes.py`) con estructura estandarizada (`main.tex`, `referencias.bib`, `secciones/`, `figuras/`, `tablas/`, `reportes/` y manifiesto `lumen_project.json`), creación de secciones y sincronización de bibliografía con claves congeladas.
 - **Panel de fuentes y citas (`ui/sources_panel.py`, `citas.py`):** conecta tus lecturas y anotaciones con el proyecto activo; ofrece búsqueda tolerante a acentos, indicador de sincronización con `referencias.bib`, inserción de citas simples o múltiples adaptadas a `bibtex` (`\citep`/`\citet`) o `biber` (`\parencite`/`\textcite`), y bloques `quote` desde subrayados preservando fórmulas matemáticas (`$...$`).
@@ -72,6 +73,7 @@ Lumen es una aplicación de escritorio para **Linux y Windows** pensada como un 
 - **Exportación y respaldo local (`library_exporter.py`):** accesible desde **Configuración → Respaldo → Exportar biblioteca…** o con `Ctrl+Shift+B`. Se ejecuta en segundo plano con cancelación limpia:
   - **Exportación ligera (carpeta):** genera `lumen_export_YYYYMMDD_HHMMSS/` con `manifest.json`, `library.json`, `library.csv` (con neutralización de fórmulas), `references.bib` (claves únicas y detección automática DOI/ISBN) y `notes/*.md` (metadatos, tareas, marcadores, subrayados con página y notas).
   - **Respaldo completo portable (`.zip`):** añade los archivos originales en `files/` deduplicados por `SHA-256`, verificación opcional de integridad, portadas personalizadas opcionales en `covers/` y copia consistente opcional de `library.db` mediante `conn.backup()`.
+- **Paquetes portables `.lumenpkg` (`packages.py`, `ui/package_dialogs.py`):** exportación selectiva de colecciones o biblioteca completa (`data/bundle.json`, `manifest.json`, archivos y portadas deduplicados por `SHA-256`, marcadores, anotaciones y formatos opcionales `.bib`/`.csv`), inspección previa e importación con fusión segura y límites de tamaño. Los formatos ya comprimidos (PDF, EPUB, CBZ, imágenes) se guardan con `ZIP_STORED` y los metadatos con `ZIP_DEFLATED` para acelerar exportaciones grandes. *(La columna local `favorite` se mantiene fuera del paquete compartido por defecto.)*
 - **Metadatos y citas BibTeX:** detección automática de ISBN/DOI, búsqueda en línea, portada personalizada, exportación e importación de archivos `.bib` y copia rápida de citas BibTeX.
 - **OCR en segundo plano:** reconocimiento de texto con `tesseract-ocr` para buscar y subrayar documentos escaneados sin congelar la interfaz (`Ctrl+Shift+O`).
 - **Modo presentación:** barra flotante con navegación entre diapositivas, puntero láser, lápiz, resaltador, borrador, selector de color, deshacer/limpiar, pantalla negra o blanca, exportación a `PNG` y cronómetro (`F5`).
@@ -178,6 +180,12 @@ Para ejecutar un módulo de pruebas concreto con más detalle:
 python3 -m unittest -v test.test_proyectos test.test_citas test.test_export_proyecto test.test_econ_tikz
 ```
 
+La suite de paquetes portables `.lumenpkg` y casos borde también puede ejecutarse con `pytest`:
+
+```bash
+QT_QPA_PLATFORM=offscreen python3 -m pytest test/test_packages.py test/test_packages_edge_cases.py -v
+```
+
 ---
 
 ## Estructura del proyecto
@@ -199,27 +207,31 @@ Lumen/
 ├── library_exporter.py           # Exportación y respaldo local (carpeta / .zip)
 ├── lumen_core.py                 # Lógica pura (DOI, BibTeX, fórmulas, utilidades)
 ├── ocr.py                        # Integración con Tesseract OCR
+├── packages.py                   # Paquetes portables .lumenpkg (exportación/importación segura)
 ├── paths.py                      # Rutas multiplataforma de datos y recursos (soporta PyInstaller)
 ├── pdf_engine.py                 # Capa centralizada de acceso a PyMuPDF
 ├── proyectos.py                  # Creación y gestión de proyectos LaTeX (Thesis Studio)
 ├── reportes.py                   # Generación pura de reportes/reseñas/fichas en LaTeX
-├── store.py                      # Persistencia SQLite y hashing SHA-256
+├── store.py                      # Persistencia SQLite, FTS5 (fts_page_map), favoritos y SHA-256
 ├── theme.py                      # Temas, paletas y estilos QSS
-├── workers.py                    # Tareas en segundo plano
+├── workers.py                    # Tareas en segundo plano e indexación fuera del bloqueo de escritura
+├── win_installer.py              # Instalación guiada por perfil en Windows
 ├── requirements.txt              # Dependencias base (PySide6, PyMuPDF)
 ├── requirements-quant.txt        # Dependencias opcionales del IDE cuantitativo
 ├── CHANGELOG.md                  # Historial de cambios por versión
 ├── VERSIONING.md                 # Convención de versionado (SemVer 2.0.0)
+├── ROADMAP.md                    # Futuras actualizaciones, pendientes y hito v0.3.0 (manga)
 ├── manual_de_uso_de_lumen.md     # Manual detallado de usuario
 ├── LICENSE                       # Licencia GNU AGPL-3.0
 ├── .github/workflows/            # Flujos de CI/CD y compilación (Linux y Windows)
 ├── ui/
 │   ├── main_window.py            # Ventana principal y barra superior de navegación
-│   ├── library.py                # Biblioteca virtualizada (QListView + carga diferida)
+│   ├── library.py                # Biblioteca virtualizada, barra rápida solo-icono y filtro por autores
 │   ├── card_delegate.py          # Pintado de tarjetas horizontales (vista Tarjetas)
 │   ├── page_view.py              # Visor de páginas del lector
 │   ├── dialogs.py                # Diálogos, ficha del documento y ajustes
 │   ├── env_dialog.py             # Diálogo del gestor de entorno
+│   ├── win_setup_dialog.py       # Asistente de instalación por perfil en Windows
 │   ├── editor.py                 # Lumen Editor (LaTeX y Markdown)
 │   ├── latex_tools.py            # Herramientas auxiliares de LaTeX
 │   ├── presentation.py           # Modo presentación
@@ -227,6 +239,7 @@ Lumen/
 │   ├── thesis_studio.py          # Panel de proyectos de escritura (Thesis Studio)
 │   ├── sources_panel.py          # Panel de fuentes, citas y bloques desde anotaciones
 │   ├── export_dialogs.py         # Diálogos de exportación de figuras y tablas
+│   ├── package_dialogs.py        # Diálogos de exportación/importación .lumenpkg
 │   ├── tikz_panel.py             # Panel interactivo de macros TikZ y vista previa Matplotlib/TeX
 │   ├── tour.py                   # Motor de recorridos guiados
 │   ├── tour_catalog.py           # Catálogo de tutoriales y guía de botones (F1)
@@ -237,6 +250,10 @@ Lumen/
 │   ├── test_econ_tikz.py         # Pruebas de macros TikZ, Edgeworth/FPP, paletas Lumen y compilación segura
 │   ├── test_citas.py             # Pruebas de búsqueda de fuentes y citas LaTeX
 │   ├── test_export_proyecto.py   # Pruebas de exportación de figuras y tablas
+│   ├── test_packages.py          # Pruebas de formato, exportación e importación .lumenpkg
+│   ├── test_packages_edge_cases.py # Pruebas de endurecimiento y casos borde .lumenpkg
+│   ├── test_tour_catalog.py      # Pruebas del catálogo de tutoriales y guía de botones
+│   ├── test_win_installer.py     # Pruebas del instalador guiado de Windows
 │   └── ...                       # Otras pruebas unitarias
 ├── assets/                       # Recursos gráficos de marca e íconos SVG (assets/icons/)
 ├── fonts/                        # Tipografías Plus Jakarta Sans, Space Grotesk y licencias OFL

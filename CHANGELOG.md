@@ -3,6 +3,35 @@
 Todos los cambios relevantes de **Lumen** se documentan en este archivo. El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto sigue [Semantic Versioning 2.0.0](VERSIONING.md).
 
 
+## [Unreleased]
+
+- Seguimiento de pendientes, problemas complejos y el hito `v0.3.0` (soporte para manga): ver [`ROADMAP.md`](ROADMAP.md).
+
+## [0.2.6] - 2026-12-27
+
+### Añadido
+- **Paquetes portables `.lumenpkg` (rama `feat/paquetes-portables-v0.2.5`, Fases 1–4):**
+  - Formato `.lumenpkg` (`packages.py`, esquema `1.0.0`) con exportación selectiva de colecciones o biblioteca completa, deduplicación por `SHA-256`, portadas, marcadores, anotaciones y formatos adicionales (`.bib`, `.csv`).
+  - Inspección previa e importación con fusión segura, validación de límites de tamaño y pruebas de endurecimiento/casos borde (`test/test_packages.py`, `test/test_packages_edge_cases.py`; 31 pruebas aprobadas).
+  - Diálogos e integración en interfaz (`ui/package_dialogs.py`), acceso desde menú contextual de colecciones y Ajustes, y `commit()` previo de SQLite desde UI.
+- **Barra lateral rápida minimalista y favoritos (`ui/library.py`, `store.py`):**
+  - Banda horizontal `#quickDeck` con 4 botones solo-icono centrados (`Retomar`, `Favoritos`, `Por leer` y `Crear una colección`, sin contadores numéricos).
+  - Columna local `favorite` en SQLite con migración automática y acción *Añadir/Quitar de favoritos* en el menú contextual (mantenida fuera de `.lumenpkg` compartidos por defecto).
+  - Grupo **Autores** en el árbol de filtros (separación de múltiples autores por `;`).
+- **Iconos SVG propios (`assets/icons/`):** nuevos `resume.svg` y `to-read.svg`, y actualización de `star.svg`, `star-filled.svg` y `folder-plus.svg` al estilo monolineal `24×24` de Lumen con recoloreo dinámico por tema.
+- **Tour guiado (`ui/tour_catalog.py`, `test/test_tour_catalog.py`):** 4 nuevos pasos para explicar los iconos de la banda rápida (`mw_quick_resume`, `mw_quick_favorite`, `mw_quick_to_read`, `mw_quick_new_collection`) con `_mw_prep_library_sidebar` y cobertura en las pruebas del catálogo.
+
+### Cambiado
+- **Optimización de indexación en bibliotecas grandes (`store.py`, `workers.py`):**
+  - Tabla auxiliar indexada `fts_page_map(fts_rowid, path)` para evitar escaneos completos sobre `fts_pages` (donde `path` es `UNINDEXED`) al actualizar o borrar libros, con relleno único sin reconstruir el índice existente.
+  - Extracción de texto (PyMuPDF / lectura de `.tex`) y cálculo de `SHA-256` fuera del bloqueo de escritura SQLite, transacciones cortas con `BEGIN IMMEDIATE` e inserción por lotes (`executemany`).
+  - Ajuste de PRAGMAs en la conexión del worker (`busy_timeout=15000`, `synchronous=NORMAL`, `temp_store=MEMORY`, `cache_size=-65536`) y aviso de progreso espaciado cada 5 páginas también en `store.index_book()`.
+- **Optimización de exportación `.lumenpkg` (`packages.py`):** uso de `ZIP_STORED` para archivos y portadas ya comprimidos (PDF, EPUB, CBZ, imágenes) manteniendo `ZIP_DEFLATED` para metadatos y textos.
+
+### Notas
+- Diagnóstico sobre una biblioteca real de 959 registros: 63 archivos con avisos menores de MuPDF y 3 con defectos estructurales/de fuentes externos a Lumen (`cycle in page tree`, `too many kids in page tree` y CMap/fuente no incrustada).
+- Consolidación de la rama `feat/paquetes-portables-v0.2.5` (tras `v0.2.5-beta.4`, `45daf0e`) en `v0.2.6` (`config.VERSION = "0.2.6"`). Los pendientes abiertos y el hito `v0.3.0` (manga) se siguen en [`ROADMAP.md`](ROADMAP.md).
+
 ## [0.2.5] - 2026-12-25
 
 ### Añadido

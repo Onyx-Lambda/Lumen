@@ -44,13 +44,19 @@ class TaskWorker(QThread):
 
 def index_books_bg(db_path: str, use_fts: bool, paths: list[str],
                    emit_cb=None, cancel_cb=None) -> int:
-    """Indexa una lista de libros usando su propia conexión SQLite (seguro para hilos)."""
+    """Indexa una lista de libros fuera del bloqueo de escritura SQLite,
+    usando transacciones cortas e inserción por lotes (seguro para hilos)."""
     from config import TEXT_EXTS
+    from store import Store as _Store
 
-    conn = sqlite3.connect(db_path)
+    conn = sqlite3.connect(db_path, isolation_level=None)
     conn.execute("PRAGMA journal_mode=WAL;")
-    conn.execute("PRAGMA busy_timeout=5000;")
-    table = "fts_pages" if use_fts else "plain_pages"
+    conn.execute("PRAGMA busy_timeout=15000;")
+    conn.execute("PRAGMA synchronous=NORMAL;")
+    conn.execute("PRAGMA temp_store=MEMORY;")
+    conn.execute("PRAGMA cache_size=-65536;")
+    if use_fts:
+        _Store.ensure_fts_page_map(conn)
     done_books = 0
     try:
         total_books = len(paths)
@@ -59,6 +65,7 @@ def index_books_bg(db_path: str, use_fts: bool, paths: list[str],
                 break
             p_obj = Path(path)
             name = p_obj.name
+            pages: list[tuple[int, str]] = []
             if p_obj.suffix.lower() in TEXT_EXTS:
                 try:
                     raw = p_obj.read_bytes()
@@ -68,12 +75,8 @@ def index_books_bg(db_path: str, use_fts: bool, paths: list[str],
                         body = raw.decode("latin-1", errors="replace")
                 except Exception:
                     continue
-                conn.execute(f"DELETE FROM {table} WHERE path=?", (path,))
                 if body.strip():
-                    conn.execute(
-                        f"INSERT INTO {table}(path,page,body) VALUES(?,?,?)",
-                        (path, 0, body),
-                    )
+                    pages.append((0, body))
                 if emit_cb:
                     emit_cb(1, 1, f"Indexando ({bi}/{total_books}): {name}")
             else:
@@ -83,7 +86,6 @@ def index_books_bg(db_path: str, use_fts: bool, paths: list[str],
                     continue
                 try:
                     n = doc.page_count
-                    conn.execute(f"DELETE FROM {table} WHERE path=?", (path,))
                     for i in range(n):
                         if cancel_cb and cancel_cb():
                             break
@@ -92,27 +94,40 @@ def index_books_bg(db_path: str, use_fts: bool, paths: list[str],
                         except Exception:
                             body = ""
                         if body.strip():
-                            conn.execute(
-                                f"INSERT INTO {table}(path,page,body) VALUES(?,?,?)",
-                                (path, i, body),
-                            )
+                            pages.append((i, body))
                         if emit_cb and (i % 5 == 0 or i + 1 == n):
                             emit_cb(i + 1, n, f"Indexando ({bi}/{total_books}): {name} — pág. {i + 1}/{n}")
                 finally:
                     doc.close()
             if cancel_cb and cancel_cb():
-                conn.rollback()
                 break
+
+            # Hash fuera del bloqueo de escritura para no frenar la UI
             row_h = conn.execute("SELECT content_hash FROM books WHERE path=?", (path,)).fetchone()
+            digest: str | None = None
             if row_h and not (row_h[0] or ""):
                 digest = compute_file_hash(path)
-                conn.execute(
-                    "UPDATE books SET indexed_at=?, content_hash=? WHERE path=?",
-                    (time.time(), digest, path),
-                )
-            else:
-                conn.execute("UPDATE books SET indexed_at=? WHERE path=?", (time.time(), path))
-            conn.commit()
+                if cancel_cb and cancel_cb():
+                    break
+
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                _Store._replace_pages_conn(conn, use_fts, path, pages)
+                if digest is not None:
+                    conn.execute(
+                        "UPDATE books SET indexed_at=?, content_hash=? WHERE path=?",
+                        (time.time(), digest, path),
+                    )
+                else:
+                    conn.execute(
+                        "UPDATE books SET indexed_at=? WHERE path=?",
+                        (time.time(), path),
+                    )
+                conn.execute("COMMIT")
+            except Exception:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK")
+                raise
             done_books += 1
     finally:
         conn.close()

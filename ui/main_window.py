@@ -1129,6 +1129,17 @@ class MainWindow(QMainWindow):
         export_lib_btn.clicked.connect(lambda: (dlg.accept(), self.export_library_dialog()))
         form.addRow("Respaldo", export_lib_btn)
 
+        pkg_row = QHBoxLayout()
+        export_pkg_btn = QPushButton("Exportar…")
+        export_pkg_btn.setToolTip("Exportar colección, selección, bibliografía o biblioteca a .lumenpkg")
+        export_pkg_btn.clicked.connect(lambda: (dlg.accept(), self.export_package_dialog()))
+        import_pkg_btn = QPushButton("Importar…")
+        import_pkg_btn.setToolTip("Inspeccionar e importar un paquete .lumenpkg con fusión segura")
+        import_pkg_btn.clicked.connect(lambda: (dlg.accept(), self.import_package_dialog()))
+        pkg_row.addWidget(export_pkg_btn)
+        pkg_row.addWidget(import_pkg_btn)
+        form.addRow("Paquetes (.lumenpkg)", pkg_row)
+
         btns = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
         save_btn = btns.button(QDialogButtonBox.Save)
         if save_btn is not None:
@@ -2797,6 +2808,16 @@ class MainWindow(QMainWindow):
         )
         self.addAction(self.act_export_library)
         self.act_export_library.setIcon(load_icon("export-library.svg", getattr(getattr(self, "library", None), "_theme", None) or "night"))
+        self.act_export_package = _QAction("Exportar paquete (.lumenpkg)…", self)
+        self.act_export_package.triggered.connect(
+            lambda _checked=False: self.export_package_dialog()
+        )
+        self.addAction(self.act_export_package)
+        self.act_import_package = _QAction("Importar paquete (.lumenpkg)…", self)
+        self.act_import_package.triggered.connect(
+            lambda _checked=False: self.import_package_dialog()
+        )
+        self.addAction(self.act_import_package)
         self.act_dictionary = QAction("Diccionario…", self)
         self.act_dictionary.setShortcut("Ctrl+Shift+D")
         self.act_dictionary.triggered.connect(
@@ -2819,6 +2840,8 @@ class MainWindow(QMainWindow):
                 target = mb.addMenu("Herramientas")
             target.addAction(self.act_open_editor)
             target.addAction(self.act_export_library)
+            target.addAction(self.act_export_package)
+            target.addAction(self.act_import_package)
             target.addAction(self.act_dictionary)
             return
 
@@ -2827,7 +2850,67 @@ class MainWindow(QMainWindow):
             toolbars[0].addSeparator()
             toolbars[0].addAction(self.act_open_editor)
             toolbars[0].addAction(self.act_export_library)
+            toolbars[0].addAction(self.act_export_package)
+            toolbars[0].addAction(self.act_import_package)
             toolbars[0].addAction(self.act_dictionary)
+
+    def _package_db_path(self) -> Path | None:
+        store = getattr(self, "store", None)
+        if store is None:
+            lib = getattr(self, "library", None)
+            store = getattr(lib, "store", None)
+        db_path = getattr(store, "db_path", None)
+        if not db_path:
+            QMessageBox.warning(self, APP, "No se encontró la base de datos de la biblioteca.")
+            return None
+        db_conn = getattr(store, "db", None)
+        if db_conn is not None:
+            try:
+                db_conn.commit()
+            except Exception:
+                pass
+        return Path(db_path)
+
+    def export_package_dialog(self, *, collection_id: int | None = None, book_paths=None):
+        """Abre el diálogo para exportar un paquete portable .lumenpkg."""
+        db_path = self._package_db_path()
+        if db_path is None:
+            return
+        from ui.package_dialogs import run_export_package_dialog
+
+        report = run_export_package_dialog(
+            self,
+            db_path,
+            collection_id=collection_id,
+            book_paths=book_paths,
+        )
+        if report is not None and hasattr(self, "statusBar"):
+            self.statusBar().showMessage(
+                f"Paquete exportado: {report.output_path.name} ({report.books_count} libro(s))",
+                5000,
+            )
+
+    def import_package_dialog(self, package_path: str | Path | None = None):
+        """Abre el diálogo para inspeccionar e importar un paquete .lumenpkg."""
+        db_path = self._package_db_path()
+        if db_path is None:
+            return
+        from ui.package_dialogs import run_import_package_dialog
+
+        report = run_import_package_dialog(self, db_path, package_path=package_path)
+        if report is None:
+            return
+        lib = getattr(self, "library", None)
+        if lib is not None:
+            if hasattr(lib, "rebuild_filters"):
+                lib.rebuild_filters()
+            if hasattr(lib, "refresh"):
+                lib.refresh(reload_fs=False)
+        if hasattr(self, "statusBar"):
+            self.statusBar().showMessage(
+                f"Paquete importado: +{report.books_added} nuevos, {report.books_matched} fusionados",
+                6000,
+            )
 
     def export_library_dialog(self):
         """Abre un diálogo para exportar la biblioteca (ligera o .zip completo)."""

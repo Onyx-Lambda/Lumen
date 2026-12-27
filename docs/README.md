@@ -5,7 +5,7 @@
 Estudio personal de escritorio para Linux y Windows: biblioteca local, lector con notas y fórmulas, proyectos LaTeX/BibTeX, IDE cuantitativo en Python y macros TikZ para economía.
 
 - **Sitio web:** <https://onyx-lambda.github.io/Lumen/>
-- **Última versión:** [v0.2.5 en GitHub Releases](https://github.com/Onyx-Lambda/Lumen/releases/latest) (Linux `.tar.gz` y Windows `.zip`, con su archivo `.sha256`)
+- **Última versión:** [v0.2.6 en GitHub Releases](https://github.com/Onyx-Lambda/Lumen/releases/latest) (Linux `.tar.gz` y Windows `.zip`, con su archivo `.sha256`)
 - **Contacto:** [onyxlambda@proton.me](mailto:onyxlambda@proton.me)
 - **Licencia:** [GNU AGPL-3.0](LICENSE) · Copyright © 2026 Onyx Lambda
 
@@ -76,7 +76,7 @@ Lumen es una aplicación de escritorio de código abierto (Python, PySide6, PyMu
 
 ### Descarga
 
-1. Abre la [última release](https://github.com/Onyx-Lambda/Lumen/releases/latest) (v0.2.5).
+1. Abre la [última release](https://github.com/Onyx-Lambda/Lumen/releases/latest) (v0.2.6).
 2. Descarga el paquete de tu sistema **y su archivo `.sha256`**:
    - **Linux:** `Lumen-<versión>-linux-x86_64.tar.gz`
    - **Windows:** `Lumen-<versión>-windows-x86_64.zip`
