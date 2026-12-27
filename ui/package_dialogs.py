@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import contextlib
+import html
 from pathlib import Path
 import re
 import sqlite3
@@ -541,6 +542,7 @@ class ImportPackageDialog(QDialog):
         self.lbl_counts.setWordWrap(True)
         self.lbl_warnings = QLabel("")
         self.lbl_warnings.setWordWrap(True)
+        self.lbl_warnings.setTextFormat(Qt.TextFormat.PlainText)
         self.lbl_warnings.setVisible(False)
         meta_form.addRow(self.lbl_meta)
         meta_form.addRow("Cambios:", self.lbl_counts)
@@ -667,12 +669,15 @@ class ImportPackageDialog(QDialog):
         self._inspection = ins
         ptype_label = _PKG_TYPE_LABELS.get(ins.package_type, ins.package_type)
         meta_parts = [
-            f"<b>{ins.title or path.name}</b> — {ptype_label} · v{ins.format_version} · {ins.mode}"
+            f"<b>{html.escape(ins.title or path.name)}</b> — "
+            f"{html.escape(ptype_label)} · v{html.escape(ins.format_version)} · {html.escape(ins.mode)}"
         ]
         if ins.author or ins.created_at:
-            meta_parts.append(" · ".join(p for p in (ins.author, ins.created_at) if p))
+            meta_parts.append(
+                " · ".join(html.escape(p) for p in (ins.author, ins.created_at) if p)
+            )
         if ins.description:
-            meta_parts.append(ins.description)
+            meta_parts.append(html.escape(ins.description))
         self.lbl_meta.setText("<br>".join(meta_parts))
 
         self.lbl_counts.setText(

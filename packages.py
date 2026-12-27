@@ -15,6 +15,7 @@ import csv
 import hashlib
 import io
 import json
+import math
 import re
 import sqlite3
 import stat
@@ -227,6 +228,22 @@ def _norm_token(value: Any) -> str:
     return " ".join(str(value or "").strip().lower().split())
 
 
+def _to_float(value: Any, default: float = 0.0, *, field_name: str = "") -> float:
+    if value is None or value == "":
+        return default
+    if isinstance(value, bool):
+        raise PackageError(f"Valor numérico inválido en '{field_name or 'campo'}': {value!r}")
+    try:
+        parsed = float(value)
+    except (TypeError, ValueError) as exc:
+        raise PackageError(
+            f"Valor numérico inválido en '{field_name or 'campo'}': {value!r}"
+        ) from exc
+    if not math.isfinite(parsed):
+        raise PackageError(f"Valor no finito en '{field_name or 'campo'}': {value!r}")
+    return parsed
+
+
 def _split_tags(raw: Any) -> list[str]:
     if raw is None:
         return []
@@ -388,8 +405,13 @@ def _render_markdown(
     if book.get("last_opened"):
         lines.append(f"- **Última apertura:** {_fmt_timestamp(book['last_opened'])}")
     if book.get("progress"):
-        pct = float(book["progress"]) * (100.0 if 0 < float(book["progress"]) <= 1.0 else 1.0)
-        lines.append(f"- **Progreso:** {pct:.1f} %")
+        try:
+            prog = _to_float(book["progress"], 0.0, field_name="progress")
+        except PackageError:
+            prog = 0.0
+        if prog:
+            pct = prog * (100.0 if 0 < prog <= 1.0 else 1.0)
+            lines.append(f"- **Progreso:** {pct:.1f} %")
     lines.append("")
     if book.get("task_desc"):
         mark = "x" if book.get("task_done") else " "
@@ -1471,21 +1493,33 @@ def import_package(
             conn.execute("PRAGMA busy_timeout=5000;")
             conn.execute("PRAGMA foreign_keys=ON;")
 
-            if opts.create_backup and db_existed:
-                report.backup_path = _create_sqlite_backup(conn, db_file, Path(opts.backup_dir) if opts.backup_dir else None)
-
-            _ensure_store_schema(conn)
-            snapshot = _load_snapshot(conn)
-            local_index = _LocalIndex(snapshot)
-
             if opts.import_collections and opts.target_parent_collection_id is not None:
-                row = conn.execute(
-                    "SELECT id FROM collections WHERE id=?", (opts.target_parent_collection_id,)
-                ).fetchone()
+                has_cols_tbl = bool(
+                    db_existed and conn.execute(
+                        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='collections'"
+                    ).fetchone()
+                )
+                row = (
+                    conn.execute(
+                        "SELECT id FROM collections WHERE id=?",
+                        (opts.target_parent_collection_id,),
+                    ).fetchone()
+                    if has_cols_tbl
+                    else None
+                )
                 if not row:
                     raise ValueError(
                         f"No existe la colección destino id={opts.target_parent_collection_id}."
                     )
+
+            if opts.create_backup and db_existed:
+                report.backup_path = _create_sqlite_backup(
+                    conn, db_file, Path(opts.backup_dir) if opts.backup_dir else None
+                )
+
+            _ensure_store_schema(conn)
+            snapshot = _load_snapshot(conn)
+            local_index = _LocalIndex(snapshot)
 
             col_lookup: dict[tuple[int | None, str], int] = {}
             for col in snapshot["collections"]:
@@ -1629,13 +1663,13 @@ def import_package(
 
                         cover_path = _try_extract_cover()
                         tags_str = _merge_tags("", rec.get("tags"))
-                        progress = float(rec.get("progress") or 0) if opts.import_personal_state else 0.0
-                        fontsize = float(rec.get("fontsize") or 12) if opts.import_personal_state else 12.0
-                        last_opened = float(rec.get("last_opened") or 0) if opts.import_personal_state else 0.0
-                        added = float(rec.get("added") or now_ts) if opts.import_personal_state else now_ts
+                        progress = _to_float(rec.get("progress"), 0.0, field_name="progress") if opts.import_personal_state else 0.0
+                        fontsize = _to_float(rec.get("fontsize"), 12.0, field_name="fontsize") if opts.import_personal_state else 12.0
+                        last_opened = _to_float(rec.get("last_opened"), 0.0, field_name="last_opened") if opts.import_personal_state else 0.0
+                        added = (_to_float(rec.get("added"), now_ts, field_name="added") or now_ts) if opts.import_personal_state else now_ts
                         task_desc = str(rec.get("task_desc") or "") if opts.import_tasks else ""
                         task_done = (1 if rec.get("task_done") else 0) if opts.import_tasks else 0
-                        due_date = float(rec.get("due_date") or 0) if opts.import_tasks else 0.0
+                        due_date = _to_float(rec.get("due_date"), 0.0, field_name="due_date") if opts.import_tasks else 0.0
 
                         conn.execute(
                             """INSERT INTO books(
@@ -1758,14 +1792,14 @@ def import_package(
                         if not lp:
                             report.bookmarks_skipped += 1
                             continue
-                        frac = float(bm.get("frac") or 0.0)
+                        frac = _to_float(bm.get("frac"), 0.0, field_name="bookmark.frac")
                         label = str(bm.get("label") or "")
                         fp = _bookmark_fingerprint(frac, label)
                         seen_bms = local_index.bookmarks_by_path.setdefault(lp, set())
                         if fp in seen_bms:
                             report.bookmarks_skipped += 1
                             continue
-                        created = float(bm.get("created") or now_ts)
+                        created = _to_float(bm.get("created"), now_ts, field_name="bookmark.created") or now_ts
                         conn.execute(
                             "INSERT INTO bookmarks(path, frac, label, created) VALUES(?,?,?,?)",
                             (lp, frac, label, created),
@@ -1782,7 +1816,7 @@ def import_package(
                         if not lp:
                             report.annotations_skipped += 1
                             continue
-                        frac = float(ann.get("frac") or 0.0)
+                        frac = _to_float(ann.get("frac"), 0.0, field_name="annotation.frac")
                         kind = str(ann.get("kind") or "")
                         color = str(ann.get("color") or "")
                         text = str(ann.get("text") or "")
@@ -1792,9 +1826,9 @@ def import_package(
                         if fp in seen_anns:
                             report.annotations_skipped += 1
                             continue
-                        fontsize = float(ann.get("fontsize") or 12.0)
+                        fontsize = _to_float(ann.get("fontsize"), 12.0, field_name="annotation.fontsize")
                         rects_json = _serialize_rects(ann.get("rects"))
-                        created = float(ann.get("created") or now_ts)
+                        created = _to_float(ann.get("created"), now_ts, field_name="annotation.created") or now_ts
                         conn.execute(
                             "INSERT INTO annotations(path, kind, color, text, note, frac, fontsize, rects, created)"
                             " VALUES(?,?,?,?,?,?,?,?,?)",
