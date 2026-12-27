@@ -889,7 +889,7 @@ class Library(QWidget):
         val = data[1] if data else None
 
         m = QMenu(self)
-        a_new_root = a_new_sub = a_ren = a_del = None
+        a_new_root = a_new_sub = a_ren = a_del = a_export_pkg = None
         cur_label = ""
         if kind == "col_root":
             a_new_root = m.addAction("Añadir elemento (categoría)…")
@@ -898,6 +898,8 @@ class Library(QWidget):
             a_new_sub = m.addAction(f"Añadir subcarpeta en «{cur_label}»…")
             a_ren = m.addAction("Renombrar…")
             a_del = m.addAction("Eliminar carpeta")
+            m.addSeparator()
+            a_export_pkg = m.addAction("Exportar carpeta como paquete (.lumenpkg)…")
         else:
             return
 
@@ -939,6 +941,21 @@ class Library(QWidget):
                     self.filter_lbl.setText("Tu biblioteca")
                 self.rebuild_filters()
                 self.refresh(reload_fs=False)
+        elif a_export_pkg and chosen is a_export_pkg:
+            from ui.package_dialogs import run_export_package_dialog
+
+            report = run_export_package_dialog(
+                self,
+                self.store.db_path,
+                default_type="collection",
+                collection_id=int(val),
+            )
+            if report is not None:
+                win = self.window()
+                if hasattr(win, "statusBar"):
+                    win.statusBar().showMessage(
+                        f"Paquete exportado: {report.output_path.name}", 5000
+                    )
 
     def _select_filter(self, it, _col=0):
         data = it.data(0, Qt.UserRole)
@@ -1179,6 +1196,21 @@ class Library(QWidget):
             a_open = m.addAction("Leer")
         a_detail = m.addAction("Editar / detalles…")
         a_bib = m.addAction("Copiar cita BibTeX")
+        sel_paths: list[str] = []
+        sm = self.list.selectionModel()
+        if sm is not None:
+            for sidx in sm.selectedIndexes():
+                sp = sidx.data(ROLE_PATH)
+                if sp and sp not in sel_paths:
+                    sel_paths.append(sp)
+        if path not in sel_paths:
+            sel_paths.insert(0, path)
+        pkg_label = (
+            f"Exportar {len(sel_paths)} libros como paquete (.lumenpkg)…"
+            if len(sel_paths) > 1
+            else "Exportar como paquete (.lumenpkg)…"
+        )
+        a_export_pkg = m.addAction(pkg_label)
 
         cols = self.store.collections()
         if cols:
@@ -1218,6 +1250,21 @@ class Library(QWidget):
             self.openRequested.emit(path)
         elif act == a_detail:
             self.detailRequested.emit(path)
+        elif act == a_export_pkg:
+            from ui.package_dialogs import run_export_package_dialog
+
+            report = run_export_package_dialog(
+                self,
+                self.store.db_path,
+                default_type="selection",
+                book_paths=sel_paths,
+            )
+            if report is not None:
+                win = self.window()
+                if hasattr(win, "statusBar"):
+                    win.statusBar().showMessage(
+                        f"Paquete exportado: {report.output_path.name}", 5000
+                    )
         elif act == a_bib:
             r = self.store.get(path)
             bib = format_bibtex(
