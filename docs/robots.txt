@@ -1,0 +1,9 @@
+# Los buscadores solo leen robots.txt en la RAÍZ del host:
+#   https://onyx-lambda.github.io/robots.txt
+# Una copia dentro de /Lumen/ (proyecto) se ignora. Para que esta regla tenga efecto,
+# publícala en un repositorio "Onyx-Lambda/onyx-lambda.github.io". Mientras tanto,
+# registra el sitemap directamente en Google Search Console y Bing Webmaster Tools.
+User-agent: *
+Allow: /
+
+Sitemap: https://onyx-lambda.github.io/Lumen/sitemap.xml
