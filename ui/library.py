@@ -40,6 +40,7 @@ from theme import THEME_NAMES, THEMES, load_icon
 from ui.card_delegate import (
     BookCardDelegate,
     CARD_CELL_HEIGHT,
+    CARD_MAX_CELL_W,
     CARD_MIN_CELL_W,
     ROLE_COVER,
     ROLE_IS_ADD_CARD,
@@ -105,7 +106,7 @@ class _CoverTask(QRunnable):
         img: QImage | None = None
         if self.need_cover:
             try:
-                kind, img = load_cover_qimage(self.path, self.title, self.custom, 150, 210)
+                kind, img = load_cover_qimage(self.path, self.title, self.custom, 200, 280)
             except Exception:
                 kind, img = "fallback", None
         if self.cancel_flag[0]:
@@ -288,6 +289,7 @@ class Library(QWidget):
         self._scaled_covers: OrderedDict[tuple, QPixmap] = OrderedDict()
         self._icon_covers: OrderedDict[tuple, QPixmap] = OrderedDict()
         self._icon_objs: OrderedDict[tuple, QIcon] = OrderedDict()
+        self._cover_kinds: dict[tuple, str] = {}
         self._placeholders: dict[str, QPixmap] = {}
         self._placeholder_icons: dict[str, QIcon] = {}
         self._fs_cache: dict[tuple[str, str], tuple[bool, bool, int]] = {}
@@ -661,6 +663,7 @@ class Library(QWidget):
 
         self._default_delegate = self.list.itemDelegate()
         self._card_delegate = BookCardDelegate(theme=self._theme, parent=self.list)
+        self._card_delegate.copyBibRequested.connect(self._copy_bib)
 
         self.empty = QLabel("Ningún libro coincide con este filtro o búsqueda.")
         self.empty.setObjectName("mutedInfo")
@@ -928,9 +931,9 @@ class Library(QWidget):
                 if img is not None:
                     pm = QPixmap.fromImage(img)
                 elif kind == "text":
-                    pm = make_text_cover(path, title).scaled(150, 210, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+                    pm = make_text_cover(path, title).scaled(200, 280, Qt.KeepAspectRatio, Qt.SmoothTransformation)
                 else:
-                    pm = make_fallback_cover(path, title).scaled(150, 210, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+                    pm = make_fallback_cover(path, title).scaled(200, 280, Qt.KeepAspectRatio, Qt.SmoothTransformation)
                 if not pm.isNull():
                     pal = THEMES.get(self._theme, THEMES["night"])
                     bp = QPainter(pm)
@@ -938,8 +941,10 @@ class Library(QWidget):
                     bp.drawRect(0, 0, pm.width() - 1, pm.height() - 1)
                     bp.end()
                     self._lru_put(self._scaled_covers, cache_key, pm)
+                    self._cover_kinds[cache_key] = kind
                 else:
                     self._lru_put(self._scaled_covers, cache_key, self._placeholder_pixmap())
+                    self._cover_kinds[cache_key] = "fallback"
                 cover_updated = True
 
         if fs_changed and cover_updated:
@@ -955,7 +960,9 @@ class Library(QWidget):
                 invalidate_text=True,
             )
         elif cover_updated:
-            self._model.notify_row_updated(path, [ROLE_COVER, Qt.DecorationRole])
+            self._model.notify_row_updated(
+                path, [ROLE_COVER, ROLE_META, Qt.DecorationRole], invalidate_text=True
+            )
 
         if self._cover_queue and not self._cover_timer.isActive():
             self._cover_timer.start(0)
@@ -976,6 +983,8 @@ class Library(QWidget):
             self._icon_covers.pop(k, None)
         for k in [k for k in self._icon_objs if k[0][0] == path]:
             self._icon_objs.pop(k, None)
+        for k in [k for k in self._cover_kinds if k[0] == path]:
+            self._cover_kinds.pop(k, None)
 
     # --- sidebar colapsable ---
     def is_sidebar_visible(self) -> bool:
@@ -1027,16 +1036,18 @@ class Library(QWidget):
         avail = max(CARD_MIN_CELL_W, self.list.viewport().width() - 8)
         cols = max(1, avail // CARD_MIN_CELL_W)
         cell_w = avail // cols
-        new_size = QSize(max(CARD_MIN_CELL_W, min(420, cell_w)), CARD_CELL_HEIGHT)
+        new_size = QSize(max(CARD_MIN_CELL_W, min(CARD_MAX_CELL_W, cell_w)), CARD_CELL_HEIGHT)
         if new_size != self._last_grid_size:
             self._last_grid_size = new_size
             self._card_delegate.set_cell_width(new_size.width())
             self.list.setGridSize(new_size)
 
     def eventFilter(self, obj, event):
-        if obj is self.list.viewport() and event.type() == QEvent.Resize:
-            if self._view_mode == "cards":
+        if obj is self.list.viewport():
+            if event.type() == QEvent.Resize and self._view_mode == "cards":
                 self._sync_grid_metrics()
+            elif event.type() == QEvent.Leave:
+                self._card_delegate.clear_bib_hover(self.list.viewport())
         return super().eventFilter(obj, event)
 
     def _show_add_menu(self, index: QModelIndex | None = None):
@@ -1132,6 +1143,7 @@ class Library(QWidget):
         if self._ready and prev != theme:
             self._scaled_covers.clear()
             self._icon_covers.clear()
+            self._cover_kinds.clear()
             self._cover_queue.clear()
             self._cover_queued.clear()
             self._model.clear_view_caches()
@@ -1578,24 +1590,41 @@ class Library(QWidget):
         p = Path(path)
         ext = p.suffix.lower()
         is_tex = ext in TEXT_EXTS
-        _ex, has_pdf, _mt = self._fs_info_fast(path, r["custom_cover"] or "") if is_tex else (exists, False, 0)
-        pct = int(round(float(r["progress"] or 0.0) * 100))
+        custom = self._row_get(r, "custom_cover", "") or ""
+        cached_fs = self._fs_cache.get((path, custom))
+        has_pdf = bool(cached_fs[1]) if (is_tex and cached_fs is not None) else False
+        cover_mtime = cached_fs[2] if cached_fs is not None else 0
+        cover_kind = self._cover_kinds.get((path, custom, cover_mtime, r["title"]))
+        if cover_kind is None:
+            cover_kind = "text" if (is_tex and not custom) else "loading"
+
+        pct = int(round(float(self._row_get(r, "progress", 0.0) or 0.0) * 100))
 
         if ext in PDF_EXTS:
             badge = "PDF"
+            cover_label = "PDF"
         elif is_tex:
             badge = "TEX"
+            cover_label = ext or ".tex"
         elif ext in BOOK_EXTS:
             badge = ext.lstrip(".").upper()[:4] or "LIB"
+            cover_label = badge
         else:
             badge = ext.lstrip(".").upper()[:4] or "DOC"
+            cover_label = badge
 
         pending = self._is_pending(r)
         d_status = due_status(r["due_date"]) if pending else ""
         d_compact = due_label(r["due_date"], compact=True) if pending else ""
-        ident = (r["identifier"] or "").strip()
+        ident = (self._row_get(r, "identifier", "") or "").strip()
         has_doi = bool(normalize_doi(ident)) if ident else False
-        bibkey = (r["bibkey"] or "").strip()
+        bibkey = (self._row_get(r, "bibkey", "") or "").strip()
+        venue = (self._row_get(r, "venue", "") or "").strip()
+        author = (self._row_get(r, "author", "") or "").strip()
+        subject = (self._row_get(r, "subject", "") or "").strip()
+        semester = (self._row_get(r, "semester", "") or "").strip()
+        year = str(self._row_get(r, "year", "") or "").strip()
+        tags = [t.strip() for t in (self._row_get(r, "tags", "") or "").split(",") if t.strip()]
         h_status = self._row_get(r, "health_status", "") or ""
         health_severe = exists and h_status == "severe"
         t_status = self._row_get(r, "text_status", "") or ""
@@ -1611,47 +1640,68 @@ class Library(QWidget):
             status_text, status_kind = (d_compact or "Tarea"), "task"
         elif health_severe:
             status_text, status_kind = "Revisar archivo", "health_severe"
+        elif is_tex and has_pdf:
+            status_text, status_kind = ("Compilado · .bib listo" if bibkey else "PDF listo"), "accent"
         elif is_tex:
-            status_text, status_kind = p.name, "muted"
-        elif has_doi:
-            status_text, status_kind = "DOI detectado", "muted"
-        elif image_only:
-            status_text, status_kind = "Sin texto", "image_only"
+            status_text, status_kind = ("Archivo LaTeX · .bib listo" if bibkey else "Archivo LaTeX"), "muted"
+        elif pct >= 100:
+            status_text, status_kind = ("Completado · .bib listo" if bibkey else "Completado"), "accent"
+        elif bibkey:
+            status_text, status_kind = ".bib listo", "accent"
+        elif pct > 0:
+            status_text, status_kind = "En lectura", "accent"
         else:
             status_text, status_kind = "", ""
 
         if is_tex:
-            subtitle = r["author"] or ("Archivo LaTeX · PDF listo" if has_pdf else "Portada editorial automática para .tex")
-            left_meta = "PDF listo" if has_pdf else "Archivo LaTeX"
+            meta_parts = [b for b in (subject or author, p.name, year or semester) if b]
+            meta_line = " · ".join(meta_parts)
+            subtitle = author or ("Archivo LaTeX · PDF listo" if has_pdf else "Archivo LaTeX")
         else:
-            subtitle = r["author"] or r["venue"] or ""
-            if not exists:
-                left_meta = "(no encontrado)"
-            elif pct >= 100:
-                left_meta = "Completado"
-            elif pct > 0:
-                left_meta = f"{pct} % leído"
-            else:
-                left_meta = "Sin empezar"
+            meta_parts = []
+            head = venue or author or subject
+            if head:
+                meta_parts.append(head)
+            if has_doi:
+                meta_parts.append("DOI detectado")
+            tail = year or semester
+            if tail:
+                meta_parts.append(tail)
+            if not meta_parts:
+                meta_parts = tags[:2]
+            meta_line = " · ".join(meta_parts)
+            subtitle = author or venue or ""
 
-        meta_bits = [b for b in (r["subject"], r["semester"]) if b]
-        if meta_bits:
-            right_meta = " · ".join(meta_bits)
-        elif bibkey:
-            right_meta = ".bib listo"
+        if not exists:
+            left_meta = "(no encontrado)"
+        elif pct >= 100:
+            left_meta = "100 % leído"
+        elif pct > 0:
+            left_meta = f"{pct} % leído"
         else:
-            tags = [t.strip() for t in (r["tags"] or "").split(",") if t.strip()]
-            right_meta = " · ".join(tags[:2])
+            left_meta = "Sin empezar"
+
+        can_copy_bib = exists and not image_only
+        if can_copy_bib:
+            right_meta = "Copiar .bib"
+        else:
+            meta_bits = [b for b in (subject, semester) if b]
+            right_meta = " · ".join(meta_bits) if meta_bits else " · ".join(tags[:2])
 
         return {
             "badge": badge,
+            "cover_label": cover_label,
+            "cover_kind": cover_kind,
+            "is_tex": is_tex,
             "status_text": status_text,
             "status_kind": status_kind,
             "title": r["title"],
+            "meta_line": meta_line,
             "subtitle": subtitle,
-            "progress": 0.0 if (is_tex and pct == 0) else float(r["progress"] or 0.0),
+            "progress": 0.0 if (is_tex and pct == 0) else float(self._row_get(r, "progress", 0.0) or 0.0),
             "left_meta": left_meta,
             "right_meta": right_meta,
+            "can_copy_bib": can_copy_bib,
             "missing": not exists,
             "health_severe": health_severe,
             "image_only": image_only,
@@ -1852,6 +1902,19 @@ class Library(QWidget):
         self.rebuild_filters()
         self.refresh(reload_fs=False)
 
+    def _copy_bib(self, path: str) -> None:
+        r = self.store.get(path)
+        if not r:
+            return
+        bib = format_bibtex(
+            r["title"], r["author"] or "", r["year"] or "",
+            r["identifier"] or "", r["bibkey"] or "", venue=r["venue"] or "",
+        )
+        QApplication.clipboard().setText(bib)
+        win = self.window()
+        if hasattr(win, "statusBar"):
+            win.statusBar().showMessage("Cita BibTeX copiada al portapapeles", 3500)
+
     def _menu(self, pos):
         idx = self.list.indexAt(pos)
         if not idx.isValid() or idx.data(ROLE_IS_ADD_CARD):
@@ -2018,15 +2081,7 @@ class Library(QWidget):
                         f"Paquete exportado: {report.output_path.name}", 5000
                     )
         elif act == a_bib:
-            r = self.store.get(path)
-            bib = format_bibtex(
-                r["title"], r["author"] or "", r["year"] or "",
-                r["identifier"] or "", r["bibkey"] or "", venue=r["venue"] or "",
-            )
-            QApplication.clipboard().setText(bib)
-            win = self.window()
-            if hasattr(win, "statusBar"):
-                win.statusBar().showMessage("Cita BibTeX copiada al portapapeles", 3500)
+            self._copy_bib(path)
         elif act == a_dir:
             QDesktopServices.openUrl(QUrl.fromLocalFile(str(Path(path).parent)))
         elif act == a_rm:
