@@ -161,6 +161,7 @@ def probe_text_layer(
     """Muestrea páginas distribuidas y clasifica la capa de texto del documento."""
     from index_worker import (  # noqa: PLC0415
         TEXT_STATUS_EMPTY,
+        TEXT_STATUS_IMAGE_ONLY,
         TEXT_STATUS_TEXT,
         classify_text_sample,
         count_useful_chars,
@@ -191,7 +192,7 @@ def probe_text_layer(
     t0 = time.monotonic()
 
     for idx in indices:
-        if checked_pages > 0 and budget_s > 0 and (time.monotonic() - t0) >= budget_s:
+        if (checked_pages + page_errors) > 0 and budget_s > 0 and (time.monotonic() - t0) >= budget_s:
             aborted = True
             break
         try:
@@ -220,7 +221,10 @@ def probe_text_layer(
         checked_pages=checked_pages,
         min_pages_with_text=min_pages_with_text,
     )
-    if aborted and status == TEXT_STATUS_EMPTY:
+    if aborted and (
+        status == TEXT_STATUS_EMPTY
+        or (status == TEXT_STATUS_IMAGE_ONLY and text_pages > 0)
+    ):
         status = ""
 
     return {
