@@ -142,11 +142,7 @@ def init_index_worker() -> None:
 
 def classify_worker_crash(reason: str) -> tuple[str, str]:
     """Genera el estado de salud canónico cuando un archivo tumba un subproceso."""
-    from pdf_engine import drain_mupdf_warnings, reset_mupdf_warnings  # noqa: PLC0415
-
-    reset_mupdf_warnings()
-    raw_warns = drain_mupdf_warnings()
-    return classify_pdf_health(raw_warns, open_error=reason)
+    return classify_pdf_health("", open_error=reason)
 
 
 def extract_book_payload(

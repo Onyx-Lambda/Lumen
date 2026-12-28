@@ -68,7 +68,8 @@ def main():
 
 
 if __name__ == "__main__":
+    from pdf_engine import silence_mupdf_console
+    silence_mupdf_console()
     import multiprocessing
     multiprocessing.freeze_support()
-    main()
-    
+    main()    

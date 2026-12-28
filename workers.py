@@ -472,6 +472,8 @@ def _extract_doc_meta(path: Path) -> tuple[str, str] | None:
     if path.suffix.lower() in TEXT_EXTS:
         return extract_text_meta(path)
     try:
+        from pdf_engine import silence_mupdf_console
+        silence_mupdf_console()
         doc = pymupdf.open(str(path))
         try:
             meta = doc.metadata or {}

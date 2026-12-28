@@ -62,7 +62,7 @@ def parse_warning_lines(raw: str | Iterable[str] | None) -> list[str]:
             continue
         for line in str(chunk).splitlines():
             clean = re.sub(r"\s+", " ", line).strip()
-            if not clean or clean in seen:
+            if not clean or clean in seen or clean.lower().startswith("... repeated "):
                 continue
             seen.add(clean)
             out.append(clean)

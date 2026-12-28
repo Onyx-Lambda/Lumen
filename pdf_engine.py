@@ -28,6 +28,26 @@ def get_pymupdf_version() -> str:
     return getattr(pymupdf, "VersionBind", "unknown")
 
 
+_MUPDF_QUIET = False
+
+
+def silence_mupdf_console() -> None:
+    """Desactiva la salida de errores/avisos de MuPDF en consola sin vaciar el búfer."""
+    global _MUPDF_QUIET
+    if _MUPDF_QUIET:
+        return
+    tools = getattr(pymupdf, "TOOLS", None)
+    if tools is not None:
+        for fn_name in ("mupdf_display_errors", "mupdf_display_warnings"):
+            fn = getattr(tools, fn_name, None)
+            if callable(fn):
+                try:
+                    fn(False)
+                except Exception:
+                    pass
+    _MUPDF_QUIET = True
+
+
 def open_document(
     path: str | Path,
     *,
@@ -37,6 +57,7 @@ def open_document(
     file_path = Path(path)
     if not file_path.exists():
         raise FileNotFoundError(f"No existe el documento: {file_path}")
+    silence_mupdf_console()
     return pymupdf.open(str(file_path), filetype=filetype)
 
 

@@ -1795,12 +1795,13 @@ class MainWindow(QMainWindow):
         if Path(path).suffix.lower() in TEXT_EXTS:
             self.show_detail(path)
             return
-        from pdf_engine import drain_mupdf_warnings, reset_mupdf_warnings
+        from pdf_engine import drain_mupdf_warnings, reset_mupdf_warnings, silence_mupdf_console
         from pdf_health import classify_pdf_health, health_message, repair_hint
 
         pw = ""
         doc = None
         pw_failed = False
+        silence_mupdf_console()
         reset_mupdf_warnings()
         try:
             doc = pymupdf.open(path)
