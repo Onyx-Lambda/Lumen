@@ -232,9 +232,28 @@ class BookCardDelegate(QStyledItemDelegate):
             painter.drawText(warn_rect, Qt.AlignCenter, "!")
             used_left = bw + 23.0
 
-        # Indicador derecho superior: Tarea / Vencida / Salud / DOI detectado / archivo.tex
+        # Insignia discreta para PDFs escaneados / solo imagen sin capa de texto
+        if bool(meta.get("image_only")):
+            img_label = "IMG"
+            f_img = QFont(base_font)
+            f_img.setPixelSize(9)
+            f_img.setWeight(QFont.DemiBold)
+            fm_img = QFontMetrics(f_img)
+            iw = fm_img.horizontalAdvance(img_label) + 10.0
+            img_rect = QRectF(badge_rect.left() + used_left + 5.0, rect.top() + pad, iw, 20.0)
+            i_path = QPainterPath()
+            i_path.addRoundedRect(img_rect, 4.0, 4.0)
+            painter.fillPath(i_path, QColor(232, 168, 56, 42 if dark else 30))
+            painter.setPen(QPen(QColor("#E8A838" if dark else "#B45309"), 0.85))
+            painter.drawPath(i_path)
+            painter.setFont(f_img)
+            painter.setPen(QColor("#F2C46D" if dark else "#92400E"))
+            painter.drawText(img_rect, Qt.AlignCenter, img_label)
+            used_left += 5.0 + iw
+
+        # Indicador derecho superior: Tarea / Vencida / Salud / DOI detectado / Sin texto / archivo.tex
         status_text = str(meta.get("status_text") or "")
-        status_kind = str(meta.get("status_kind") or "")  # "overdue" | "due_today" | "task" | "health_severe" | "muted"
+        status_kind = str(meta.get("status_kind") or "")  # "overdue" | "due_today" | "task" | "health_severe" | "image_only" | "muted"
         if status_text:
             f_st = QFont(base_font)
             f_st.setPixelSize(11)
@@ -253,6 +272,8 @@ class BookCardDelegate(QStyledItemDelegate):
                 st_col = QColor("#E8A838")
             elif status_kind == "health_severe":
                 st_col = QColor("#F07171" if dark else "#B42318")
+            elif status_kind == "image_only":
+                st_col = QColor("#F2C46D" if dark else "#92400E")
             elif status_kind == "task":
                 st_col = QColor(pal["accent_fg"])
             else:

@@ -515,6 +515,7 @@ class Library(QWidget):
         self._type_labels = (
             ("all", "Todos"),
             ("pdf", "PDF"),
+            ("image_only", "Solo imagen"),
             ("tex", ".tex"),
             ("pending", "Pendientes"),
             ("books", "Libros"),
@@ -539,7 +540,9 @@ class Library(QWidget):
             self._type_buttons[key] = btn
             btn.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
             btn.setIconSize(QSize(13, 13))
-            _chip_svg = {"all": "library.svg", "pdf": "file-pdf.svg", "tex": "file-tex.svg", "pending": "clock.svg", "books": "book-open.svg", "other": "files.svg"}.get(key)
+            _chip_svg = {"all": "library.svg", "pdf": "file-pdf.svg", "image_only": "image.svg", "tex": "file-tex.svg", "pending": "clock.svg", "books": "book-open.svg", "other": "files.svg"}.get(key)
+            if key == "image_only":
+                btn.setToolTip("PDFs sin capa de texto detectada (candidatos a OCR)")
             if _chip_svg:
                 self._icon_btns.append((btn, _chip_svg))
                 btn.setIcon(load_icon(_chip_svg, getattr(self, "_theme", "night")))
@@ -1266,11 +1269,19 @@ class Library(QWidget):
             return "tex"
         return "other"
 
+    def _is_image_only(self, row) -> bool:
+        return (
+            Path(row["path"]).suffix.lower() in PDF_EXTS
+            and (self._row_get(row, "text_status", "") or "") == "image_only"
+        )
+
     def _row_matches_type(self, row, tf: str) -> bool:
         if tf == "all":
             return True
         if tf == "pending":
             return self._is_pending(row)
+        if tf == "image_only":
+            return self._is_image_only(row)
         return self._row_type_bucket(row) == tf
 
     def _set_type_filter(self, kind: str):
@@ -1281,16 +1292,26 @@ class Library(QWidget):
         self.refresh(reload_fs=False)
 
     def _update_type_chip_counts(self, base_rows):
-        counts = {"all": len(base_rows), "pdf": 0, "tex": 0, "pending": 0, "books": 0, "other": 0}
+        counts = {
+            "all": len(base_rows),
+            "pdf": 0,
+            "image_only": 0,
+            "tex": 0,
+            "pending": 0,
+            "books": 0,
+            "other": 0,
+        }
         for r in base_rows:
             counts[self._row_type_bucket(r)] += 1
             if self._is_pending(r):
                 counts["pending"] += 1
+            if self._is_image_only(r):
+                counts["image_only"] += 1
         for key, label in self._type_labels:
             btn = self._type_buttons.get(key)
             if btn is not None:
                 btn.setText(f"{label} ({counts[key]})")
-                if key in ("books", "other"):
+                if key in ("books", "other", "image_only"):
                     btn.setVisible(counts[key] > 0 or self._type_filter == key)
 
     def _base_visible_rows(self, all_rows=None):
@@ -1332,6 +1353,9 @@ class Library(QWidget):
         h_status = self._row_get(r, "health_status", "") or ""
         if exists and h_status == "severe":
             parts.append(health_message("severe", self._row_get(r, "health_detail", "") or ""))
+        t_status = self._row_get(r, "text_status", "") or ""
+        if exists and Path(path).suffix.lower() in PDF_EXTS and t_status == "image_only":
+            parts.append("Solo imágenes (sin capa de texto) — ábrelo y pulsa Ctrl+Shift+O para OCR")
         parts.append(path if exists else f"{path}\nNo encontrado — clic derecho: Reubicar archivo…")
         return "\n".join(parts)
 
@@ -1360,6 +1384,8 @@ class Library(QWidget):
         bibkey = (r["bibkey"] or "").strip()
         h_status = self._row_get(r, "health_status", "") or ""
         health_severe = exists and h_status == "severe"
+        t_status = self._row_get(r, "text_status", "") or ""
+        image_only = exists and (ext in PDF_EXTS) and t_status == "image_only"
 
         if not exists:
             status_text, status_kind = "No encontrado", "muted"
@@ -1375,6 +1401,8 @@ class Library(QWidget):
             status_text, status_kind = p.name, "muted"
         elif has_doi:
             status_text, status_kind = "DOI detectado", "muted"
+        elif image_only:
+            status_text, status_kind = "Sin texto", "image_only"
         else:
             status_text, status_kind = "", ""
 
@@ -1412,6 +1440,7 @@ class Library(QWidget):
             "right_meta": right_meta,
             "missing": not exists,
             "health_severe": health_severe,
+            "image_only": image_only,
         }
 
     def refresh(self, *_, reload_fs: bool = True):

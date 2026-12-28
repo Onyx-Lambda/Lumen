@@ -73,6 +73,9 @@ jobs:
             --hidden-import citas \
             --hidden-import proyectos \
             --hidden-import reportes \
+            --hidden-import index_worker \
+            --hidden-import pdf_engine \
+            --hidden-import pdf_health \
             Lumen.py
           find dist/Lumen -type f \( -iname '*.ttf' -o -iname '*.otf' -o -iname '*.ttc' \) | grep -q . \
             || { echo "ERROR: Las fuentes no quedaron dentro de dist/Lumen"; exit 1; }
@@ -136,6 +139,9 @@ jobs:
             "--hidden-import", "citas",
             "--hidden-import", "proyectos",
             "--hidden-import", "reportes",
+            "--hidden-import", "index_worker",
+            "--hidden-import", "pdf_engine",
+            "--hidden-import", "pdf_health",
             "Lumen.py"
           )
           pyinstaller @pyiArgs

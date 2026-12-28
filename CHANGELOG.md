@@ -7,6 +7,19 @@ Todos los cambios relevantes de **Lumen** se documentan en este archivo. El form
 
 - Seguimiento de pendientes, problemas complejos y el hito `v0.3.0` (soporte para manga): ver [`ROADMAP.md`](ROADMAP.md).
 
+## [0.2.8.0-beta.1] - 2026-12-28
+
+### Añadido
+- Detección automática de capa de texto (`text_status`: `text`, `image_only`, `empty`) con muestreo de páginas en `pdf_engine.py` e `index_worker.py`, columna e índice `idx_books_text_status` en `store.py` y comprobación al abrir en `ui/main_window.py`.
+- Insignia discreta **`IMG`** y estado `Sin texto` en las tarjetas (`ui/card_delegate.py`, `ui/library.py`), además de aviso en el tooltip.
+- Filtro **«Solo imagen»** auto-ocultable con icono `image.svg` y contador en la barra de chips de la biblioteca (`ui/library.py`).
+- Recuadro informativo `#pdfTextStatusBox` con botón **«Aplicar OCR…»** en `BookDetailDialog` (`ui/dialogs.py`), conectado a `run_ocr_path()` compartido con `run_ocr_current()` (`ui/main_window.py`).
+
+### Corregido
+- Restaurada la actualización de `content_hash` en `_flush_index_batch()` (`workers.py`) al reindexar archivos modificados con `rehash_paths`.
+- Reubicados `page_has_images()` y `probe_text_layer()` en `pdf_engine.py` (con `import time`) y reconstruido `index_worker.py` con imports diferidos.
+- Corregidos imports y parámetro `self` en los tests de clasificación de capa de texto en `test/test_index_worker.py`.
+
 ## [0.2.7] - 2026-12-27
 
 ### Añadido

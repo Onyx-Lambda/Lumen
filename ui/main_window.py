@@ -400,6 +400,18 @@ class MainWindow(QMainWindow):
         if not self.doc.is_pdf:
             QMessageBox.information(self, APP, "El OCR solo está disponible para archivos PDF.")
             return
+        self.run_ocr_path(self.path, password=self._pw or None)
+
+    def run_ocr_path(self, src_path: str, password: str | None = None):
+        if not src_path:
+            return
+        src_p = Path(src_path)
+        if not src_p.exists():
+            QMessageBox.warning(self, APP, f"No se encontró el archivo:\n{src_path}")
+            return
+        if src_p.suffix.lower() != ".pdf":
+            QMessageBox.information(self, APP, "El OCR solo está disponible para archivos PDF.")
+            return
         tessdata, langs, err_msg = check_ocr_ready()
         if not tessdata:
             QMessageBox.warning(self, APP, err_msg)
@@ -416,22 +428,28 @@ class MainWindow(QMainWindow):
         if not ok:
             return
 
-        suggested = str(Path(self.path).with_name(Path(self.path).stem + "_ocr.pdf"))
+        suggested = str(src_p.with_name(src_p.stem + "_ocr.pdf"))
         dest, _ = QFileDialog.getSaveFileName(
             self, "Guardar PDF con OCR", suggested, "PDF (*.pdf)"
         )
         if not dest:
             return
-        if Path(dest).resolve() == Path(self.path).resolve():
+        if Path(dest).resolve() == src_p.resolve():
             QMessageBox.warning(self, APP, "Elige un nombre distinto para no sobrescribir el original.")
             return
 
-        src_path = self.path
-        pw = self._pw or None
+        pw = password
+        if pw is None and self.path:
+            try:
+                if Path(self.path).resolve() == src_p.resolve():
+                    pw = self._pw or None
+            except OSError:
+                pass
+        src_str = str(src_p)
 
         def task(emit_cb, cancel_cb):
             return ocr_pdf_to_file(
-                src_path,
+                src_str,
                 dest,
                 lang=lang,
                 dpi=dpi,
@@ -1739,6 +1757,11 @@ class MainWindow(QMainWindow):
             dlg.openEditorRequested.connect(_open_editor_from_dlg)
         if hasattr(dlg, "compileRequested"):
             dlg.compileRequested.connect(self.compile_tex_dialog)
+        if hasattr(dlg, "ocrRequested"):
+            def _ocr_from_dlg(target):
+                dlg.accept()
+                QTimer.singleShot(0, lambda t=target: self.run_ocr_path(t))
+            dlg.ocrRequested.connect(_ocr_from_dlg)
         dlg.exec()
         self.library.rebuild_filters()
         self.library.refresh()
@@ -1749,6 +1772,11 @@ class MainWindow(QMainWindow):
         dlg = BookDetailDialog(self, self.store, self.path)
         dlg.b_read.setText("Seguir leyendo")
         dlg.readRequested.connect(lambda _p: None)
+        if hasattr(dlg, "ocrRequested"):
+            def _ocr_from_dlg(target):
+                dlg.accept()
+                QTimer.singleShot(0, lambda t=target: self.run_ocr_path(t))
+            dlg.ocrRequested.connect(_ocr_from_dlg)
         dlg.exec()
         row = self.store.get(self.path)
         if row:

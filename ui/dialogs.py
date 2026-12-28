@@ -178,6 +178,7 @@ class BookDetailDialog(QDialog):
     readRequested = Signal(str)
     openEditorRequested = Signal(str)
     compileRequested = Signal(str)
+    ocrRequested = Signal(str)
 
     def __init__(self, parent, store: Store, path: str):
         super().__init__(parent)
@@ -347,6 +348,45 @@ class BookDetailDialog(QDialog):
             h_minor.setTextInteractionFlags(Qt.TextSelectableByMouse)
             h_minor.setStyleSheet("font-size: 11px;")
             col2.addWidget(h_minor)
+        t_status = (self.row["text_status"] if "text_status" in row_keys else "") or ""
+        if t_status == "image_only" and str(self.path).lower().endswith(".pdf"):
+            ocr_box = QFrame()
+            ocr_box.setObjectName("pdfTextStatusBox")
+            ocr_box.setStyleSheet(
+                "#pdfTextStatusBox {"
+                " background-color: rgba(232, 168, 56, 28);"
+                " border: 1px solid rgba(232, 168, 56, 120);"
+                " border-left: 3px solid #E8A838;"
+                " border-radius: 6px;"
+                "}"
+            )
+            ob_lay = QVBoxLayout(ocr_box)
+            ob_lay.setContentsMargins(10, 8, 10, 8)
+            ob_lay.setSpacing(4)
+            o_msg = QLabel("PDF de solo imágenes (sin capa de texto)")
+            o_msg.setWordWrap(True)
+            o_msg.setStyleSheet("font-weight: 600; background: transparent; border: none;")
+            ob_lay.addWidget(o_msg)
+            o_hint = QLabel(
+                "No se puede buscar ni subrayar texto hasta aplicar OCR. "
+                "Pulsa «Aplicar OCR…» (o Ctrl+Shift+O al leer) para generar una copia buscable con Tesseract."
+            )
+            o_hint.setObjectName("mutedInfo")
+            o_hint.setWordWrap(True)
+            o_hint.setStyleSheet("font-size: 11px; background: transparent; border: none;")
+            ob_lay.addWidget(o_hint)
+            ocr_btn_row = QHBoxLayout()
+            ocr_btn_row.setContentsMargins(0, 2, 0, 0)
+            b_ocr = QPushButton("Aplicar OCR…")
+            b_ocr.setAutoDefault(False)
+            if not Path(self.path).exists():
+                b_ocr.setEnabled(False)
+                b_ocr.setToolTip("Archivo no encontrado en disco")
+            b_ocr.clicked.connect(lambda _c=False: self.ocrRequested.emit(self.path))
+            ocr_btn_row.addWidget(b_ocr)
+            ocr_btn_row.addStretch(1)
+            ob_lay.addLayout(ocr_btn_row)
+            col2.addWidget(ocr_box)
         top.addLayout(col2, 1)
 
         lay = QVBoxLayout(self)
