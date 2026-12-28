@@ -81,6 +81,8 @@ class BookCardDelegate(QStyledItemDelegate):
         c = self._color_cache.get(key)
         if c is None:
             dark = self._theme != "day"
+            sel_tint = QColor(pal["accent_fg"])
+            sel_tint.setAlpha(38 if QColor(pal["surface"]).lightness() < 128 else 26)
             c = {
                 "bg": QColor(pal["bg"]),
                 "surface": QColor(pal["surface"]),
@@ -92,7 +94,8 @@ class BookCardDelegate(QStyledItemDelegate):
                 "text_muted": QColor(pal["text_muted"]),
                 "tex_bg": QColor(110, 20, 35, 70 if dark else 34),
                 "img_only": QColor("#F2C46D" if dark else "#92400E"),
-                "pen_sel": QPen(QColor(pal["accent_fg"]), 1.6),
+                "sel_tint": sel_tint,
+                "pen_sel": QPen(QColor(pal["accent_fg"]), 2.0),
                 "pen_hov": QPen(QColor(pal["text_muted"]), 1.0),
                 "pen_norm": QPen(QColor(pal["border"]), 1.0),
                 "pen_tex": QPen(QColor(pal["accent"]), 0.9),
@@ -160,8 +163,15 @@ class BookCardDelegate(QStyledItemDelegate):
             bp.setRenderHint(QPainter.Antialiasing, True)
             lw = pw / dpr
             lh = ph / dpr
-            card_r = QRectF(1.0, 1.0, max(1.0, lw - 2.0), max(1.0, lh - 2.0))
+            inset = 1.5 if selected else 1.0
+            card_r = QRectF(inset, inset, max(1.0, lw - inset * 2.0), max(1.0, lh - inset * 2.0))
             bp.setBrush(c["surface_hover"] if (hovered or selected) else c["surface"])
+            bp.setPen(Qt.NoPen)
+            bp.drawRoundedRect(card_r, 10.0, 10.0)
+            if selected:
+                bp.setBrush(c["sel_tint"])
+                bp.drawRoundedRect(card_r, 10.0, 10.0)
+            bp.setBrush(Qt.NoBrush)
             bp.setPen(c["pen_sel"] if selected else (c["pen_hov"] if hovered else c["pen_norm"]))
             bp.drawRoundedRect(card_r, 10.0, 10.0)
             bp.end()

@@ -61,7 +61,11 @@ def make_fallback_cover(path: str, title: str) -> QPixmap:
 
 def _ensure_pdf_cover_file(path: str) -> Path:
     f = COVERS / (hashlib.md5(path.encode()).hexdigest() + ".png")
-    if not f.exists() and Path(path).exists():
+    try:
+        needs_render = f.stat().st_size == 0
+    except OSError:
+        needs_render = True
+    if needs_render and Path(path).exists():
         import logging as _logging, os as _os, tempfile as _tempfile  # [lumen-hardening-4b]
         tmp_cover = None
         doc = None
