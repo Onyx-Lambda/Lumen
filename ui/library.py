@@ -34,7 +34,7 @@ from lumen_core import (
     pending_sort_key,
     summarize_pending,
 )
-from pdf_health import health_message, repair_hint
+from pdf_health import format_repair_command, health_message, repair_hint
 from store import Store, compute_file_hash
 from theme import THEME_NAMES, THEMES, load_icon
 from ui.card_delegate import (
@@ -1894,8 +1894,20 @@ class Library(QWidget):
 
             a_warn_detail = warn_menu.addAction("Ver diagnóstico completo…")
             if h_status == "severe" and exists and ext in PDF_EXTS:
-                a_warn_qpdf = warn_menu.addAction("Copiar comando qpdf (copia reparada)")
-                a_warn_mutool = warn_menu.addAction("Copiar comando mutool (copia reparada)")
+                import shutil
+
+                has_qpdf = shutil.which("qpdf") is not None
+                has_mutool = shutil.which("mutool") is not None
+                a_warn_qpdf = warn_menu.addAction(
+                    "Copiar comando qpdf (copia reparada)"
+                    if has_qpdf
+                    else "Copiar comando qpdf (no instalado en PATH)"
+                )
+                a_warn_mutool = warn_menu.addAction(
+                    "Copiar comando mutool (copia reparada)"
+                    if has_mutool
+                    else "Copiar comando mutool (no instalado en PATH)"
+                )
             if is_img_only and exists:
                 a_warn_ocr = warn_menu.addAction("Abrir para aplicar OCR (Ctrl+Shift+O)")
             m.addSeparator()
@@ -2067,6 +2079,8 @@ class Library(QWidget):
             return
         removed = self.store.batch_remove(paths)
         if removed:
+            for p in paths:
+                self._purge_path_caches(p)
             self.rebuild_filters()
             self.refresh(reload_fs=False)
             win = self.window()
@@ -2090,6 +2104,11 @@ class Library(QWidget):
             if is_pdf and p.exists():
                 hint = repair_hint(h_status, path)
                 if hint:
+                    import shutil
+
+                    missing_tools = [t for t in ("qpdf", "mutool") if shutil.which(t) is None]
+                    if missing_tools:
+                        hint += f"\n(No detectado en PATH: {', '.join(missing_tools)}.)"
                     parts.append(hint)
             if is_img_only:
                 parts.append("Además, no se detectó capa de texto en este PDF (candidato a OCR).")
@@ -2120,17 +2139,17 @@ class Library(QWidget):
             self.detailRequested.emit(path)
 
     def _copy_repair_command(self, path: str, tool: str) -> None:
+        import shutil
         from PySide6.QtWidgets import QApplication
 
-        name = Path(path).name if path else "archivo.pdf"
-        stem = Path(name).stem or "archivo"
-        repaired = f"{stem}_reparado.pdf"
-        cmd = (
-            f'qpdf "{name}" "{repaired}"'
-            if tool == "qpdf"
-            else f'mutool clean "{name}" "{repaired}"'
-        )
+        cmd = format_repair_command(tool, path, full_path=bool(path and Path(path).is_absolute()))
         QApplication.clipboard().setText(cmd)
         win = self.window()
         if hasattr(win, "statusBar"):
-            win.statusBar().showMessage(f"Comando copiado: {cmd}", 4500)
+            installed = shutil.which(tool) is not None
+            msg = (
+                f"Comando copiado: {cmd}"
+                if installed
+                else f"Comando copiado (instala {tool} para ejecutarlo): {cmd}"
+            )
+            win.statusBar().showMessage(msg, 5000)

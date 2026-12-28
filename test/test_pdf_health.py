@@ -3,8 +3,12 @@ from __future__ import annotations
 
 import unittest
 
+import os
+import shlex
+
 from pdf_health import (
     classify_pdf_health,
+    format_repair_command,
     health_message,
     parse_warning_lines,
     repair_hint,
@@ -75,6 +79,68 @@ class TestPdfHealth(unittest.TestCase):
         st_many, det_many = classify_pdf_health(many)
         self.assertEqual(st_many, "minor")
         self.assertIn("adicional(es)", det_many)
+
+
+    def test_epub_benign_font_warnings_stay_minor(self):
+        samples = (
+            "format error: cannot find entry OEBPS/Styles/../Fonts/font00324.ttf\n"
+            "cannot load font-face: ../Fonts/font00324.ttf",
+            "format error: cannot locate font 'styles/XXXXXXXXXXXXXXXX' specified by css\n"
+            "cannot load font-face: styles/XXXXXXXXXXXXXXXX",
+            "format error: No default Layer config\nIgnoring broken Optional Content configuration",
+            "format error: cannot find entry ./fonts/00001.dat\n"
+            "cannot load font-face: fonts/00001.dat",
+        )
+        for sample in samples:
+            status, detail = classify_pdf_health(sample)
+            self.assertEqual(status, "minor", msg=sample)
+            self.assertIn("menores", health_message(status, detail).lower())
+
+        mixed = "format error: cannot find startxref\ncannot load font-face: ../Fonts/a.ttf"
+        st, det = classify_pdf_health(mixed)
+        self.assertEqual(st, "severe")
+        msg = health_message(st, det).lower()
+        self.assertIn("estructura", msg)
+        self.assertNotIn("fuentes", msg)
+
+    def test_real_font_and_structural_errors_stay_severe(self):
+        st_font, det_font = classify_pdf_health("cannot load font 'BrokenFont'")
+        self.assertEqual(st_font, "severe")
+        self.assertIn("fuentes", health_message(st_font, det_font).lower())
+
+        for sample in (
+            "format error: cannot find startxref",
+            "format error: xref generation number missing",
+            "format error: cannot find object in xref (470 0 R)",
+            "code=7: Invalid number of pages",
+            "format error: cannot find entry content/chapter1.dat",
+        ):
+            st, _ = classify_pdf_health(sample)
+            self.assertEqual(st, "severe", msg=sample)
+
+    def test_format_repair_command_safe_quoting(self):
+        for name in (
+            "Daly's Bartender'se Manual.pdf",
+            "Black Clover[Tomo 10].PDF",
+            "doc$(id).pdf",
+        ):
+            cmd = format_repair_command("qpdf", f"/tmp/libros/{name}")
+            self.assertTrue(cmd.startswith("qpdf "))
+            if os.name != "nt":
+                parts = shlex.split(cmd)
+                self.assertEqual(parts[0], "qpdf")
+                self.assertEqual(parts[1], name)
+                self.assertTrue(parts[2].endswith("_reparado.pdf"))
+
+        full_cmd = format_repair_command("mutool", "/tmp/libros/mi libro.pdf", full_path=True)
+        if os.name != "nt":
+            self.assertEqual(
+                shlex.split(full_cmd),
+                ["mutool", "clean", "/tmp/libros/mi libro.pdf", "/tmp/libros/mi libro_reparado.pdf"],
+            )
+
+        with self.assertRaises(ValueError):
+            format_repair_command("otro", "a.pdf")
 
 
 if __name__ == "__main__":

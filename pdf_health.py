@@ -5,7 +5,10 @@ reutilizarse desde workers, diálogos y la vista de biblioteca.
 """
 from __future__ import annotations
 
+import os
 import re
+import shlex
+import subprocess
 from pathlib import Path
 from typing import Iterable
 
@@ -28,11 +31,13 @@ _STRUCTURAL_PATTERNS = (
 _BENIGN_FORMAT_PATTERNS = (
     re.compile(r"cannot locate font\b.*\bspecified by css", re.IGNORECASE),
     re.compile(r"cannot find entry\b.*\.(?:otf|ttf|woff2?|ttc)\b", re.IGNORECASE),
+    re.compile(r"cannot find entry\b.*(?:[/\\]|\s)fonts[/\\][^\s]+\.dat\b", re.IGNORECASE),
+    re.compile(r"cannot load font-face\b", re.IGNORECASE),
     re.compile(r"no default layer config", re.IGNORECASE),
 )
 
 _FONT_CMAP_PATTERNS = (
-    re.compile(r"\b(?:cannot|could not|failed to)\s+(?:find|load|open|parse)\s+(?:cmap|font)\b", re.IGNORECASE),
+    re.compile(r"\b(?:cannot|could not|failed to)\s+(?:find|load|open|parse)\s+(?:cmap|font)\b(?!-face\b)", re.IGNORECASE),
     re.compile(r"\bunknown\s+cmap\b", re.IGNORECASE),
     re.compile(r"\bmissing\s+(?:cmap|tounicode|font)\b", re.IGNORECASE),
     re.compile(r"\binvalid\s+(?:cmap|font)\b", re.IGNORECASE),
@@ -153,15 +158,35 @@ def health_message(status: str, detail: str = "") -> str:
     return ""
 
 
+def _quote_arg(arg: str) -> str:
+    return subprocess.list2cmdline([arg]) if os.name == "nt" else shlex.quote(arg)
+
+
+def format_repair_command(tool: str, path: str = "", *, full_path: bool = False) -> str:
+    """Construye un comando seguro de reparación a copia externa (nunca sobrescribe el original)."""
+    p = Path(path) if path else Path("archivo.pdf")
+    name = p.name or "archivo.pdf"
+    stem = p.stem or "archivo"
+    repaired_name = f"{stem}_reparado.pdf"
+    if full_path and path:
+        src_arg = str(p)
+        dst_arg = str(p.with_name(repaired_name))
+    else:
+        src_arg = name
+        dst_arg = repaired_name
+    if tool == "qpdf":
+        return f"qpdf {_quote_arg(src_arg)} {_quote_arg(dst_arg)}"
+    if tool == "mutool":
+        return f"mutool clean {_quote_arg(src_arg)} {_quote_arg(dst_arg)}"
+    raise ValueError(f"Herramienta no soportada: {tool!r}")
+
+
 def repair_hint(status: str, path: str = "") -> str:
     """Sugerencia opcional para reparar una copia externa (nunca sobrescribe el original)."""
     if status != "severe":
         return ""
-    name = Path(path).name if path else "archivo.pdf"
-    stem = Path(name).stem or "archivo"
-    repaired = f"{stem}_reparado.pdf"
     return (
         "Si notas páginas en blanco o texto faltante, puedes probar a reparar una copia con:\n"
-        f'qpdf "{name}" "{repaired}"\n'
-        f'o mutool clean "{name}" "{repaired}"'
+        f"{format_repair_command('qpdf', path)}\n"
+        f"o {format_repair_command('mutool', path)}"
     )
