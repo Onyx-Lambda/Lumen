@@ -221,3 +221,206 @@ def test_edgeworth_fpp_tikz_uses_lumen_colors_and_two_axes():
     assert "gnuplot" not in tikz.lower()
     assert r"\begin{align*}" in tikz
     assert r"\text{TMT}" in tikz
+
+
+def test_ces_perfect_substitutes_corners_tie_and_near_one():
+    # Esquina en y (alpha/px < (1-alpha)/py)
+    tikz_y = etm.generate_macro(
+        "ces_2d",
+        {"rho": 1.0, "alpha": 0.5, "px": 2.0, "py": 1.5, "income": 18.0},
+    )
+    assert "E^*(0,\\,12)" in tikz_y
+    assert "solución de esquina en (0, 12)" in tikz_y
+    assert r"\sigma=\infty" in tikz_y
+    curve_lines = [ln for ln in tikz_y.splitlines() if "violet" in ln]
+    assert curve_lines and all("smooth" not in ln for ln in curve_lines)
+
+    # Tolerancia cerca de rho = 1 (no debe lanzar ZeroDivisionError por 0**(-eps))
+    tikz_near = etm.generate_macro(
+        "ces_2d",
+        {"rho": 1.0 - 1e-12, "alpha": 0.5, "px": 2.0, "py": 1.5, "income": 18.0},
+    )
+    assert "E^*(0,\\,12)" in tikz_near
+    assert r"\sigma=\infty" in tikz_near
+
+    # Esquina en x (alpha/px > (1-alpha)/py)
+    tikz_x = etm.generate_macro(
+        "ces_2d",
+        {"rho": 1.0, "alpha": 0.7, "px": 2.0, "py": 1.5, "income": 18.0},
+    )
+    assert "E^*(9,\\,0)" in tikz_x
+    assert "solución de esquina en (9, 0)" in tikz_x
+
+    # Empate (infinitos óptimos sobre la recta presupuestaria)
+    tikz_tie = etm.generate_macro(
+        "ces_2d",
+        {"rho": 1.0, "alpha": 0.5, "px": 2.0, "py": 2.0, "income": 16.0},
+    )
+    assert "infinitos óptimos" in tikz_tie
+    assert "E^*(4,\\,4)" in tikz_tie
+
+    # Fórmula simbólica sin exponentes ^1 innecesarios
+    info = etm.describe_macro("ces_2d", {"rho": 1.0, "alpha": 0.4})
+    assert info["is_homogeneous"] is True
+    assert math.isclose(info["homogeneity_degree"], 1.0)
+    assert "sustitutos perfectos" in info["homogeneity_label"]
+    assert "^" not in info["formula_num_latex"]
+    assert "0.4" in info["dx_num_latex"] and "0.6" in info["dy_num_latex"]
+
+
+def test_leontief_eval_regimes_kink_and_validation():
+    assert etm._leontief_eval(1.0, 3.0, 2.0, 1.0, 2.0) == (2.0, 2.0, 0.0)
+    assert etm._leontief_eval(3.0, 2.0, 2.0, 1.0, 2.0) == (2.0, 0.0, 1.0)
+    assert etm._leontief_eval(2.0, 4.0, 2.0, 1.0, 2.0) == (4.0, 0.0, 0.0)  # vértice
+
+    for bad in ((0.0, 1.0, 1.0), (1.0, -1.0, 1.0), (1.0, 1.0, 0.0)):
+        with pytest.raises(ValueError):
+            etm._leontief_eval(1.0, 1.0, *bad)
+
+
+def test_leontief_2d_optimum_ray_constant_shift_and_sampling():
+    info = etm.describe_macro("leontief_2d")
+    assert info["is_homogeneous"] is True
+    assert math.isclose(info["homogeneity_degree"], 1.0)
+    assert r"\min" in info["formula_latex"]
+    assert r"\begin{cases}" in info["dx_latex"]
+    assert r"\begin{cases}" in info["dy_latex"]
+
+    tikz = etm.generate_macro(
+        "leontief_2d",
+        {"A": 1.0, "a": 1.0, "b": 1.5, "px": 2.0, "py": 1.5, "income": 18.0},
+    )
+    assert "E^*(4.24,\\,6.35)" in tikz
+    assert r"\frac{1.5}{1}x" in tikz
+    iso_lines = [ln for ln in tikz.splitlines() if "blue!" in ln]
+    assert iso_lines and all("smooth" not in ln for ln in iso_lines)
+
+    tikz_no_ray = etm.generate_macro("leontief_2d", {"show_ray": False})
+    assert r"\frac{1.5}{1}x" not in tikz_no_ray
+
+    # Óptimo entero exacto en el vértice
+    tikz_int = etm.generate_macro(
+        "leontief_2d",
+        {"A": 2.0, "a": 1.0, "b": 2.0, "px": 2.0, "py": 1.0, "income": 16.0},
+    )
+    assert "E^*(4,\\,8)" in tikz_int
+
+    # Constante aditiva conserva la senda de expansión y el (x*, y*)
+    shift_params = {"extra_term": "+ 5", "px": 2.0, "py": 1.5, "income": 18.0}
+    info_shift = etm.describe_macro("leontief_2d", shift_params)
+    assert info_shift["is_homogeneous"] is False
+    assert "conserva senda" in info_shift["homogeneity_label"]
+    assert "E^*(4.24,\\,6.35)" in etm.generate_macro("leontief_2d", shift_params)
+
+    # Muestreo sin NaNs incluso incluyendo x = 0, y = 0
+    data = etm.sample_for_matplotlib("leontief_2d", grid_n=9, quiver_n=5)
+    assert all(math.isfinite(v) for row in data["Z"] for v in row)
+    assert all(math.isfinite(v) for row in data["U"] for v in row)
+    assert all(math.isfinite(v) for row in data["V"] for v in row)
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("ln", "ln"),
+        ("LOG", "ln"),
+        ("sqrt", "sqrt"),
+        ("raíz", "sqrt"),
+        ("raiz", "sqrt"),
+        ("pow", "pow"),
+        ("potencia", "pow"),
+        ("power", "pow"),
+    ],
+)
+def test_quasilineal_g_kind_aliases(raw, expected):
+    assert etm._normalize_g_kind(raw) == expected
+
+
+@pytest.mark.parametrize("g_kind", ["ln", "sqrt", "pow"])
+def test_quasilineal_eval_matches_finite_differences(g_kind):
+    x, y, A, b, alpha, h = 2.3, 1.9, 4.0, 1.5, 0.25, 1e-6
+    _, gx, gy = etm._quasilineal_eval(x, y, A, b, g_kind, alpha)
+    f_plus = etm._quasilineal_eval(x + h, y, A, b, g_kind, alpha)[0]
+    f_minus = etm._quasilineal_eval(x - h, y, A, b, g_kind, alpha)[0]
+    assert math.isclose(gx, (f_plus - f_minus) / (2 * h), rel_tol=1e-6)
+    assert math.isclose(gy, b, rel_tol=1e-12)
+
+
+def test_quasilineal_eval_boundary_and_validation():
+    assert etm._quasilineal_eval(0.0, 2.0, 4.0, 1.5, "sqrt", 0.5) == (3.0, float("inf"), 1.5)
+    assert etm._quasilineal_eval(0.0, 2.0, 4.0, 1.5, "pow", 0.5) == (3.0, float("inf"), 1.5)
+
+    with pytest.raises(ValueError):
+        etm._quasilineal_eval(0.0, 2.0, 4.0, 1.5, "ln", 0.5)
+    with pytest.raises(ValueError):
+        etm._normalize_g_kind("exp")
+    with pytest.raises(ValueError):
+        etm._quasilineal_eval(1.0, 1.0, 0.0, 1.0, "ln", 0.5)
+    with pytest.raises(ValueError):
+        etm._quasilineal_eval(1.0, 1.0, 1.0, 0.0, "ln", 0.5)
+    for bad_alpha in (0.0, 1.0, 1.2):
+        with pytest.raises(ValueError):
+            etm._quasilineal_eval(1.0, 1.0, 4.0, 1.0, "pow", bad_alpha)
+
+
+def test_quasilineal_2d_interior_corner_and_sampling():
+    info = etm.describe_macro("quasilineal_2d", {"g_kind": "ln"})
+    assert info["is_homogeneous"] is False
+    assert info["homogeneity_degree"] is None
+    assert "cuasilineal" in info["homogeneity_label"]
+
+    # ln: interior vs esquina
+    ql_int = etm.generate_macro(
+        "quasilineal_2d",
+        {"g_kind": "ln", "A": 4.0, "b": 1.0, "px": 2.0, "py": 1.5, "income": 18.0},
+    )
+    assert "E^*(3,\\,8)" in ql_int and "(esquina)" not in ql_int
+    assert r"\text{int}}=3" in ql_int
+
+    ql_corner = etm.generate_macro(
+        "quasilineal_2d",
+        {"g_kind": "ln", "A": 4.0, "b": 1.0, "px": 2.0, "py": 1.5, "income": 4.0},
+    )
+    assert "E^*(2,\\,0)" in ql_corner and "(esquina)" in ql_corner
+    assert "solución de esquina" in ql_corner
+
+    ql_no_path = etm.generate_macro("quasilineal_2d", {"show_income_path": False})
+    assert r"\text{int}" not in ql_no_path
+
+    # sqrt: interior (x*=4, y*=4) vs esquina (x*=3, y*=0)
+    sqrt_int = etm.generate_macro(
+        "quasilineal_2d",
+        {"g_kind": "sqrt", "A": 4.0, "b": 1.0, "px": 2.0, "py": 2.0, "income": 16.0},
+    )
+    assert "E^*(4,\\,4)" in sqrt_int and "(esquina)" not in sqrt_int
+
+    sqrt_corner = etm.generate_macro(
+        "quasilineal_2d",
+        {"g_kind": "sqrt", "A": 4.0, "b": 1.0, "px": 2.0, "py": 2.0, "income": 6.0},
+    )
+    assert "E^*(3,\\,0)" in sqrt_corner and "(esquina)" in sqrt_corner
+
+    # pow (alpha != 0.5): alpha=0.75 -> x_int=1
+    pow_int = etm.generate_macro(
+        "quasilineal_2d",
+        {"g_kind": "pow", "alpha": 0.75, "A": 4.0, "b": 1.0, "px": 3.0, "py": 1.0, "income": 9.0},
+    )
+    assert "E^*(1,\\,6)" in pow_int and "(esquina)" not in pow_int
+
+    pow_corner = etm.generate_macro(
+        "quasilineal_2d",
+        {"g_kind": "pow", "alpha": 0.75, "A": 4.0, "b": 1.0, "px": 3.0, "py": 1.0, "income": 1.5},
+    )
+    assert "E^*(0.5,\\,0)" in pow_corner and "(esquina)" in pow_corner
+
+    # Muestreo para las tres formas con derivada en y constante == b
+    for g_kind in ("ln", "sqrt", "pow"):
+        data = etm.sample_for_matplotlib(
+            "quasilineal_2d",
+            {"g_kind": g_kind, "b": 1.5},
+            grid_n=9,
+            quiver_n=5,
+        )
+        assert all(math.isfinite(v) for row in data["Z"] for v in row)
+        assert all(math.isclose(v, 1.5) for row in data["V"] for v in row)
+        

@@ -852,6 +852,73 @@ def _quad_eval(x: float, y: float, a: float, b: float, c: float, d: float, e: fl
     fx = 2.0 * a * x + c * y + d
     fy = 2.0 * b * y + c * x + e
     return val, fx, fy
+    
+_QUASILINEAL_G_ALIASES = {
+    "ln": "ln",
+    "log": "ln",
+    "sqrt": "sqrt",
+    "raiz": "sqrt",
+    "raíz": "sqrt",
+    "pow": "pow",
+    "potencia": "pow",
+    "power": "pow",
+}
+
+
+def _normalize_g_kind(raw: str | None) -> str:
+    key = str(raw or "ln").strip().lower()
+    if key not in _QUASILINEAL_G_ALIASES:
+        raise ValueError(f"Forma g(x) no soportada: {raw!r}. Usa 'ln', 'sqrt' o 'pow'.")
+    return _QUASILINEAL_G_ALIASES[key]
+
+
+def _leontief_eval(x: float, y: float, A: float, a: float, b: float) -> tuple[float, float, float]:
+    if A <= 0.0 or a <= 0.0 or b <= 0.0:
+        raise ValueError("En Leontief, A, a y b deben ser > 0.")
+    tx = x / a
+    ty = y / b
+    val = A * min(tx, ty)
+    if abs(tx - ty) <= 1e-12 * max(1.0, abs(tx), abs(ty)):
+        return val, 0.0, 0.0  # vértice (no diferenciable); _quiver_table_rows lo omite
+    if tx < ty:
+        return val, A / a, 0.0
+    return val, 0.0, A / b
+
+
+def _quasilineal_g_val(x: float, g_kind: str, alpha: float) -> float:
+    if g_kind == "ln":
+        if x <= 0.0:
+            raise ValueError("ln(x) requiere x > 0.")
+        return math.log(x)
+    if g_kind == "sqrt":
+        if x < 0.0:
+            raise ValueError("sqrt(x) requiere x >= 0.")
+        return math.sqrt(x)
+    if x < 0.0:
+        raise ValueError("x^alpha requiere x >= 0.")
+    return x ** alpha
+
+
+def _quasilineal_eval(
+    x: float,
+    y: float,
+    A: float,
+    b: float,
+    g_kind: str,
+    alpha: float,
+) -> tuple[float, float, float]:
+    if A <= 0.0 or b <= 0.0:
+        raise ValueError("En cuasilineal, A y b deben ser > 0.")
+    if g_kind == "pow" and not (0.0 < alpha < 1.0):
+        raise ValueError("En cuasilineal con potencia, alpha debe estar en (0, 1).")
+    val = A * _quasilineal_g_val(x, g_kind, alpha) + b * y
+    if g_kind == "ln":
+        gx = A / x
+    elif g_kind == "sqrt":
+        gx = float("inf") if x == 0.0 else A / (2.0 * math.sqrt(x))
+    else:
+        gx = float("inf") if x == 0.0 else A * alpha * (x ** (alpha - 1.0))
+    return val, gx, b
 
 
 def _make_full_eval(
@@ -1222,42 +1289,63 @@ def describe_macro(macro_id: str, params: dict[str, Any] | None = None) -> dict[
     elif macro_id.startswith("ces"):
         alpha = _safe_float(p, "alpha", 0.5)
         rho = _safe_float(p, "rho", -0.5)
-        if abs(rho) < 1e-6:
-            cd_p = dict(p)
-            cd_p.update({"A": 1.0, "beta": 1.0 - alpha})
-            info = describe_macro("cobb_douglas_2d", cd_p)
-            info["homogeneity_label"] = info["homogeneity_label"] + " [límite CES ρ → 0]"
-            return info
-        one_ma = 1.0 - alpha
-        inv_rho = 1.0 / rho
-        base_lx = f"\\left[{n.exp_x_sym} {n.var_x}^{{{n.rho_sym}}} + (1-{n.exp_x_sym}) {n.var_y}^{{{n.rho_sym}}}\\right]"
-        fx_sym = f"{base_lx}^{{1/{n.rho_sym}}}{extra_latex}"
-        fx_num = f"\\left[{_fmt(alpha,2)}\\,{n.var_x}^{{{_fmt(rho,2)}}} + {_fmt(one_ma,2)}\\,{n.var_y}^{{{_fmt(rho,2)}}}\\right]^{{{_fmt(inv_rho,2)}}}{extra_latex}"
-        fx_html = f"[{_sym_to_html(n.exp_x_sym)}·{_sym_to_html(n.var_x)}<sup>{_sym_to_html(n.rho_sym)}</sup> + (1-{_sym_to_html(n.exp_x_sym)})·{_sym_to_html(n.var_y)}<sup>{_sym_to_html(n.rho_sym)}</sup>]<sup>1/{_sym_to_html(n.rho_sym)}</sup>{extra_html}"
-        fx_num_html = f"[{_fmt(alpha,2)}·{_sym_to_html(n.var_x)}<sup>{_fmt(rho,2)}</sup> + {_fmt(one_ma,2)}·{_sym_to_html(n.var_y)}<sup>{_fmt(rho,2)}</sup>]<sup>{_fmt(inv_rho,2)}</sup>{extra_html}"
-
-        dx_sym = f"{n.exp_x_sym} {n.var_x}^{{{n.rho_sym}-1}} {base_lx}^{{1/{n.rho_sym}-1}}{d_extra_x_latex}"
-        dy_sym = f"(1-{n.exp_x_sym}) {n.var_y}^{{{n.rho_sym}-1}} {base_lx}^{{1/{n.rho_sym}-1}}{d_extra_y_latex}"
-        dx_num = f"{_fmt(alpha,2)}\\,{n.var_x}^{{{_fmt(rho-1,2)}}} \\left[{_fmt(alpha,2)}\\,{n.var_x}^{{{_fmt(rho,2)}}} + {_fmt(one_ma,2)}\\,{n.var_y}^{{{_fmt(rho,2)}}}\\right]^{{{_fmt(inv_rho-1,2)}}}{d_extra_x_latex}"
-        dy_num = f"{_fmt(one_ma,2)}\\,{n.var_y}^{{{_fmt(rho-1,2)}}} \\left[{_fmt(alpha,2)}\\,{n.var_x}^{{{_fmt(rho,2)}}} + {_fmt(one_ma,2)}\\,{n.var_y}^{{{_fmt(rho,2)}}}\\right]^{{{_fmt(inv_rho-1,2)}}}{d_extra_y_latex}"
-        dx_html = f"{_fmt(alpha,2)}·{_sym_to_html(n.var_x)}<sup>{_fmt(rho-1,2)}</sup>·[…]<sup>{_fmt(inv_rho-1,2)}</sup>{d_extra_x_html}"
-        dy_html = f"{_fmt(one_ma,2)}·{_sym_to_html(n.var_y)}<sup>{_fmt(rho-1,2)}</sup>·[…]<sup>{_fmt(inv_rho-1,2)}</sup>{d_extra_y_html}"
-
-        if extra_ast is None:
-            is_homogeneous = True
-            homogeneity_degree = 1.0
-            homogeneity_label = "Homogénea de grado k = 1 (rendimientos constantes)"
+        if abs(rho - 1.0) <= 1e-9:
+            one_ma = 1.0 - alpha
+            fx_sym = f"{n.exp_x_sym} {n.var_x} + (1-{n.exp_x_sym}) {n.var_y}{extra_latex}"
+            fx_num = f"{_fmt(alpha,2)}\\,{n.var_x} + {_fmt(one_ma,2)}\\,{n.var_y}{extra_latex}"
+            fx_html = f"{_sym_to_html(n.exp_x_sym)}·{_sym_to_html(n.var_x)} + (1-{_sym_to_html(n.exp_x_sym)})·{_sym_to_html(n.var_y)}{extra_html}"
+            fx_num_html = f"{_fmt(alpha,2)}·{_sym_to_html(n.var_x)} + {_fmt(one_ma,2)}·{_sym_to_html(n.var_y)}{extra_html}"
+            dx_sym = f"{n.exp_x_sym}{d_extra_x_latex}"
+            dy_sym = f"(1-{n.exp_x_sym}){d_extra_y_latex}"
+            dx_num = f"{_fmt(alpha,2)}{d_extra_x_latex}"
+            dy_num = f"{_fmt(one_ma,2)}{d_extra_y_latex}"
+            dx_html = f"{_fmt(alpha,2)}{d_extra_x_html}"
+            dy_html = f"{_fmt(one_ma,2)}{d_extra_y_html}"
+            if extra_ast is None:
+                is_homogeneous = True
+                homogeneity_degree = 1.0
+                homogeneity_label = "Homogénea de grado k = 1 (sustitutos perfectos, σ = ∞)"
+            else:
+                eval_fn = _make_full_eval(lambda x, y: _ces_eval(x, y, alpha, 1.0), extra_ast, p, n, extra_vars, depends_xy)
+                ok, hk = _check_homogeneity_numeric(eval_fn, 0.5, 5.5, 0.5, 5.5)
+                is_homogeneous = ok
+                homogeneity_degree = hk
+                homogeneity_label = (
+                    f"Homogénea de grado k ≈ {_fmt(hk, 3)}" if ok and hk is not None
+                    else ("No homogénea (constante aditiva, conserva RMS)" if not depends_xy else "No homogénea (por término extra)")
+                )
         else:
-            eval_fn = _make_full_eval(lambda x, y: _ces_eval(x, y, alpha, rho), extra_ast, p, n, extra_vars, depends_xy)
-            ok, hk = _check_homogeneity_numeric(eval_fn, 0.5, 5.5, 0.5, 5.5)
-            is_homogeneous = ok
-            homogeneity_degree = hk
-            homogeneity_label = (
-                f"Homogénea de grado k ≈ {_fmt(hk, 3)}" if ok and hk is not None
-                else ("No homogénea (constante aditiva, conserva RMS)" if not depends_xy else "No homogénea (por término extra)")
-            )
+            one_ma = 1.0 - alpha
+            inv_rho = 1.0 / rho
+            base_lx = f"\\left[{n.exp_x_sym} {n.var_x}^{{{n.rho_sym}}} + (1-{n.exp_x_sym}) {n.var_y}^{{{n.rho_sym}}}\\right]"
+            fx_sym = f"{base_lx}^{{1/{n.rho_sym}}}{extra_latex}"
+            fx_num = f"\\left[{_fmt(alpha,2)}\\,{n.var_x}^{{{_fmt(rho,2)}}} + {_fmt(one_ma,2)}\\,{n.var_y}^{{{_fmt(rho,2)}}}\\right]^{{{_fmt(inv_rho,2)}}}{extra_latex}"
+            fx_html = f"[{_sym_to_html(n.exp_x_sym)}·{_sym_to_html(n.var_x)}<sup>{_sym_to_html(n.rho_sym)}</sup> + (1-{_sym_to_html(n.exp_x_sym)})·{_sym_to_html(n.var_y)}<sup>{_sym_to_html(n.rho_sym)}</sup>]<sup>1/{_sym_to_html(n.rho_sym)}</sup>{extra_html}"
+            fx_num_html = f"[{_fmt(alpha,2)}·{_sym_to_html(n.var_x)}<sup>{_fmt(rho,2)}</sup> + {_fmt(one_ma,2)}·{_sym_to_html(n.var_y)}<sup>{_fmt(rho,2)}</sup>]<sup>{_fmt(inv_rho,2)}</sup>{extra_html}"
+
+            dx_sym = f"{n.exp_x_sym} {n.var_x}^{{{n.rho_sym}-1}} {base_lx}^{{1/{n.rho_sym}-1}}{d_extra_x_latex}"
+            dy_sym = f"(1-{n.exp_x_sym}) {n.var_y}^{{{n.rho_sym}-1}} {base_lx}^{{1/{n.rho_sym}-1}}{d_extra_y_latex}"
+            dx_num = f"{_fmt(alpha,2)}\\,{n.var_x}^{{{_fmt(rho-1,2)}}} \\left[{_fmt(alpha,2)}\\,{n.var_x}^{{{_fmt(rho,2)}}} + {_fmt(one_ma,2)}\\,{n.var_y}^{{{_fmt(rho,2)}}}\\right]^{{{_fmt(inv_rho-1,2)}}}{d_extra_x_latex}"
+            dy_num = f"{_fmt(one_ma,2)}\\,{n.var_y}^{{{_fmt(rho-1,2)}}} \\left[{_fmt(alpha,2)}\\,{n.var_x}^{{{_fmt(rho,2)}}} + {_fmt(one_ma,2)}\\,{n.var_y}^{{{_fmt(rho,2)}}}\\right]^{{{_fmt(inv_rho-1,2)}}}{d_extra_y_latex}"
+            dx_html = f"{_fmt(alpha,2)}·{_sym_to_html(n.var_x)}<sup>{_fmt(rho-1,2)}</sup>·[…]<sup>{_fmt(inv_rho-1,2)}</sup>{d_extra_x_html}"
+            dy_html = f"{_fmt(one_ma,2)}·{_sym_to_html(n.var_y)}<sup>{_fmt(rho-1,2)}</sup>·[…]<sup>{_fmt(inv_rho-1,2)}</sup>{d_extra_y_html}"
+
+            if extra_ast is None:
+                is_homogeneous = True
+                homogeneity_degree = 1.0
+                homogeneity_label = "Homogénea de grado k = 1 (rendimientos constantes)"
+            else:
+                eval_fn = _make_full_eval(lambda x, y: _ces_eval(x, y, alpha, rho), extra_ast, p, n, extra_vars, depends_xy)
+                ok, hk = _check_homogeneity_numeric(eval_fn, 0.5, 5.5, 0.5, 5.5)
+                is_homogeneous = ok
+                homogeneity_degree = hk
+                homogeneity_label = (
+                    f"Homogénea de grado k ≈ {_fmt(hk, 3)}" if ok and hk is not None
+                    else ("No homogénea (constante aditiva, conserva RMS)" if not depends_xy else "No homogénea (por término extra)")
+                )
 
     elif macro_id.startswith("quadratic"):
+        
         a = _safe_float(p, "a", -1.0)
         b = _safe_float(p, "b", -1.0)
         c = _safe_float(p, "c", 0.4)
@@ -1291,7 +1379,101 @@ def describe_macro(macro_id: str, params: dict[str, Any] | None = None) -> dict[
             is_homogeneous = ok
             homogeneity_degree = hk
             homogeneity_label = f"Homogénea de grado k ≈ {_fmt(hk, 3)}" if ok and hk is not None else "No homogénea"
+        
+    elif macro_id.startswith("leontief"):
+        A = _safe_float(p, "A", 1.0)
+        a = _safe_float(p, "a", 1.0)
+        b = _safe_float(p, "b", 1.5)
+        if A <= 0.0 or a <= 0.0 or b <= 0.0:
+            raise ValueError("En Leontief, A, a y b deben ser > 0.")
+        vx_h, vy_h = _sym_to_html(n.var_x), _sym_to_html(n.var_y)
+        fx_sym = f"{n.scale_sym} \\min\\!\\left(\\frac{{{n.var_x}}}{{a}},\\,\\frac{{{n.var_y}}}{{b}}\\right){extra_latex}"
+        fx_num = f"{_fmt(A,2)}\\,\\min\\!\\left(\\frac{{{n.var_x}}}{{{_fmt(a,2)}}},\\,\\frac{{{n.var_y}}}{{{_fmt(b,2)}}}\\right){extra_latex}"
+        fx_html = f"{_sym_to_html(n.scale_sym)}·min({vx_h}/a, {vy_h}/b){extra_html}"
+        fx_num_html = f"{_fmt(A,2)}·min({vx_h}/{_fmt(a,2)}, {vy_h}/{_fmt(b,2)}){extra_html}"
 
+        dx_sym = (
+            f"\\begin{{cases}} \\frac{{{n.scale_sym}}}{{a}} & {n.var_x}/a < {n.var_y}/b \\\\ "
+            f"0 & {n.var_x}/a > {n.var_y}/b \\end{{cases}}{d_extra_x_latex}"
+        )
+        dy_sym = (
+            f"\\begin{{cases}} 0 & {n.var_x}/a < {n.var_y}/b \\\\ "
+            f"\\frac{{{n.scale_sym}}}{{b}} & {n.var_x}/a > {n.var_y}/b \\end{{cases}}{d_extra_y_latex}"
+        )
+        dx_num = (
+            f"\\begin{{cases}} {_fmt(A / a, 3)} & {n.var_x}/{_fmt(a,2)} < {n.var_y}/{_fmt(b,2)} \\\\ "
+            f"0 & {n.var_x}/{_fmt(a,2)} > {n.var_y}/{_fmt(b,2)} \\end{{cases}}{d_extra_x_latex}"
+        )
+        dy_num = (
+            f"\\begin{{cases}} 0 & {n.var_x}/{_fmt(a,2)} < {n.var_y}/{_fmt(b,2)} \\\\ "
+            f"{_fmt(A / b, 3)} & {n.var_x}/{_fmt(a,2)} > {n.var_y}/{_fmt(b,2)} \\end{{cases}}{d_extra_y_latex}"
+        )
+        dx_html = f"{_fmt(A / a, 3)} (si {vx_h}/{_fmt(a,2)} &lt; {vy_h}/{_fmt(b,2)}), 0 (si &gt;){d_extra_x_html}"
+        dy_html = f"0 (si {vx_h}/{_fmt(a,2)} &lt; {vy_h}/{_fmt(b,2)}), {_fmt(A / b, 3)} (si &gt;){d_extra_y_html}"
+
+        if extra_ast is None:
+            is_homogeneous = True
+            homogeneity_degree = 1.0
+            homogeneity_label = "Homogénea de grado k = 1 (rendimientos constantes; vértice no diferenciable)"
+        else:
+            eval_fn = _make_full_eval(lambda x, y: _leontief_eval(x, y, A, a, b), extra_ast, p, n, extra_vars, depends_xy)
+            ok, hk = _check_homogeneity_numeric(eval_fn, 0.5, 5.5, 0.5, 5.5)
+            is_homogeneous = ok
+            homogeneity_degree = hk
+            homogeneity_label = (
+                f"Homogénea de grado k ≈ {_fmt(hk, 3)}" if ok and hk is not None
+                else ("No homogénea (constante aditiva, conserva senda)" if not depends_xy else "No homogénea (por término extra)")
+            )
+
+    elif macro_id.startswith("quasilineal"):
+        g_kind = _normalize_g_kind(p.get("g_kind", "ln"))
+        A = _safe_float(p, "A", 4.0)
+        b = _safe_float(p, "b", 1.0)
+        alpha = _safe_float(p, "alpha", 0.5)
+        if A <= 0.0 or b <= 0.0:
+            raise ValueError("En cuasilineal, A y b deben ser > 0.")
+        if g_kind == "pow" and not (0.0 < alpha < 1.0):
+            raise ValueError("En cuasilineal con potencia, alpha debe estar en (0, 1).")
+        vx, vy = n.var_x, n.var_y
+        vx_h, vy_h = _sym_to_html(vx), _sym_to_html(vy)
+        sc_h = _sym_to_html(n.scale_sym)
+
+        if g_kind == "ln":
+            g_sym, g_html = f"\\ln({vx})", f"ln({vx_h})"
+            dg_sym, dg_num = f"\\frac{{{n.scale_sym}}}{{{vx}}}", f"\\frac{{{_fmt(A,2)}}}{{{vx}}}"
+            dg_html = f"{_fmt(A,2)}/{vx_h}"
+        elif g_kind == "sqrt":
+            g_sym, g_html = f"\\sqrt{{{vx}}}", f"√({vx_h})"
+            dg_sym, dg_num = f"\\frac{{{n.scale_sym}}}{{2\\sqrt{{{vx}}}}}", f"\\frac{{{_fmt(A / 2.0,3)}}}{{\\sqrt{{{vx}}}}}"
+            dg_html = f"{_fmt(A / 2.0,3)}/√({vx_h})"
+        else:
+            g_sym, g_html = f"{vx}^{{{n.exp_x_sym}}}", f"{vx_h}<sup>{_sym_to_html(n.exp_x_sym)}</sup>"
+            dg_sym = f"{n.exp_x_sym} {n.scale_sym} {vx}^{{{n.exp_x_sym}-1}}"
+            dg_num = f"{_fmt(A * alpha,3)}\\,{vx}^{{{_fmt(alpha - 1.0,2)}}}"
+            dg_html = f"{_fmt(A * alpha,3)}·{vx_h}<sup>{_fmt(alpha - 1.0,2)}</sup>"
+
+        g_num = f"{vx}^{{{_fmt(alpha,2)}}}" if g_kind == "pow" else g_sym
+        g_num_html = f"{vx_h}<sup>{_fmt(alpha,2)}</sup>" if g_kind == "pow" else g_html
+
+        fx_sym = f"{n.scale_sym} {g_sym} + b {vy}{extra_latex}"
+        fx_num = f"{_fmt(A,2)}\\,{g_num} + {_fmt(b,2)}\\,{vy}{extra_latex}"
+        fx_html = f"{sc_h}·{g_html} + b·{vy_h}{extra_html}"
+        fx_num_html = f"{_fmt(A,2)}·{g_num_html} + {_fmt(b,2)}·{vy_h}{extra_html}"
+
+        dx_sym, dx_num, dx_html = dg_sym + d_extra_x_latex, dg_num + d_extra_x_latex, dg_html + d_extra_x_html
+        dy_sym, dy_num, dy_html = f"b{d_extra_y_latex}", f"{_fmt(b,2)}{d_extra_y_latex}", f"{_fmt(b,2)}{d_extra_y_html}"
+
+        if extra_ast is None:
+            is_homogeneous = False
+            homogeneity_degree = None
+            homogeneity_label = f"No homogénea (cuasilineal; RMS independiente de {_sym_to_plain(vy)})"
+        else:
+            eval_fn = _make_full_eval(lambda x, y: _quasilineal_eval(x, y, A, b, g_kind, alpha), extra_ast, p, n, extra_vars, depends_xy)
+            ok, hk = _check_homogeneity_numeric(eval_fn, 0.5, 5.5, 0.5, 5.5)
+            is_homogeneous = ok
+            homogeneity_degree = hk
+            homogeneity_label = f"Homogénea de grado k ≈ {_fmt(hk, 3)}" if ok and hk is not None else "No homogénea"        
+        
     else:
         raw_expr = str(p.get("expr", "A * x^alpha * y^beta")).strip()
         expr_ast = _ast_simplify(_parse_expr_ast(raw_expr))
@@ -1583,7 +1765,6 @@ def generate_cobb_douglas_2d(params: dict[str, Any]) -> str:
         show_budget=show_budget,
     )
 
-
 def generate_ces_2d(params: dict[str, Any]) -> str:
     alpha = _safe_float(params, "alpha", 0.5)
     rho = _safe_float(params, "rho", -0.5)
@@ -1595,9 +1776,13 @@ def generate_ces_2d(params: dict[str, Any]) -> str:
         cd["beta"] = 1.0 - alpha
         return "% Nota: rho ≈ 0 corresponde al caso límite Cobb-Douglas\n" + generate_cobb_douglas_2d(cd)
 
+    is_linear = abs(rho - 1.0) <= 1e-9
+    if is_linear:
+        rho = 1.0
+
     xmin, xmax = max(0.05, _safe_float(params, "xmin", 0.25)), _safe_float(params, "xmax", 10.0)
     ymin, ymax = max(0.05, _safe_float(params, "ymin", 0.25)), _safe_float(params, "ymax", 10.0)
-    info = describe_macro("ces_2d", params)
+    info = describe_macro("ces_2d", {**params, "rho": rho})
     n: Notation = info["notation"]
     extra_ast, extra_vars, depends_xy = _compile_extra(params, n)
     eval_fn = _make_full_eval(lambda x, y: _ces_eval(x, y, alpha, rho), extra_ast, params, n, extra_vars, depends_xy)
@@ -1606,13 +1791,32 @@ def generate_ces_2d(params: dict[str, Any]) -> str:
     px, py, income = _safe_float(params, "px", 2.0), _safe_float(params, "py", 1.5), _safe_float(params, "income", 18.0)
 
     exact_opt: tuple[float, float, float] | None = None
-    if show_budget and not depends_xy and abs(rho - 1.0) > 1e-9:
+    note_prefix = ""
+    if show_budget and not depends_xy:
         if px <= 0 or py <= 0 or income <= 0:
             raise ValueError("Los precios y el presupuesto deben ser > 0.")
-        sigma = 1.0 / (1.0 - rho)
-        ratio = ((alpha / (1.0 - alpha)) * (py / px)) ** sigma
-        y_s = income / (px * ratio + py)
-        x_s = ratio * y_s
+        if is_linear:
+            bang_x = alpha / px
+            bang_y = (1.0 - alpha) / py
+            tol = 1e-9 * max(bang_x, bang_y)
+            if bang_x > bang_y + tol:
+                x_s, y_s = income / px, 0.0
+                note_prefix = f"% Nota: sustitutos perfectos (rho = 1) -> solución de esquina en ({_fmt(x_s,2)}, 0)\n"
+            elif bang_y > bang_x + tol:
+                x_s, y_s = 0.0, income / py
+                note_prefix = f"% Nota: sustitutos perfectos (rho = 1) -> solución de esquina en (0, {_fmt(y_s,2)})\n"
+            else:
+                x_s, y_s = 0.5 * income / px, 0.5 * income / py
+                xmax = max(xmax, (income / px) * 1.05)
+                ymax = max(ymax, (income / py) * 1.05)
+                note_prefix = "% Nota: sustitutos perfectos (rho = 1) con α/(1-α) = p_x/p_y -> infinitos óptimos sobre la recta\n"
+            xmax = max(xmax, x_s * 1.1)
+            ymax = max(ymax, y_s * 1.1)
+        else:
+            sigma = 1.0 / (1.0 - rho)
+            ratio = ((alpha / (1.0 - alpha)) * (py / px)) ** sigma
+            y_s = income / (px * ratio + py)
+            x_s = ratio * y_s
         exact_opt = (x_s, y_s, eval_fn(x_s, y_s)[0])
 
     def analytical_curves(_: list[float]) -> list[str]:
@@ -1623,8 +1827,29 @@ def generate_ces_2d(params: dict[str, Any]) -> str:
             else [2.5 + c_shift, 4.5 + c_shift, 6.5 + c_shift]
         )
         levels = _parse_levels(str(params.get("levels", "")), default_levels)
-        xs_curve = _linspace(xmin, xmax, 100)
         blocks: list[str] = []
+
+        if is_linear:
+            for lvl in levels:
+                base_lvl = lvl - c_shift
+                if base_lvl <= 0:
+                    continue
+                x_lo = max(0.0, (base_lvl - (1.0 - alpha) * ymax) / alpha)
+                x_hi = min(xmax, base_lvl / alpha)
+                if x_hi < x_lo - 1e-12:
+                    continue
+                y_lo = max(0.0, min(ymax, (base_lvl - alpha * x_lo) / (1.0 - alpha)))
+                y_hi = max(0.0, min(ymax, (base_lvl - alpha * x_hi) / (1.0 - alpha)))
+                if math.hypot(x_hi - x_lo, y_hi - y_lo) > 1e-9:
+                    is_opt = exact_opt is not None and abs(lvl - exact_opt[2]) < 1e-3 * max(1.0, abs(exact_opt[2]))
+                    style = "violet!80!black, very thick" if is_opt else "blue!60!violet, thick"
+                    blocks.append(
+                        f"  \\addplot[{style}] coordinates {{({_fmt(x_lo, 3)},{_fmt(y_lo, 3)}) ({_fmt(x_hi, 3)},{_fmt(y_hi, 3)})}};"
+                    )
+                    blocks.append(f"  \\addlegendentry{{${n.fn_name}={_fmt(lvl, 2)}$}}")
+            return blocks
+
+        xs_curve = _linspace(xmin, xmax, 100)
         for lvl in levels:
             base_lvl = lvl - c_shift
             if base_lvl <= 0:
@@ -1645,8 +1870,8 @@ def generate_ces_2d(params: dict[str, Any]) -> str:
                 blocks.append(f"  \\addlegendentry{{${n.fn_name}={_fmt(lvl, 2)}$}}")
         return blocks
 
-    sigma_txt = "\\infty" if abs(rho - 1.0) < 1e-9 else _fmt(1.0 / (1.0 - rho), 2)
-    return _build_2d_plot(
+    sigma_txt = "\\infty" if is_linear else _fmt(1.0 / (1.0 - rho), 2)
+    return note_prefix + _build_2d_plot(
         f"${info['formula_num_latex']}$ ($\\sigma={sigma_txt}$)", info, eval_fn, params,
         xmin=xmin, xmax=xmax, ymin=ymin, ymax=ymax,
         exact_opt=exact_opt,
@@ -1654,6 +1879,200 @@ def generate_ces_2d(params: dict[str, Any]) -> str:
         show_budget=show_budget,
     )
 
+def generate_leontief_2d(params: dict[str, Any]) -> str:
+    A = _safe_float(params, "A", 1.0)
+    a = _safe_float(params, "a", 1.0)
+    b = _safe_float(params, "b", 1.5)
+    if A <= 0.0 or a <= 0.0 or b <= 0.0:
+        raise ValueError("En Leontief, A, a y b deben ser > 0.")
+
+    xmin, xmax = max(0.0, _safe_float(params, "xmin", 0.0)), _safe_float(params, "xmax", 10.0)
+    ymin, ymax = max(0.0, _safe_float(params, "ymin", 0.0)), _safe_float(params, "ymax", 10.0)
+    if xmax <= xmin or ymax <= ymin:
+        raise ValueError("Los límites del dominio deben cumplir xmax > xmin y ymax > ymin.")
+
+    info = describe_macro("leontief_2d", params)
+    n: Notation = info["notation"]
+    extra_ast, extra_vars, depends_xy = _compile_extra(params, n)
+    eval_fn = _make_full_eval(lambda x, y: _leontief_eval(x, y, A, a, b), extra_ast, params, n, extra_vars, depends_xy)
+
+    show_budget = bool(params.get("show_budget", True))
+    show_ray = bool(params.get("show_ray", True))
+    px, py, income = _safe_float(params, "px", 2.0), _safe_float(params, "py", 1.5), _safe_float(params, "income", 18.0)
+
+    exact_opt: tuple[float, float, float] | None = None
+    if show_budget and not depends_xy:
+        if px <= 0 or py <= 0 or income <= 0:
+            raise ValueError("Los precios y el presupuesto deben ser > 0.")
+        denom = a * px + b * py
+        x_s = (a * income) / denom
+        y_s = (b * income) / denom
+        exact_opt = (x_s, y_s, eval_fn(x_s, y_s)[0])
+        xmax = max(xmax, x_s * 1.15)
+        ymax = max(ymax, y_s * 1.15)
+
+    def analytical_curves(_: list[float]) -> list[str]:
+        c_shift = _eval_ast(extra_ast, _build_env(1.0, 1.0, params, n, extra_vars)) if (extra_ast is not None and not depends_xy) else 0.0
+        default_levels = (
+            [0.6 * (exact_opt[2] - c_shift) + c_shift, exact_opt[2], 1.35 * (exact_opt[2] - c_shift) + c_shift]
+            if exact_opt is not None
+            else [2.0 + c_shift, 4.0 + c_shift, 6.0 + c_shift]
+        )
+        levels = _parse_levels(str(params.get("levels", "")), default_levels)
+        blocks: list[str] = []
+
+        if show_ray:
+            x_ray = min(xmax, (a / b) * ymax)
+            y_ray = (b / a) * x_ray
+            blocks.append(
+                f"  \\addplot[lumenAmber, densely dashed, thick] coordinates {{(0,0) ({_fmt(x_ray, 3)},{_fmt(y_ray, 3)})}};"
+            )
+            blocks.append(
+                f"  \\addlegendentry{{${n.var_y}=\\frac{{{_fmt(b,2)}}}{{{_fmt(a,2)}}}{n.var_x}$}}"
+            )
+
+        for lvl in levels:
+            base_lvl = lvl - c_shift
+            if base_lvl <= 0.0:
+                continue
+            xv = (a * base_lvl) / A
+            yv = (b * base_lvl) / A
+            if xv > xmax or yv > ymax:
+                continue
+            is_opt = exact_opt is not None and abs(lvl - exact_opt[2]) < 1e-3 * max(1.0, abs(exact_opt[2]))
+            style = "blue!80!black, very thick" if is_opt else "blue!55!cyan, thick"
+            blocks.append(
+                f"  \\addplot[{style}] coordinates {{({_fmt(xv, 3)},{_fmt(ymax, 3)}) ({_fmt(xv, 3)},{_fmt(yv, 3)}) ({_fmt(xmax, 3)},{_fmt(yv, 3)})}};"
+            )
+            blocks.append(f"  \\addlegendentry{{${n.fn_name}={_fmt(lvl, 2)}$}}")
+        return blocks
+
+    return _build_2d_plot(
+        f"${info['formula_num_latex']}$", info, eval_fn, params,
+        xmin=xmin, xmax=xmax, ymin=ymin, ymax=ymax,
+        exact_opt=exact_opt,
+        use_analytical_curves=analytical_curves if not depends_xy else None,
+        show_budget=show_budget,
+    )
+
+def generate_quasilineal_2d(params: dict[str, Any]) -> str:
+    g_kind = _normalize_g_kind(params.get("g_kind", "ln"))
+    A = _safe_float(params, "A", 4.0)
+    b = _safe_float(params, "b", 1.0)
+    alpha = _safe_float(params, "alpha", 0.5)
+    if A <= 0.0 or b <= 0.0:
+        raise ValueError("En cuasilineal, A y b deben ser > 0.")
+    if g_kind == "pow" and not (0.0 < alpha < 1.0):
+        raise ValueError("En cuasilineal con potencia, alpha debe estar en (0, 1).")
+
+    x_floor = 0.05 if g_kind == "ln" else 0.0
+    xmin = max(x_floor, _safe_float(params, "xmin", x_floor))
+    xmax = _safe_float(params, "xmax", 10.0)
+    ymin = max(0.0, _safe_float(params, "ymin", 0.0))
+    ymax = _safe_float(params, "ymax", 10.0)
+    if xmax <= xmin or ymax <= ymin:
+        raise ValueError("Los límites del dominio deben cumplir xmax > xmin y ymax > ymin.")
+
+    info = describe_macro("quasilineal_2d", {**params, "g_kind": g_kind})
+    n: Notation = info["notation"]
+    extra_ast, extra_vars, depends_xy = _compile_extra(params, n)
+    eval_fn = _make_full_eval(
+        lambda x, y: _quasilineal_eval(x, y, A, b, g_kind, alpha),
+        extra_ast, params, n, extra_vars, depends_xy,
+    )
+
+    show_budget = bool(params.get("show_budget", True))
+    show_income_path = bool(params.get("show_income_path", True))
+    px, py, income = _safe_float(params, "px", 2.0), _safe_float(params, "py", 1.5), _safe_float(params, "income", 18.0)
+
+    exact_opt: tuple[float, float, float] | None = None
+    x_int: float | None = None
+    is_corner = False
+    note_prefix = ""
+    if show_budget and not depends_xy:
+        if px <= 0 or py <= 0 or income <= 0:
+            raise ValueError("Los precios y el presupuesto deben ser > 0.")
+        kappa = (b * px) / (A * py)
+        if g_kind == "ln":
+            x_int = 1.0 / kappa
+        elif g_kind == "sqrt":
+            x_int = 1.0 / (4.0 * kappa * kappa)
+        else:
+            x_int = (alpha / kappa) ** (1.0 / (1.0 - alpha))
+
+        x_max_budget = income / px
+        if x_int <= x_max_budget:
+            x_s = x_int
+            y_s = (income - px * x_int) / py
+        else:
+            x_s = x_max_budget
+            y_s = 0.0
+            is_corner = True
+            note_prefix = (
+                f"% Nota: solución de esquina en ({_fmt(x_s,2)}, 0) porque "
+                f"M/p_x = {_fmt(x_max_budget,2)} < x_int = {_fmt(x_int,2)}\n"
+            )
+        exact_opt = (x_s, y_s, eval_fn(x_s, y_s)[0])
+        xmax = max(xmax, x_s * 1.15)
+        ymax = max(ymax, y_s * 1.15)
+
+    def analytical_curves(_: list[float]) -> list[str]:
+        c_shift = _eval_ast(extra_ast, _build_env(1.0, 1.0, params, n, extra_vars)) if (extra_ast is not None and not depends_xy) else 0.0
+        step = 0.22 * b * (ymax - ymin)
+        if exact_opt is not None:
+            default_levels = [exact_opt[2] - step, exact_opt[2], exact_opt[2] + step]
+        else:
+            x_mid = 0.5 * (xmin + xmax)
+            y_mid = 0.5 * (ymin + ymax)
+            v_mid = A * _quasilineal_g_val(x_mid, g_kind, alpha) + b * y_mid + c_shift
+            default_levels = [v_mid - step, v_mid, v_mid + step]
+        levels = _parse_levels(str(params.get("levels", "")), default_levels)
+
+        # Muestreo cuadrático para suavizar la curvatura cerca de x = 0
+        xs_curve = [xmin + (xmax - xmin) * (t * t) for t in _linspace(0.0, 1.0, 100)]
+        blocks: list[str] = []
+
+        if show_income_path and x_int is not None and xmin <= x_int <= xmax:
+            blocks.append(
+                f"  \\addplot[lumenAmber, densely dashed, thick] coordinates {{({_fmt(x_int, 3)},0) ({_fmt(x_int, 3)},{_fmt(ymax, 3)})}};"
+            )
+            blocks.append(f"  \\addlegendentry{{${n.var_x}_{{\\text{{int}}}}={_fmt(x_int, 2)}$}}")
+
+        for lvl in levels:
+            base_lvl = lvl - c_shift
+            extra_xs: list[float] = []
+            for y_edge in (0.0, ymax):
+                u_ratio = (base_lvl - b * y_edge) / A
+                if g_kind == "ln":
+                    if u_ratio <= math.log(max(xmax, 1.0)):
+                        x_edge = math.exp(u_ratio)
+                        if xmin <= x_edge <= xmax:
+                            extra_xs.append(x_edge)
+                elif u_ratio >= 0.0:
+                    x_edge = (u_ratio * u_ratio) if g_kind == "sqrt" else (u_ratio ** (1.0 / alpha))
+                    if xmin <= x_edge <= xmax:
+                        extra_xs.append(x_edge)
+
+            coords: list[str] = []
+            for x in sorted(set(xs_curve + extra_xs)):
+                y = (base_lvl - A * _quasilineal_g_val(x, g_kind, alpha)) / b
+                if -1e-9 <= y <= ymax + 1e-9 and math.isfinite(y):
+                    coords.append(f"({_fmt(x, 3)},{_fmt(max(0.0, min(ymax, y)), 3)})")
+            if len(coords) >= 2:
+                is_opt = exact_opt is not None and abs(lvl - exact_opt[2]) < 1e-3 * max(1.0, abs(exact_opt[2]))
+                style = "blue!80!black, very thick" if is_opt else "blue!55!cyan, thick"
+                blocks.append(f"  \\addplot[{style}, smooth] coordinates {{{' '.join(coords)}}};")
+                blocks.append(f"  \\addlegendentry{{${n.fn_name}={_fmt(lvl, 2)}$}}")
+        return blocks
+
+    title = f"${info['formula_num_latex']}$" + (" (esquina)" if is_corner else "")
+    return note_prefix + _build_2d_plot(
+        title, info, eval_fn, params,
+        xmin=xmin, xmax=xmax, ymin=ymin, ymax=ymax,
+        exact_opt=exact_opt,
+        use_analytical_curves=analytical_curves if not depends_xy else None,
+        show_budget=show_budget,
+    )
 
 def generate_quadratic_2d(params: dict[str, Any]) -> str:
     a, b, c = _safe_float(params, "a", -1.0), _safe_float(params, "b", -1.0), _safe_float(params, "c", 0.4)
@@ -1713,7 +2132,6 @@ def generate_quadratic_2d(params: dict[str, Any]) -> str:
         crit_point=crit,
         default_normalize=False,
     )
-
 
 def generate_custom_2d(params: dict[str, Any]) -> str:
     xmin, xmax = max(0.05, _safe_float(params, "xmin", 0.25)), _safe_float(params, "xmax", 8.0)
@@ -2765,6 +3183,45 @@ MACROS: tuple[EconMacro, ...] = (
         ),
         generator=generate_edgeworth_fpp_2d,
     ),
+    EconMacro(
+        macro_id="leontief_2d",
+        title="Leontief 2D (Proporciones fijas)",
+        dimension="2D",
+        description="Curvas en L exactas, senda de expansión y óptimo en el vértice.",
+        params=(
+            MacroParam("A", "Escala {scale}", 1.0, "float", 0.05, 100.0),
+            MacroParam("a", "Coef. a (en {vx}/a)", 1.0, "float", 0.05, 100.0),
+            MacroParam("b", "Coef. b (en {vy}/b)", 1.5, "float", 0.05, 100.0),
+            MacroParam("px", "{px} (precio de {vx})", 2.0, "float", 0.05, 1000.0),
+            MacroParam("py", "{py} (precio de {vy})", 1.5, "float", 0.05, 1000.0),
+            MacroParam("income", "{budget} (presupuesto)", 18.0, "float", 0.5, 10000.0),
+            MacroParam("show_budget", "Mostrar recta y óptimo", True, "bool"),
+            MacroParam("show_ray", "Mostrar senda de expansión", True, "bool"),
+            MacroParam("normalize", "Normalizar flechas", True, "bool"),
+            MacroParam("grid_n", "Malla del gradiente", 6, "int", 2, 12),
+        ),
+        generator=generate_leontief_2d,
+    ),
+    EconMacro(
+        macro_id="quasilineal_2d",
+        title="Cuasilineal 2D + Esquinas",
+        dimension="2D",
+        description="Curvas exactas A·g(x) + b·y (ln/sqrt/pow) con detección de óptimo interior o de esquina.",
+        params=(
+            MacroParam("g_kind", "Forma g({vx}) (ln/sqrt/pow)", "ln", "str", help_text="Valores: ln, sqrt o pow"),
+            MacroParam("A", "Peso {scale} de g({vx})", 4.0, "float", 0.05, 100.0),
+            MacroParam("b", "Peso b de {vy}", 1.0, "float", 0.05, 100.0),
+            MacroParam("alpha", "Exponente {exp_x} (solo pow)", 0.5, "float", 0.05, 0.95),
+            MacroParam("px", "{px} (precio de {vx})", 2.0, "float", 0.05, 1000.0),
+            MacroParam("py", "{py} (precio de {vy})", 1.5, "float", 0.05, 1000.0),
+            MacroParam("income", "{budget} (presupuesto)", 18.0, "float", 0.5, 10000.0),
+            MacroParam("show_budget", "Mostrar recta y óptimo", True, "bool"),
+            MacroParam("show_income_path", "Mostrar senda x* constante", True, "bool"),
+            MacroParam("normalize", "Normalizar flechas", True, "bool"),
+            MacroParam("grid_n", "Malla del gradiente", 6, "int", 2, 12),
+        ),
+        generator=generate_quasilineal_2d,
+    ),
 )
 
 MACROS_BY_ID: dict[str, EconMacro] = {m.macro_id: m for m in MACROS}
@@ -2802,6 +3259,127 @@ def sample_for_matplotlib(
     grid_n: int = 25,
     quiver_n: int = 9,
 ) -> dict[str, Any]:
+    if macro_id not in MACROS_BY_ID:
+        raise KeyError(f"Macro desconocida: {macro_id!r}")
+    macro = MACROS_BY_ID[macro_id]
+    p: dict[str, Any] = {pr.key: pr.default for pr in macro.params}
+    if params:
+        p.update(params)
+
+    n = _get_notation(p)
+    if macro_id in _EDGEWORTH_FPP_IDS:
+        d = _compute_edgeworth_fpp_data(p)
+        xs = _linspace(0.02 * d["k_bar"], 0.98 * d["k_bar"], grid_n)
+        ys = _linspace(0.02 * d["l_bar"], 0.98 * d["l_bar"], grid_n)
+        Z = [
+            [_cd_sector(x, y, d["a_x"], d["alpha_x"], d["beta_x"])[0] for x in xs]
+            for y in ys
+        ]
+        qxs = _linspace(0.08 * d["k_bar"], 0.92 * d["k_bar"], quiver_n)
+        qys = _linspace(0.08 * d["l_bar"], 0.92 * d["l_bar"], quiver_n)
+        U, V = [], []
+        for y in qys:
+            ru, rv = [], []
+            for x in qxs:
+                _, gx, gy, _ = _cd_sector(x, y, d["a_x"], d["alpha_x"], d["beta_x"])
+                ru.append(gx)
+                rv.append(gy)
+            U.append(ru)
+            V.append(rv)
+        return {
+            "dimension": "2D",
+            "title": "Caja de Edgeworth + FPP" if macro_id == "edgeworth_fpp_2d" else macro.title,
+            "xlabel": _sym_to_plain(n.var_x),
+            "ylabel": _sym_to_plain(n.var_y),
+            "zlabel": _sym_to_plain(n.fn_name),
+            "xs": xs,
+            "ys": ys,
+            "Z": Z,
+            "qxs": qxs,
+            "qys": qys,
+            "U": U,
+            "V": V,
+            "x0": d["k0"],
+            "y0": d["l0"],
+            "edgeworth": d,
+        }
+    extra_ast, extra_vars, depends_xy = _compile_extra(p, n)
+
+    if macro_id.startswith("cobb_douglas"):
+        A, alpha, beta = _safe_float(p, "A", 1.0), _safe_float(p, "alpha", 0.4), _safe_float(p, "beta", 0.6)
+        base_fn = lambda x, y: _cobb_douglas_eval(x, y, A, alpha, beta)
+        xmin, xmax, ymin, ymax = 0.2, (6.0 if macro.dimension == "3D" else 10.0), 0.2, (6.0 if macro.dimension == "3D" else 10.0)
+    elif macro_id.startswith("ces"):
+        alpha, rho = _safe_float(p, "alpha", 0.5), _safe_float(p, "rho", -0.5)
+        base_fn = lambda x, y: _ces_eval(x, y, alpha, rho)
+        xmin, xmax, ymin, ymax = 0.25, (6.0 if macro.dimension == "3D" else 10.0), 0.25, (6.0 if macro.dimension == "3D" else 10.0)
+    elif macro_id.startswith("quadratic"):
+        a, b, c = _safe_float(p, "a", -1.0), _safe_float(p, "b", -1.0), _safe_float(p, "c", 0.4)
+        d, e = _safe_float(p, "d", 6.0 if macro.dimension == "3D" else 8.0), _safe_float(p, "e", 6.0)
+        base_fn = lambda x, y: _quad_eval(x, y, a, b, c, d, e)
+        xmin, xmax, ymin, ymax = 0.0, (6.0 if macro.dimension == "3D" else 8.0), 0.0, (6.0 if macro.dimension == "3D" else 8.0)
+    elif macro_id.startswith("leontief"):
+        A, a, b = _safe_float(p, "A", 1.0), _safe_float(p, "a", 1.0), _safe_float(p, "b", 1.5)
+        base_fn = lambda x, y: _leontief_eval(x, y, A, a, b)
+        xmin, xmax, ymin, ymax = 0.0, (6.0 if macro.dimension == "3D" else 10.0), 0.0, (6.0 if macro.dimension == "3D" else 10.0)
+    elif macro_id.startswith("quasilineal"):
+        g_kind = _normalize_g_kind(p.get("g_kind", "ln"))
+        A, b, alpha = _safe_float(p, "A", 4.0), _safe_float(p, "b", 1.0), _safe_float(p, "alpha", 0.5)
+        base_fn = lambda x, y: _quasilineal_eval(x, y, A, b, g_kind, alpha)
+        x_lo = 0.05 if g_kind == "ln" else 0.0
+        xmin, xmax, ymin, ymax = x_lo, (6.0 if macro.dimension == "3D" else 10.0), 0.0, (6.0 if macro.dimension == "3D" else 10.0)
+    else:
+        expr_ast = _ast_simplify(_parse_expr_ast(str(p.get("expr", "A * x^alpha * y^beta")).strip()))
+        vx_id, vy_id = _sym_to_ident(n.var_x, "x"), _sym_to_ident(n.var_y, "y")
+        dx_ast = _ast_simplify(_ast_diff(expr_ast, {"x", vx_id}))
+        dy_ast = _ast_simplify(_ast_diff(expr_ast, {"y", vy_id}))
+
+        def base_fn(x: float, y: float) -> tuple[float, float, float]:
+            env = _build_env(x, y, p, n, extra_vars)
+            return (_eval_ast(expr_ast, env), _eval_ast(dx_ast, env), _eval_ast(dy_ast, env))
+
+        xmin, xmax, ymin, ymax = 0.25, (6.0 if macro.dimension == "3D" else 8.0), 0.25, (6.0 if macro.dimension == "3D" else 8.0)
+
+    fn = _make_full_eval(base_fn, extra_ast, p, n, extra_vars, depends_xy)
+    xs, ys = _linspace(xmin, xmax, grid_n), _linspace(ymin, ymax, grid_n)
+    Z = []
+    for y in ys:
+        row = []
+        for x in xs:
+            try:
+                v = fn(x, y)[0]
+                row.append(v if math.isfinite(v) else float("nan"))
+            except (ValueError, ZeroDivisionError, OverflowError):
+                row.append(float("nan"))
+        Z.append(row)
+
+    qxs = _linspace(xmin + 0.08 * (xmax - xmin), xmax - 0.08 * (xmax - xmin), quiver_n)
+    qys = _linspace(ymin + 0.08 * (ymax - ymin), ymax - 0.08 * (ymax - ymin), quiver_n)
+    U, V = [], []
+    for y in qys:
+        ru, rv = [], []
+        for x in qxs:
+            try:
+                _, gx, gy = fn(x, y)
+                ru.append(gx if math.isfinite(gx) else 0.0)
+                rv.append(gy if math.isfinite(gy) else 0.0)
+            except (ValueError, ZeroDivisionError, OverflowError):
+                ru.append(0.0)
+                rv.append(0.0)
+        U.append(ru)
+        V.append(rv)
+
+    return {
+        "dimension": macro.dimension,
+        "title": f"{_sym_to_plain(n.fn_name)}({_sym_to_plain(n.var_x)}, {_sym_to_plain(n.var_y)})",
+        "xlabel": _sym_to_plain(n.var_x),
+        "ylabel": _sym_to_plain(n.var_y),
+        "zlabel": _sym_to_plain(n.fn_name),
+        "xs": xs, "ys": ys, "Z": Z,
+        "qxs": qxs, "qys": qys, "U": U, "V": V,
+        "x0": float(p.get("x0", 0.5 * (xmin + xmax))),
+        "y0": float(p.get("y0", 0.5 * (ymin + ymax))),
+    }
     
     if macro_id not in MACROS_BY_ID:
         raise KeyError(f"Macro desconocida: {macro_id!r}")
