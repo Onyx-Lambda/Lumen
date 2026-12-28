@@ -1000,3 +1000,246 @@ class StudyReviewDialog(QDialog):
             QMessageBox.warning(self, APP, f"No se pudo guardar el archivo:\n{ex}")
             return
         QMessageBox.information(self, APP, f"Anotaciones exportadas en:\n{dest}")
+
+# ────────────────────────── Edición en lote de libros ─────────────────────────
+class BatchEditDialog(QDialog):
+    """Edita metadatos, etiquetas, favorito y categorías de varios libros a la vez."""
+
+    def __init__(self, parent, store, paths: list[str]):
+        super().__init__(parent)
+        from PySide6.QtCore import Qt
+        from PySide6.QtWidgets import (
+            QCheckBox,
+            QComboBox,
+            QDialogButtonBox,
+            QFormLayout,
+            QGroupBox,
+            QHBoxLayout,
+            QLabel,
+            QLineEdit,
+            QListWidget,
+            QListWidgetItem,
+            QTreeWidget,
+            QTreeWidgetItem,
+            QVBoxLayout,
+        )
+
+        self._Qt = Qt
+        self.store = store
+        self.paths = list(dict.fromkeys(p for p in paths if p))
+        self.summary = store.batch_summary(self.paths)
+        total = self.summary["count"]
+        common = self.summary["common"]
+        self._ready = False
+
+        self.setWindowTitle(f"Editar en lote ({len(self.paths)} libros)")
+        self.resize(520, 560)
+
+        root = QVBoxLayout(self)
+        hint = QLabel(
+            f"Editando {total} libro(s). Marca la casilla de un campo para "
+            "sobrescribirlo (déjalo vacío para limpiarlo)."
+        )
+        hint.setWordWrap(True)
+        root.addWidget(hint)
+
+        # --- metadatos comunes ---
+        meta_box = QGroupBox("Metadatos")
+        form = QFormLayout(meta_box)
+        self._meta_fields: dict[str, tuple[QCheckBox, object]] = {}
+
+        def add_line(key: str, label: str, placeholder: str = "") -> None:
+            chk = QCheckBox(label)
+            edit = QLineEdit()
+            if key in common:
+                edit.setText(common[key])
+            elif placeholder:
+                edit.setPlaceholderText(placeholder)
+            else:
+                edit.setPlaceholderText("(valores mixtos)")
+            edit.textEdited.connect(lambda _t, c=chk: c.setChecked(True))
+            row_w = QHBoxLayout()
+            row_w.addWidget(edit, 1)
+            form.addRow(chk, row_w)
+            self._meta_fields[key] = (chk, edit)
+
+        def add_combo(key: str, label: str, items: list[str]) -> None:
+            chk = QCheckBox(label)
+            cmb = QComboBox()
+            cmb.setEditable(True)
+            cmb.addItems(items)
+            if key in common:
+                cmb.setEditText(common[key])
+            else:
+                cmb.setCurrentIndex(-1)
+                cmb.setEditText("")
+                if cmb.lineEdit() is not None:
+                    cmb.lineEdit().setPlaceholderText("(valores mixtos)")
+            cmb.currentTextChanged.connect(
+                lambda _t, c=chk: self._ready and c.setChecked(True)
+            )
+            row_w = QHBoxLayout()
+            row_w.addWidget(cmb, 1)
+            form.addRow(chk, row_w)
+            self._meta_fields[key] = (chk, cmb)
+
+        add_line("author", "Autor")
+        add_combo("subject", "Materia", store.distinct_values("subject"))
+        add_combo("semester", "Semestre", store.distinct_values("semester"))
+        add_line("year", "Año", "ej. 2024")
+        add_line("venue", "Editorial / revista")
+
+        self._fav_combo = QComboBox()
+        self._fav_combo.addItems(["Sin cambios", "Añadir a favoritos", "Quitar de favoritos"])
+        fav_lbl = QLabel(f"Favoritos ({self.summary['fav_count']}/{total})")
+        form.addRow(fav_lbl, self._fav_combo)
+        root.addWidget(meta_box)
+
+        # --- etiquetas ---
+        tags_box = QGroupBox("Etiquetas")
+        tags_lay = QVBoxLayout(tags_box)
+        add_tag_row = QFormLayout()
+        self._tags_add_e = QLineEdit()
+        self._tags_add_e.setPlaceholderText("Separadas por coma (p. ej. economía, repaso)")
+        add_tag_row.addRow("Añadir:", self._tags_add_e)
+        tags_lay.addLayout(add_tag_row)
+
+        self._tags_rm_list = QListWidget()
+        self._tags_rm_list.setMaximumHeight(110)
+        tag_counts = self.summary["tag_counts"]
+        if tag_counts:
+            tags_lay.addWidget(QLabel("Quitar etiquetas existentes (marca las que quieras quitar):"))
+            for tag, cnt in sorted(tag_counts.items(), key=lambda kv: (-kv[1], kv[0].casefold())):
+                it = QListWidgetItem(f"{tag} ({cnt}/{total})")
+                it.setFlags(it.flags() | Qt.ItemIsUserCheckable)
+                it.setCheckState(Qt.Unchecked)
+                it.setData(Qt.UserRole, tag)
+                self._tags_rm_list.addItem(it)
+            tags_lay.addWidget(self._tags_rm_list)
+        else:
+            self._tags_rm_list.setVisible(False)
+            no_tags = QLabel("Ninguno de los libros seleccionados tiene etiquetas.")
+            no_tags.setEnabled(False)
+            tags_lay.addWidget(no_tags)
+        root.addWidget(tags_box)
+
+        # --- categorías (tri-estado) ---
+        self._col_tree: QTreeWidget | None = None
+        self._col_initial: dict[int, Qt.CheckState] = {}
+        cols = store.collections()
+        if cols:
+            col_box = QGroupBox("Categorías (casilla parcial = sin cambios)")
+            col_lay = QVBoxLayout(col_box)
+            tree = QTreeWidget()
+            tree.setHeaderHidden(True)
+            tree.setMaximumHeight(150)
+            col_counts = self.summary["col_counts"]
+            by_parent: dict[int | None, list] = {}
+            for c in cols:
+                by_parent.setdefault(c["parent_id"], []).append(c)
+            added_ids: set[int] = set()
+
+            def populate(parent_widget, parent_id) -> None:
+                for c in by_parent.get(parent_id, []):
+                    cid = int(c["id"])
+                    added_ids.add(cid)
+                    cnt = col_counts.get(cid, 0)
+                    if cnt == 0:
+                        state = Qt.Unchecked
+                    elif total > 0 and cnt == total:
+                        state = Qt.Checked
+                    else:
+                        state = Qt.PartiallyChecked
+                    item = QTreeWidgetItem([c["name"]])
+                    flags = Qt.ItemIsEnabled | Qt.ItemIsSelectable | Qt.ItemIsUserCheckable
+                    if state == Qt.PartiallyChecked:
+                        flags |= Qt.ItemIsUserTristate
+                    item.setFlags(flags)
+                    item.setCheckState(0, state)
+                    item.setData(0, Qt.UserRole, cid)
+                    self._col_initial[cid] = state
+                    if isinstance(parent_widget, QTreeWidget):
+                        parent_widget.addTopLevelItem(item)
+                    else:
+                        parent_widget.addChild(item)
+                    populate(item, cid)
+
+            populate(tree, None)
+            for c in cols:
+                cid = int(c["id"])
+                if cid in added_ids:
+                    continue
+                cnt = col_counts.get(cid, 0)
+                state = Qt.Unchecked if cnt == 0 else (Qt.Checked if total > 0 and cnt == total else Qt.PartiallyChecked)
+                item = QTreeWidgetItem([c["name"]])
+                flags = Qt.ItemIsEnabled | Qt.ItemIsSelectable | Qt.ItemIsUserCheckable
+                if state == Qt.PartiallyChecked:
+                    flags |= Qt.ItemIsUserTristate
+                item.setFlags(flags)
+                item.setCheckState(0, state)
+                item.setData(0, Qt.UserRole, cid)
+                self._col_initial[cid] = state
+                tree.addTopLevelItem(item)
+
+            tree.expandAll()
+            col_lay.addWidget(tree)
+            root.addWidget(col_box)
+            self._col_tree = tree
+
+        btns = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        btns.button(QDialogButtonBox.Ok).setText("Aplicar")
+        btns.button(QDialogButtonBox.Cancel).setText("Cancelar")
+        btns.accepted.connect(self.accept)
+        btns.rejected.connect(self.reject)
+        root.addWidget(btns)
+        self._ready = True
+
+    def result_changes(self) -> dict:
+        """Devuelve kwargs listos para ``Store.batch_update_books``."""
+        Qt = self._Qt
+        meta: dict[str, str] = {}
+        for key, (chk, widget) in self._meta_fields.items():
+            if not chk.isChecked():
+                continue
+            val = widget.currentText().strip() if hasattr(widget, "currentText") else widget.text().strip()
+            meta[key] = val
+
+        tags_add = [t.strip() for t in self._tags_add_e.text().split(",") if t.strip()]
+        tags_remove: list[str] = []
+        for i in range(self._tags_rm_list.count()):
+            it = self._tags_rm_list.item(i)
+            if it.checkState() == Qt.Checked:
+                tag = it.data(Qt.UserRole)
+                if tag:
+                    tags_remove.append(tag)
+
+        fav_idx = self._fav_combo.currentIndex()
+        favorite = True if fav_idx == 1 else (False if fav_idx == 2 else None)
+
+        collections_add: list[int] = []
+        collections_remove: list[int] = []
+        if self._col_tree is not None:
+            def walk(item) -> None:
+                cid = int(item.data(0, Qt.UserRole))
+                cur = item.checkState(0)
+                init = self._col_initial.get(cid)
+                if cur != init:
+                    if cur == Qt.Checked:
+                        collections_add.append(cid)
+                    elif cur == Qt.Unchecked:
+                        collections_remove.append(cid)
+                for j in range(item.childCount()):
+                    walk(item.child(j))
+
+            for k in range(self._col_tree.topLevelItemCount()):
+                walk(self._col_tree.topLevelItem(k))
+
+        return {
+            "meta": meta,
+            "tags_add": tags_add,
+            "tags_remove": tags_remove,
+            "favorite": favorite,
+            "collections_add": collections_add,
+            "collections_remove": collections_remove,
+        }
+

@@ -7,10 +7,10 @@ from collections import OrderedDict
 from pathlib import Path
 
 from PySide6.QtCore import (
-    QAbstractListModel, QEvent, QModelIndex, QSettings,
-    QSize, QTimer, QUrl, Qt, Signal,
+    QAbstractListModel, QEvent, QModelIndex, QObject, QRunnable,
+    QSettings, QSize, QThreadPool, QTimer, QUrl, Qt, Signal,
 )
-from PySide6.QtGui import QColor, QDesktopServices, QIcon, QPainter, QPen, QPixmap
+from PySide6.QtGui import QColor, QDesktopServices, QIcon, QImage, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QButtonGroup, QComboBox,
     QFileDialog, QFrame, QHBoxLayout, QInputDialog,
@@ -23,7 +23,7 @@ from config import (
     APP, BOOK_EXTS, EXTS, PDF_EXTS,
     TEXT_EXTS,
 )
-from covers import make_cover
+from covers import load_cover_qimage, make_cover, make_fallback_cover, make_text_cover
 from icon_loader import load_brand_icon
 from lumen_core import (
     due_label,
@@ -34,7 +34,7 @@ from lumen_core import (
     pending_sort_key,
     summarize_pending,
 )
-from pdf_health import health_message
+from pdf_health import health_message, repair_hint
 from store import Store, compute_file_hash
 from theme import THEME_NAMES, THEMES, load_icon
 from ui.card_delegate import (
@@ -49,6 +49,74 @@ from ui.card_delegate import (
 
 _MAX_COVER_CACHE = 320
 _COVER_BUDGET_S = 0.012  # ~12 ms por tick para mantener scroll fluido
+
+
+class _CoverSignals(QObject):
+    ready = Signal(object)
+
+
+class _CoverTask(QRunnable):
+    """Carga metadatos FS y renderiza/escala la portada fuera del hilo de la UI."""
+
+    def __init__(
+        self,
+        signals: _CoverSignals,
+        path: str,
+        custom: str,
+        title: str,
+        cover_mtime: int,
+        theme: str,
+        need_fs: bool,
+        need_cover: bool,
+        cancel_flag: list[bool],
+    ):
+        super().__init__()
+        self.signals = signals
+        self.path = path
+        self.custom = custom
+        self.title = title
+        self.cover_mtime = cover_mtime
+        self.theme = theme
+        self.need_fs = need_fs
+        self.need_cover = need_cover
+        self.cancel_flag = cancel_flag
+
+    def run(self):
+        if self.cancel_flag[0]:
+            return
+        exists = True
+        has_pdf = False
+        cover_mtime = self.cover_mtime
+        if self.need_fs:
+            p = Path(self.path)
+            try:
+                exists = p.exists()
+                has_pdf = p.with_suffix(".pdf").exists() if (exists and p.suffix.lower() in TEXT_EXTS) else False
+            except OSError:
+                exists = False
+                has_pdf = False
+            try:
+                cover_mtime = Path(self.custom).stat().st_mtime_ns if self.custom else 0
+            except OSError:
+                cover_mtime = 0
+        if self.cancel_flag[0]:
+            return
+        kind = "skip"
+        img: QImage | None = None
+        if self.need_cover:
+            try:
+                kind, img = load_cover_qimage(self.path, self.title, self.custom, 150, 210)
+            except Exception:
+                kind, img = "fallback", None
+        if self.cancel_flag[0]:
+            return
+        try:
+            self.signals.ready.emit((
+                self.path, self.custom, self.title, self.theme,
+                self.need_fs, exists, has_pdf, cover_mtime, kind, img,
+            ))
+        except RuntimeError:
+            pass
 
 
 class _LibraryModel(QAbstractListModel):
@@ -106,7 +174,7 @@ class _LibraryModel(QAbstractListModel):
         meta = self._meta_cache.get(row_idx)
         if meta is None:
             r = self._rows[row_idx]
-            exists, _has_pdf, _mtime = self._lib._fs_info(r["path"], r["custom_cover"] or "")
+            exists, _has_pdf, _mtime = self._lib._fs_info_fast(r["path"], r["custom_cover"] or "")
             meta = self._lib._build_card_meta(r, exists)
             self._meta_cache[row_idx] = meta
         return meta
@@ -115,7 +183,7 @@ class _LibraryModel(QAbstractListModel):
         tip = self._tip_cache.get(row_idx)
         if tip is None:
             r = self._rows[row_idx]
-            exists, _has_pdf, _mtime = self._lib._fs_info(r["path"], r["custom_cover"] or "")
+            exists, _has_pdf, _mtime = self._lib._fs_info_fast(r["path"], r["custom_cover"] or "")
             tip = self._lib._build_tooltip(r, exists)
             self._tip_cache[row_idx] = tip
         return tip
@@ -124,7 +192,7 @@ class _LibraryModel(QAbstractListModel):
         text = self._display_cache.get(row_idx)
         if text is None:
             r = self._rows[row_idx]
-            exists, has_pdf, _mtime = self._lib._fs_info(r["path"], r["custom_cover"] or "")
+            exists, has_pdf, _mtime = self._lib._fs_info_fast(r["path"], r["custom_cover"] or "")
             if not exists:
                 text = r["title"] + "\n(archivo no encontrado)"
             else:
@@ -166,23 +234,30 @@ class _LibraryModel(QAbstractListModel):
         if role == ROLE_COVER:
             return self._lib._get_cover_pixmap(r, with_badge=False)
         if role == Qt.DecorationRole:
-            return QIcon(self._lib._get_cover_pixmap(r, with_badge=True))
+            return self._lib._get_cover_icon(r)
         if role == Qt.DisplayRole:
             return self._get_display(row_idx)
         if role == Qt.ToolTipRole:
             return self._get_tip(row_idx)
         if role == Qt.ForegroundRole:
-            exists, _has_pdf, _mtime = self._lib._fs_info(r["path"], r["custom_cover"] or "")
+            exists, _has_pdf, _mtime = self._lib._fs_info_fast(r["path"], r["custom_cover"] or "")
             if not exists:
                 pal = THEMES.get(self._lib._theme, THEMES["night"])
                 return QColor(pal["text_muted"])
         return None
 
     def notify_cover_ready(self, path: str):
+        self.notify_row_updated(path, [ROLE_COVER, Qt.DecorationRole])
+
+    def notify_row_updated(self, path: str, roles: list[int], invalidate_text: bool = False):
         row_idx = self._row_by_path.get(path, -1)
         if row_idx >= 0:
+            if invalidate_text:
+                self._meta_cache.pop(row_idx, None)
+                self._tip_cache.pop(row_idx, None)
+                self._display_cache.pop(row_idx, None)
             idx = self.index(row_idx, 0)
-            self.dataChanged.emit(idx, idx, [ROLE_COVER, Qt.DecorationRole])
+            self.dataChanged.emit(idx, idx, roles)
 
 
 class Library(QWidget):
@@ -212,13 +287,24 @@ class Library(QWidget):
         self._settings = QSettings("lumen", "lumen")
         self._scaled_covers: OrderedDict[tuple, QPixmap] = OrderedDict()
         self._icon_covers: OrderedDict[tuple, QPixmap] = OrderedDict()
+        self._icon_objs: OrderedDict[tuple, QIcon] = OrderedDict()
         self._placeholders: dict[str, QPixmap] = {}
+        self._placeholder_icons: dict[str, QIcon] = {}
         self._fs_cache: dict[tuple[str, str], tuple[bool, bool, int]] = {}
-        self._cover_queue: list[tuple[str, str, str, int, str]] = []
-        self._cover_queued: set[tuple[str, str, int, str]] = set()
+        self._cover_queue: list[tuple[str, str, str, int, str, bool, bool]] = []
+        self._cover_queued: set[tuple[str, str, str, str]] = set()
+        self._cover_in_flight: set[tuple[str, str, str, str]] = set()
+        self._cover_cancel = [False]
+        self._cover_signals = _CoverSignals(self)
+        self._cover_signals.ready.connect(self._on_cover_ready)
+        self._cover_pool = QThreadPool(self)
+        self._cover_pool.setMaxThreadCount(1)
+        app = QApplication.instance()
+        if app is not None:
+            app.aboutToQuit.connect(self._shutdown_cover_pool)
         self._cover_timer = QTimer(self)
         self._cover_timer.setSingleShot(True)
-        self._cover_timer.setInterval(0)
+        self._cover_timer.setInterval(35)
         self._cover_timer.timeout.connect(self._drain_cover_queue)
 
         self._search_timer = QTimer(self)
@@ -518,6 +604,7 @@ class Library(QWidget):
             ("image_only", "Solo imagen"),
             ("tex", ".tex"),
             ("pending", "Pendientes"),
+            ("warnings", "Con avisos"),
             ("books", "Libros"),
             ("other", "Otros"),
         )
@@ -540,9 +627,11 @@ class Library(QWidget):
             self._type_buttons[key] = btn
             btn.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
             btn.setIconSize(QSize(13, 13))
-            _chip_svg = {"all": "library.svg", "pdf": "file-pdf.svg", "image_only": "image.svg", "tex": "file-tex.svg", "pending": "clock.svg", "books": "book-open.svg", "other": "files.svg"}.get(key)
+            _chip_svg = {"all": "library.svg", "pdf": "file-pdf.svg", "image_only": "image.svg", "tex": "file-tex.svg", "pending": "clock.svg", "warnings": "alert-circle.svg", "books": "book-open.svg", "other": "files.svg"}.get(key)
             if key == "image_only":
                 btn.setToolTip("PDFs sin capa de texto detectada (candidatos a OCR)")
+            elif key == "warnings":
+                btn.setToolTip("Archivos con avisos de lectura o problemas estructurales")
             if _chip_svg:
                 self._icon_btns.append((btn, _chip_svg))
                 btn.setIcon(load_icon(_chip_svg, getattr(self, "_theme", "night")))
@@ -564,7 +653,7 @@ class Library(QWidget):
         self.list.setMovement(QListView.Static)
         self.list.setWordWrap(True)
         self.list.setUniformItemSizes(True)
-        self.list.setSelectionMode(QAbstractItemView.SingleSelection)
+        self.list.setSelectionMode(QAbstractItemView.ExtendedSelection)
         self.list.setContextMenuPolicy(Qt.CustomContextMenu)
         self.list.viewport().setAttribute(Qt.WA_Hover, True)
         self.list.viewport().setMouseTracking(True)
@@ -662,6 +751,10 @@ class Library(QWidget):
         self._fs_cache[key] = info
         return info
 
+    def _fs_info_fast(self, path: str, custom: str) -> tuple[bool, bool, int]:
+        cached = self._fs_cache.get((path, custom))
+        return cached if cached is not None else (True, False, 0)
+
     def _placeholder_pixmap(self) -> QPixmap:
         pm = self._placeholders.get(self._theme)
         if pm is None:
@@ -674,6 +767,13 @@ class Library(QWidget):
             bp.end()
             self._placeholders[self._theme] = pm
         return pm
+
+    def _placeholder_icon(self) -> QIcon:
+        icon = self._placeholder_icons.get(self._theme)
+        if icon is None:
+            icon = QIcon(self._placeholder_pixmap())
+            self._placeholder_icons[self._theme] = icon
+        return icon
 
     @staticmethod
     def _lru_get(cache: OrderedDict, key):
@@ -697,19 +797,35 @@ class Library(QWidget):
             return False
         return self.list.viewport().rect().intersects(self.list.visualRect(idx))
 
+    def _enqueue_cover(
+        self,
+        path: str,
+        custom: str,
+        title: str,
+        cover_mtime: int,
+        need_fs: bool,
+        need_cover: bool,
+    ):
+        qkey = (path, custom, title, self._theme)
+        if qkey in self._cover_queued or qkey in self._cover_in_flight:
+            return
+        self._cover_queued.add(qkey)
+        self._cover_queue.append((path, custom, title, cover_mtime, self._theme, need_fs, need_cover))
+        if not self._cover_timer.isActive() and not self._cover_in_flight:
+            self._cover_timer.start(35)
+
     def _get_cover_pixmap(self, r, with_badge: bool) -> QPixmap:
         path = r["path"]
         custom = r["custom_cover"] or ""
-        _exists, _has_pdf, cover_mtime = self._fs_info(path, custom)
+        cached_fs = self._fs_cache.get((path, custom))
+        cover_mtime = cached_fs[2] if cached_fs is not None else 0
         cache_key = (path, custom, cover_mtime, r["title"])
         pm = self._lru_get(self._scaled_covers, cache_key)
         if pm is None:
-            if cache_key not in self._cover_queued:
-                self._cover_queued.add(cache_key)
-                self._cover_queue.append((path, custom, r["title"], cover_mtime, self._theme))
-                if not self._cover_timer.isActive():
-                    self._cover_timer.start()
+            self._enqueue_cover(path, custom, r["title"], cover_mtime, cached_fs is None, True)
             return self._placeholder_pixmap()
+        if cached_fs is None:
+            self._enqueue_cover(path, custom, r["title"], cover_mtime, True, False)
 
         if not with_badge or not self._is_pending(r):
             return pm
@@ -729,40 +845,128 @@ class Library(QWidget):
             self._lru_put(self._icon_covers, icon_key, badged)
         return badged
 
+    def _get_cover_icon(self, r) -> QIcon:
+        path = r["path"]
+        custom = r["custom_cover"] or ""
+        cached_fs = self._fs_cache.get((path, custom))
+        cover_mtime = cached_fs[2] if cached_fs is not None else 0
+        cache_key = (path, custom, cover_mtime, r["title"])
+        pm_plain = self._lru_get(self._scaled_covers, cache_key)
+        if pm_plain is None:
+            self._enqueue_cover(path, custom, r["title"], cover_mtime, cached_fs is None, True)
+            return self._placeholder_icon()
+        if cached_fs is None:
+            self._enqueue_cover(path, custom, r["title"], cover_mtime, True, False)
+        state = ("overdue" if is_overdue(r["due_date"]) else "task") if self._is_pending(r) else "plain"
+        icon_key = (cache_key, state, self._theme)
+        icon = self._lru_get(self._icon_objs, icon_key)
+        if icon is None:
+            pm = self._get_cover_pixmap(r, with_badge=(state != "plain"))
+            icon = QIcon(pm)
+            self._lru_put(self._icon_objs, icon_key, icon)
+        return icon
+
     def _drain_cover_queue(self):
-        if not self.list.isVisible():
+        if self._cover_cancel[0] or not self.list.isVisible():
             self._cover_queue.clear()
             self._cover_queued.clear()
             return
-        pal = THEMES.get(self._theme, THEMES["night"])
-        border_color = QColor(pal["border"])
-        t0 = time.perf_counter()
+        if self._cover_in_flight:
+            return
+        if len(self._cover_queue) > 300:
+            self._cover_queue = self._cover_queue[-150:]
+            self._cover_queued = {(p, c, t, th) for p, c, t, _m, th, _nf, _nc in self._cover_queue}
 
-        while self._cover_queue and (time.perf_counter() - t0) < _COVER_BUDGET_S:
-            path, custom, title, cover_mtime, queued_theme = self._cover_queue.pop()
-            cache_key = (path, custom, cover_mtime, title)
-            self._cover_queued.discard(cache_key)
+        while self._cover_queue:
+            path, custom, title, cover_mtime, queued_theme, need_fs, need_cover = self._cover_queue.pop()
+            qkey = (path, custom, title, queued_theme)
+            self._cover_queued.discard(qkey)
             if queued_theme != self._theme:
-                continue
-            if cache_key in self._scaled_covers:
                 continue
             row_idx = self._model.row_for_path(path)
             if not self._is_row_visible(row_idx):
                 continue
-            try:
-                raw = make_cover(path, title, custom)
-                scaled = raw.scaled(150, 210, Qt.KeepAspectRatio, Qt.SmoothTransformation)
-                bp = QPainter(scaled)
-                bp.setPen(border_color)
-                bp.drawRect(0, 0, scaled.width() - 1, scaled.height() - 1)
-                bp.end()
-                self._lru_put(self._scaled_covers, cache_key, scaled)
-            except Exception:
-                self._lru_put(self._scaled_covers, cache_key, self._placeholder_pixmap())
-            self._model.notify_cover_ready(path)
+            r = self._model.row_at(row_idx)
+            if r is None or (r["custom_cover"] or "") != custom or r["title"] != title:
+                continue
+            cached_fs = self._fs_cache.get((path, custom))
+            need_fs = cached_fs is None
+            if cached_fs is not None:
+                cover_mtime = cached_fs[2]
+            cache_key = (path, custom, cover_mtime, title)
+            need_cover = cache_key not in self._scaled_covers
+            if not need_fs and not need_cover:
+                continue
+            if qkey in self._cover_in_flight:
+                continue
+            self._cover_in_flight.add(qkey)
+            task = _CoverTask(
+                self._cover_signals, path, custom, title,
+                cover_mtime, queued_theme, need_fs, need_cover, self._cover_cancel,
+            )
+            self._cover_pool.start(task)
+            return
 
-        if self._cover_queue:
-            self._cover_timer.start()
+    def _on_cover_ready(self, payload):
+        path, custom, title, queued_theme, need_fs, exists, has_pdf, cover_mtime, kind, img = payload
+        self._cover_in_flight.discard((path, custom, title, queued_theme))
+        if self._cover_cancel[0]:
+            return
+
+        fs_changed = False
+        if need_fs:
+            old_fs = self._fs_cache.get((path, custom))
+            new_fs = (exists, has_pdf, cover_mtime)
+            self._fs_cache[(path, custom)] = new_fs
+            if new_fs != (old_fs if old_fs is not None else (True, False, 0)):
+                fs_changed = True
+
+        cover_updated = False
+        if queued_theme == self._theme and kind != "skip":
+            cache_key = (path, custom, cover_mtime, title)
+            if cache_key not in self._scaled_covers:
+                if img is not None:
+                    pm = QPixmap.fromImage(img)
+                elif kind == "text":
+                    pm = make_text_cover(path, title).scaled(150, 210, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+                else:
+                    pm = make_fallback_cover(path, title).scaled(150, 210, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+                if not pm.isNull():
+                    pal = THEMES.get(self._theme, THEMES["night"])
+                    bp = QPainter(pm)
+                    bp.setPen(QColor(pal["border"]))
+                    bp.drawRect(0, 0, pm.width() - 1, pm.height() - 1)
+                    bp.end()
+                    self._lru_put(self._scaled_covers, cache_key, pm)
+                else:
+                    self._lru_put(self._scaled_covers, cache_key, self._placeholder_pixmap())
+                cover_updated = True
+
+        if fs_changed and cover_updated:
+            self._model.notify_row_updated(
+                path,
+                [ROLE_COVER, Qt.DecorationRole, ROLE_META, Qt.DisplayRole, Qt.ToolTipRole, Qt.ForegroundRole],
+                invalidate_text=True,
+            )
+        elif fs_changed:
+            self._model.notify_row_updated(
+                path,
+                [ROLE_META, Qt.DisplayRole, Qt.ToolTipRole, Qt.ForegroundRole],
+                invalidate_text=True,
+            )
+        elif cover_updated:
+            self._model.notify_row_updated(path, [ROLE_COVER, Qt.DecorationRole])
+
+        if self._cover_queue and not self._cover_timer.isActive():
+            self._cover_timer.start(0)
+
+    def _shutdown_cover_pool(self):
+        self._cover_cancel[0] = True
+        self._cover_timer.stop()
+        self._cover_queue.clear()
+        self._cover_queued.clear()
+        self._cover_pool.clear()
+        self._cover_pool.waitForDone(1000)
 
     def _purge_path_caches(self, path: str):
         self._fs_cache = {k: v for k, v in self._fs_cache.items() if k[0] != path}
@@ -770,6 +974,8 @@ class Library(QWidget):
             self._scaled_covers.pop(k, None)
         for k in [k for k in self._icon_covers if k[0][0] == path]:
             self._icon_covers.pop(k, None)
+        for k in [k for k in self._icon_objs if k[0][0] == path]:
+            self._icon_objs.pop(k, None)
 
     # --- sidebar colapsable ---
     def is_sidebar_visible(self) -> bool:
@@ -1275,6 +1481,9 @@ class Library(QWidget):
             and (self._row_get(row, "text_status", "") or "") == "image_only"
         )
 
+    def _has_warning(self, row) -> bool:
+        return (self._row_get(row, "health_status", "") or "") in ("minor", "severe")
+
     def _row_matches_type(self, row, tf: str) -> bool:
         if tf == "all":
             return True
@@ -1282,6 +1491,8 @@ class Library(QWidget):
             return self._is_pending(row)
         if tf == "image_only":
             return self._is_image_only(row)
+        if tf == "warnings":
+            return self._has_warning(row)
         return self._row_type_bucket(row) == tf
 
     def _set_type_filter(self, kind: str):
@@ -1298,6 +1509,7 @@ class Library(QWidget):
             "image_only": 0,
             "tex": 0,
             "pending": 0,
+            "warnings": 0,
             "books": 0,
             "other": 0,
         }
@@ -1307,11 +1519,13 @@ class Library(QWidget):
                 counts["pending"] += 1
             if self._is_image_only(r):
                 counts["image_only"] += 1
+            if self._has_warning(r):
+                counts["warnings"] += 1
         for key, label in self._type_labels:
             btn = self._type_buttons.get(key)
             if btn is not None:
                 btn.setText(f"{label} ({counts[key]})")
-                if key in ("books", "other", "image_only"):
+                if key in ("books", "other", "image_only", "warnings"):
                     btn.setVisible(counts[key] > 0 or self._type_filter == key)
 
     def _base_visible_rows(self, all_rows=None):
@@ -1364,7 +1578,7 @@ class Library(QWidget):
         p = Path(path)
         ext = p.suffix.lower()
         is_tex = ext in TEXT_EXTS
-        _ex, has_pdf, _mt = self._fs_info(path, r["custom_cover"] or "") if is_tex else (exists, False, 0)
+        _ex, has_pdf, _mt = self._fs_info_fast(path, r["custom_cover"] or "") if is_tex else (exists, False, 0)
         pct = int(round(float(r["progress"] or 0.0) * 100))
 
         if ext in PDF_EXTS:
@@ -1653,6 +1867,39 @@ class Library(QWidget):
         elif ext not in TEXT_EXTS:
             a_open = m.addAction("Leer")
         _cur_row = self.store.get(path)
+        h_status = (self._row_get(_cur_row, "health_status", "") or "") if _cur_row is not None else ""
+        h_detail = (self._row_get(_cur_row, "health_detail", "") or "") if _cur_row is not None else ""
+        is_img_only = bool(_cur_row is not None and self._is_image_only(_cur_row))
+        a_warn_detail = a_warn_qpdf = a_warn_mutool = a_warn_ocr = None
+        if h_status in ("severe", "minor") or is_img_only:
+            if h_status == "severe":
+                warn_title = "Advertencia del archivo"
+            elif h_status == "minor":
+                warn_title = "Avisos del archivo"
+            else:
+                warn_title = "Aviso: solo imagen (sin texto)"
+            warn_menu = m.addMenu(load_icon("alert-circle.svg", self._theme), warn_title)
+
+            summary = (
+                health_message(h_status, h_detail)
+                if h_status in ("severe", "minor")
+                else "Sin capa de texto detectada (candidato a OCR)."
+            )
+            summary = " ".join(summary.split())
+            if len(summary) > 72:
+                summary = summary[:71].rstrip() + "…"
+            a_warn_summary = warn_menu.addAction(summary)
+            a_warn_summary.setEnabled(False)
+            warn_menu.addSeparator()
+
+            a_warn_detail = warn_menu.addAction("Ver diagnóstico completo…")
+            if h_status == "severe" and exists and ext in PDF_EXTS:
+                a_warn_qpdf = warn_menu.addAction("Copiar comando qpdf (copia reparada)")
+                a_warn_mutool = warn_menu.addAction("Copiar comando mutool (copia reparada)")
+            if is_img_only and exists:
+                a_warn_ocr = warn_menu.addAction("Abrir para aplicar OCR (Ctrl+Shift+O)")
+            m.addSeparator()
+
         _is_fav = bool(_cur_row and self._row_get(_cur_row, "favorite", 0))
         a_fav = m.addAction("Quitar de favoritos" if _is_fav else "Añadir a favoritos")
         a_fav.setIcon(load_icon("star-filled.svg" if _is_fav else "star.svg", self._theme))
@@ -1662,11 +1909,19 @@ class Library(QWidget):
         sm = self.list.selectionModel()
         if sm is not None:
             for sidx in sm.selectedIndexes():
+                if sidx.data(ROLE_IS_ADD_CARD):
+                    continue
                 sp = sidx.data(ROLE_PATH)
                 if sp and sp not in sel_paths:
                     sel_paths.append(sp)
         if path not in sel_paths:
             sel_paths.insert(0, path)
+        a_batch_edit = None
+        if len(sel_paths) > 1:
+            a_batch_edit = m.addAction(
+                load_icon("editor.svg", self._theme),
+                f"Editar en lote ({len(sel_paths)} libros)…",
+            )
         pkg_label = (
             f"Exportar {len(sel_paths)} libros como paquete (.lumenpkg)…"
             if len(sel_paths) > 1
@@ -1675,7 +1930,7 @@ class Library(QWidget):
         a_export_pkg = m.addAction(pkg_label)
 
         cols = self.store.collections()
-        if cols:
+        if cols and len(sel_paths) == 1:
             sub = m.addMenu("Categorías")
             assigned = self.store.book_collection_ids(path)
             by_parent: dict[int | None, list] = {}
@@ -1702,7 +1957,14 @@ class Library(QWidget):
         else:
             a_dir = None
 
-        a_rm = m.addAction("Quitar de la biblioteca")
+        a_rm = a_batch_rm = None
+        if len(sel_paths) > 1:
+            a_batch_rm = m.addAction(
+                load_icon("trash.svg", self._theme),
+                f"Quitar {len(sel_paths)} libros de la biblioteca",
+            )
+        else:
+            a_rm = m.addAction("Quitar de la biblioteca")
         act = m.exec(self.list.viewport().mapToGlobal(pos))
         if act is None:
             return
@@ -1715,6 +1977,18 @@ class Library(QWidget):
             self.refresh(reload_fs=False)
         elif act == a_detail:
             self.detailRequested.emit(path)
+        elif a_warn_detail is not None and act == a_warn_detail:
+            self._show_health_dialog(path, h_status, h_detail, is_img_only)
+        elif a_warn_qpdf is not None and act == a_warn_qpdf:
+            self._copy_repair_command(path, "qpdf")
+        elif a_warn_mutool is not None and act == a_warn_mutool:
+            self._copy_repair_command(path, "mutool")
+        elif a_warn_ocr is not None and act == a_warn_ocr:
+            self.openRequested.emit(path)
+        elif a_batch_edit is not None and act == a_batch_edit:
+            self._batch_edit_books(sel_paths)
+        elif a_batch_rm is not None and act == a_batch_rm:
+            self._batch_remove_books(sel_paths)
         elif act == a_export_pkg:
             self.store.db.commit()
             from ui.package_dialogs import run_export_package_dialog
@@ -1761,3 +2035,102 @@ class Library(QWidget):
             self._purge_path_caches(path)
             self.rebuild_filters()
             self.refresh(reload_fs=False)
+
+    def _batch_edit_books(self, paths: list[str]) -> None:
+        from PySide6.QtWidgets import QDialog
+        from ui.dialogs import BatchEditDialog
+
+        dlg = BatchEditDialog(self, self.store, paths)
+        if dlg.exec() != QDialog.Accepted:
+            return
+        changes = dlg.result_changes()
+        n = self.store.batch_update_books(paths, **changes)
+        if n:
+            self.rebuild_filters()
+            self.refresh(reload_fs=False)
+            win = self.window()
+            if hasattr(win, "statusBar"):
+                win.statusBar().showMessage(f"Metadatos actualizados en {n} libros", 4500)
+
+    def _batch_remove_books(self, paths: list[str]) -> None:
+        from PySide6.QtWidgets import QMessageBox
+
+        n = len(paths)
+        resp = QMessageBox.question(
+            self,
+            "Quitar de la biblioteca",
+            f"¿Quitar {n} libros de la biblioteca?\n\n"
+            "Los archivos en disco no se eliminarán, pero se perderán su progreso, "
+            "marcadores y anotaciones.",
+        )
+        if resp != QMessageBox.Yes:
+            return
+        removed = self.store.batch_remove(paths)
+        if removed:
+            self.rebuild_filters()
+            self.refresh(reload_fs=False)
+            win = self.window()
+            if hasattr(win, "statusBar"):
+                win.statusBar().showMessage(f"{removed} libros quitados de la biblioteca", 4500)
+
+    def _show_health_dialog(
+        self, path: str, h_status: str, h_detail: str, is_img_only: bool
+    ) -> None:
+        from PySide6.QtWidgets import QMessageBox
+
+        p = Path(path)
+        name = p.name or path
+        is_pdf = p.suffix.lower() in PDF_EXTS
+        box = QMessageBox(self)
+        if h_status == "severe":
+            box.setIcon(QMessageBox.Warning)
+            box.setWindowTitle("Advertencia del archivo")
+            box.setText(f"Se detectó un problema en «{name}».")
+            parts = [health_message(h_status, h_detail)]
+            if is_pdf and p.exists():
+                hint = repair_hint(h_status, path)
+                if hint:
+                    parts.append(hint)
+            if is_img_only:
+                parts.append("Además, no se detectó capa de texto en este PDF (candidato a OCR).")
+            box.setInformativeText("\n\n".join(x for x in parts if x))
+        elif h_status == "minor":
+            box.setIcon(QMessageBox.Information)
+            box.setWindowTitle("Avisos del archivo")
+            box.setText(f"Avisos técnicos en «{name}».")
+            parts = [health_message(h_status, h_detail)]
+            if is_img_only:
+                parts.append("No se detectó capa de texto en este PDF (candidato a OCR).")
+            box.setInformativeText("\n\n".join(x for x in parts if x))
+        else:
+            box.setIcon(QMessageBox.Information)
+            box.setWindowTitle("Capa de texto no detectada")
+            box.setText(f"«{name}» parece ser un PDF de solo imagen.")
+            box.setInformativeText(
+                "No se detectó texto seleccionable ni indexable. "
+                "Puedes abrirlo y ejecutar OCR (Ctrl+Shift+O) para generar una capa de texto."
+            )
+
+        if h_detail:
+            box.setDetailedText(h_detail)
+        btn_detail = box.addButton("Editar / detalles…", QMessageBox.ActionRole)
+        box.addButton("Cerrar", QMessageBox.RejectRole)
+        box.exec()
+        if box.clickedButton() is btn_detail:
+            self.detailRequested.emit(path)
+
+    def _copy_repair_command(self, path: str, tool: str) -> None:
+        from PySide6.QtWidgets import QApplication
+
+        name = Path(path).name if path else "archivo.pdf"
+        stem = Path(name).stem or "archivo"
+        repaired = f"{stem}_reparado.pdf"
+        cmd = (
+            f'qpdf "{name}" "{repaired}"'
+            if tool == "qpdf"
+            else f'mutool clean "{name}" "{repaired}"'
+        )
+        QApplication.clipboard().setText(cmd)
+        win = self.window()
+        if hasattr(win, "statusBar"):
+            win.statusBar().showMessage(f"Comando copiado: {cmd}", 4500)

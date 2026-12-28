@@ -522,6 +522,195 @@ class Store:
         )
         self.db.commit()
 
+    def batch_summary(self, paths: list[str]) -> dict:
+        """Resumen de metadatos, etiquetas, favoritos y categorías para edición en lote."""
+        uniq_paths = list(dict.fromkeys(p for p in paths if p))
+        common: dict[str, str] = {}
+        tag_counts: dict[str, int] = {}
+        tag_label: dict[str, str] = {}
+        col_counts: dict[int, int] = {}
+        fav_count = 0
+        fields = ("author", "subject", "semester", "year", "venue")
+        if not uniq_paths:
+            return {
+                "count": 0,
+                "common": common,
+                "tag_counts": {},
+                "col_counts": {},
+                "fav_count": 0,
+            }
+        rows = []
+        chunk = 900
+        for i in range(0, len(uniq_paths), chunk):
+            part = uniq_paths[i:i + chunk]
+            qm = ",".join("?" for _ in part)
+            rows.extend(
+                self.db.execute(
+                    f"SELECT path, author, subject, semester, year, venue, tags, favorite "
+                    f"FROM books WHERE path IN ({qm})",
+                    part,
+                ).fetchall()
+            )
+        total = len(rows)
+        if total:
+            for f in fields:
+                vals = {(r[f] or "") for r in rows}
+                if len(vals) == 1:
+                    common[f] = next(iter(vals))
+            for r in rows:
+                if r["favorite"]:
+                    fav_count += 1
+                seen_cf: set[str] = set()
+                for tok in (r["tags"] or "").split(","):
+                    t = tok.strip()
+                    if not t:
+                        continue
+                    cf = t.casefold()
+                    if cf in seen_cf:
+                        continue
+                    seen_cf.add(cf)
+                    tag_label.setdefault(cf, t)
+                    tag_counts[cf] = tag_counts.get(cf, 0) + 1
+            for i in range(0, len(uniq_paths), chunk):
+                part = uniq_paths[i:i + chunk]
+                qm = ",".join("?" for _ in part)
+                for cr in self.db.execute(
+                    f"SELECT collection_id, COUNT(*) FROM book_collections "
+                    f"WHERE path IN ({qm}) GROUP BY collection_id",
+                    part,
+                ).fetchall():
+                    cid = int(cr[0])
+                    col_counts[cid] = col_counts.get(cid, 0) + int(cr[1])
+        return {
+            "count": total,
+            "common": common,
+            "tag_counts": {tag_label[cf]: cnt for cf, cnt in tag_counts.items()},
+            "col_counts": col_counts,
+            "fav_count": fav_count,
+        }
+
+    def batch_update_books(
+        self,
+        paths: list[str],
+        *,
+        meta: dict | None = None,
+        tags_add: list[str] | None = None,
+        tags_remove: list[str] | None = None,
+        favorite: bool | None = None,
+        collections_add: list[int] | None = None,
+        collections_remove: list[int] | None = None,
+    ) -> int:
+        """Actualiza metadatos, etiquetas, favorito y categorías en una sola transacción."""
+        uniq_paths = list(dict.fromkeys(p for p in paths if p))
+        if not uniq_paths:
+            return 0
+        allowed_meta = {
+            "author", "subject", "semester", "year", "venue",
+            "task_desc", "task_done", "due_date",
+        }
+        clean_meta = {k: v for k, v in (meta or {}).items() if k in allowed_meta}
+        add_tags = [t.strip() for t in (tags_add or []) if t and t.strip()]
+        rm_tags_cf = {t.strip().casefold() for t in (tags_remove or []) if t and t.strip()}
+        c_add = list(dict.fromkeys(int(c) for c in (collections_add or [])))
+        c_rm = list(dict.fromkeys(int(c) for c in (collections_remove or [])))
+
+        if not (clean_meta or add_tags or rm_tags_cf or favorite is not None or c_add or c_rm):
+            return 0
+
+        chunk = 900
+        with self.db:
+            if clean_meta:
+                set_clause = ",".join(f"{k}=?" for k in clean_meta)
+                vals = list(clean_meta.values())
+                for i in range(0, len(uniq_paths), chunk):
+                    part = uniq_paths[i:i + chunk]
+                    qm = ",".join("?" for _ in part)
+                    self.db.execute(
+                        f"UPDATE books SET {set_clause} WHERE path IN ({qm})",
+                        vals + part,
+                    )
+
+            if favorite is not None:
+                fav_val = 1 if favorite else 0
+                for i in range(0, len(uniq_paths), chunk):
+                    part = uniq_paths[i:i + chunk]
+                    qm = ",".join("?" for _ in part)
+                    self.db.execute(
+                        f"UPDATE books SET favorite=? WHERE path IN ({qm})",
+                        [fav_val] + part,
+                    )
+
+            if add_tags or rm_tags_cf:
+                rows = []
+                for i in range(0, len(uniq_paths), chunk):
+                    part = uniq_paths[i:i + chunk]
+                    qm = ",".join("?" for _ in part)
+                    rows.extend(
+                        self.db.execute(
+                            f"SELECT path, tags FROM books WHERE path IN ({qm})",
+                            part,
+                        ).fetchall()
+                    )
+                updates: list[tuple[str, str]] = []
+                for r in rows:
+                    cur_raw = r["tags"] or ""
+                    tokens = [t.strip() for t in cur_raw.split(",") if t.strip()]
+                    kept: list[str] = []
+                    seen_cf: set[str] = set()
+                    for t in tokens:
+                        cf = t.casefold()
+                        if cf in rm_tags_cf or cf in seen_cf:
+                            continue
+                        seen_cf.add(cf)
+                        kept.append(t)
+                    for t in add_tags:
+                        cf = t.casefold()
+                        if cf not in seen_cf:
+                            seen_cf.add(cf)
+                            kept.append(t)
+                    new_raw = ", ".join(kept)
+                    if new_raw != cur_raw:
+                        updates.append((new_raw, r["path"]))
+                if updates:
+                    self.db.executemany(
+                        "UPDATE books SET tags=? WHERE path=?", updates
+                    )
+
+            if c_rm:
+                for cid in c_rm:
+                    for i in range(0, len(uniq_paths), chunk):
+                        part = uniq_paths[i:i + chunk]
+                        qm = ",".join("?" for _ in part)
+                        self.db.execute(
+                            f"DELETE FROM book_collections WHERE collection_id=? AND path IN ({qm})",
+                            [cid] + part,
+                        )
+
+            if c_add:
+                pairs = [(p, cid) for cid in c_add for p in uniq_paths]
+                self.db.executemany(
+                    "INSERT OR IGNORE INTO book_collections(path, collection_id) VALUES(?, ?)",
+                    pairs,
+                )
+
+        return len(uniq_paths)
+
+    def batch_remove(self, paths: list[str]) -> int:
+        """Elimina varios libros de la biblioteca en una sola transacción (no borra archivos en disco)."""
+        uniq_paths = list(dict.fromkeys(p for p in paths if p))
+        if not uniq_paths:
+            return 0
+        chunk = 900
+        with self.db:
+            for i in range(0, len(uniq_paths), chunk):
+                part = uniq_paths[i:i + chunk]
+                qm = ",".join("?" for _ in part)
+                for tbl in ("books", "bookmarks", "book_collections", "annotations"):
+                    self.db.execute(f"DELETE FROM {tbl} WHERE path IN ({qm})", part)
+            for p in uniq_paths:
+                Store._delete_pages_conn(self.db, self.fts, p)
+        return len(uniq_paths)
+
     def set_progress(self, path, frac):
         self.db.execute("UPDATE books SET progress=? WHERE path=?", (frac, path))
         self.db.commit()

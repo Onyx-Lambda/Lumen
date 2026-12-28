@@ -15,43 +15,53 @@ from paths import COVERS
 
 MAX_COVER_BYTES = 5_000_000
 
-def make_cover(path: str, title: str, custom_cover: str = "") -> QPixmap:
-    if custom_cover and Path(custom_cover).exists():
-        pm = QPixmap(custom_cover)
-        if not pm.isNull():
-            return pm
+def make_text_cover(path: str, title: str) -> QPixmap:
     ext = Path(path).suffix.lower()
-    from config import TEXT_EXTS
-    if ext in TEXT_EXTS:
-        pm = QPixmap(300, 420)
-        pm.fill(QColor("#1E2228"))
-        p = QPainter(pm)
-        # Franja lateral burdeos Lumen
-        p.fillRect(0, 0, 12, 420, QColor("#6E1423"))
-        # Líneas sutiles estilo documento de código
-        line_col = QColor(244, 241, 234, 24)
-        for i, w in enumerate((190, 150, 210, 120)):
-            p.fillRect(32, 82 + i * 16, w, 5, line_col)
-        # Etiqueta superior (TEX / MD)
-        badge = ext.lstrip(".").upper() or "TXT"
-        p.fillRect(32, 30, 68, 28, QColor("#6E1423"))
-        p.setPen(QColor("#F4F1EA"))
-        p.setFont(QFont("sans", 11, QFont.Bold))
-        p.drawText(32, 30, 68, 28, Qt.AlignCenter, badge)
-        # Título
-        p.setPen(QColor("#F4F1EA"))
-        p.setFont(QFont("sans", 19, QFont.Bold))
-        p.drawText(pm.rect().adjusted(30, 150, -24, -66),
-                   Qt.AlignLeft | Qt.AlignVCenter | Qt.TextWordWrap, title)
-        # Nombre de archivo al pie
-        p.setPen(QColor("#A8A39B"))
-        p.setFont(QFont("monospace", 9))
-        p.drawText(pm.rect().adjusted(30, 368, -20, -18),
-                   Qt.AlignLeft | Qt.AlignVCenter, Path(path).name[:30])
-        p.end()
-        return pm
+    pm = QPixmap(300, 420)
+    pm.fill(QColor("#1E2228"))
+    p = QPainter(pm)
+    # Franja lateral burdeos Lumen
+    p.fillRect(0, 0, 12, 420, QColor("#6E1423"))
+    # Líneas sutiles estilo documento de código
+    line_col = QColor(244, 241, 234, 24)
+    for i, w in enumerate((190, 150, 210, 120)):
+        p.fillRect(32, 82 + i * 16, w, 5, line_col)
+    # Etiqueta superior (TEX / MD)
+    badge = ext.lstrip(".").upper() or "TXT"
+    p.fillRect(32, 30, 68, 28, QColor("#6E1423"))
+    p.setPen(QColor("#F4F1EA"))
+    p.setFont(QFont("sans", 11, QFont.Bold))
+    p.drawText(32, 30, 68, 28, Qt.AlignCenter, badge)
+    # Título
+    p.setPen(QColor("#F4F1EA"))
+    p.setFont(QFont("sans", 19, QFont.Bold))
+    p.drawText(pm.rect().adjusted(30, 150, -24, -66),
+               Qt.AlignLeft | Qt.AlignVCenter | Qt.TextWordWrap, title)
+    # Nombre de archivo al pie
+    p.setPen(QColor("#A8A39B"))
+    p.setFont(QFont("monospace", 9))
+    p.drawText(pm.rect().adjusted(30, 368, -20, -18),
+               Qt.AlignLeft | Qt.AlignVCenter, Path(path).name[:30])
+    p.end()
+    return pm
+
+
+def make_fallback_cover(path: str, title: str) -> QPixmap:
+    pm = QPixmap(300, 420)
+    hue = int(hashlib.md5(path.encode()).hexdigest()[:2], 16) * 360 // 255
+    pm.fill(QColor.fromHsl(hue, 90, 70))
+    p = QPainter(pm)
+    p.setPen(QColor("white"))
+    p.setFont(QFont("sans", 22, QFont.Bold))
+    p.drawText(pm.rect().adjusted(20, 20, -20, -20),
+               Qt.AlignCenter | Qt.TextWordWrap, title)
+    p.end()
+    return pm
+
+
+def _ensure_pdf_cover_file(path: str) -> Path:
     f = COVERS / (hashlib.md5(path.encode()).hexdigest() + ".png")
-    if not f.exists():
+    if not f.exists() and Path(path).exists():
         import logging as _logging, os as _os, tempfile as _tempfile  # [lumen-hardening-4b]
         tmp_cover = None
         doc = None
@@ -77,20 +87,48 @@ def make_cover(path: str, title: str, custom_cover: str = "") -> QPixmap:
                     tmp_cover.unlink(missing_ok=True)
                 except OSError:
                     pass
+    return f
+
+
+def load_cover_qimage(
+    path: str,
+    title: str,
+    custom_cover: str = "",
+    target_w: int = 150,
+    target_h: int = 210,
+) -> tuple[str, QImage | None]:
+    """Versión segura para hilos: devuelve ('image', QImage) o ('text'|'fallback', None)."""
+    if custom_cover and Path(custom_cover).exists():
+        img = QImage(custom_cover)
+        if not img.isNull():
+            return "image", img.scaled(target_w, target_h, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+    ext = Path(path).suffix.lower()
+    from config import TEXT_EXTS
+    if ext in TEXT_EXTS:
+        return "text", None
+    f = _ensure_pdf_cover_file(path)
+    if f.exists():
+        img = QImage(str(f))
+        if not img.isNull():
+            return "image", img.scaled(target_w, target_h, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+    return "fallback", None
+
+
+def make_cover(path: str, title: str, custom_cover: str = "") -> QPixmap:
+    if custom_cover and Path(custom_cover).exists():
+        pm = QPixmap(custom_cover)
+        if not pm.isNull():
+            return pm
+    ext = Path(path).suffix.lower()
+    from config import TEXT_EXTS
+    if ext in TEXT_EXTS:
+        return make_text_cover(path, title)
+    f = _ensure_pdf_cover_file(path)
     if f.exists():
         pm = QPixmap(str(f))
         if not pm.isNull():
             return pm
-    pm = QPixmap(300, 420)
-    hue = int(hashlib.md5(path.encode()).hexdigest()[:2], 16) * 360 // 255
-    pm.fill(QColor.fromHsl(hue, 90, 70))
-    p = QPainter(pm)
-    p.setPen(QColor("white"))
-    p.setFont(QFont("sans", 22, QFont.Bold))
-    p.drawText(pm.rect().adjusted(20, 20, -20, -20),
-               Qt.AlignCenter | Qt.TextWordWrap, title)
-    p.end()
-    return pm
+    return make_fallback_cover(path, title)
 
 def detect_identifier_in_doc(path: str, max_pages: int = 4) -> str:
     """Busca el primer DOI, o ISBN con dígito de control válido, en las primeras páginas."""

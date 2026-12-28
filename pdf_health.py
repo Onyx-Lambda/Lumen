@@ -21,7 +21,14 @@ _STRUCTURAL_PATTERNS = (
     re.compile(r"\b(?:corrupt|damaged|truncated)\b", re.IGNORECASE),
     re.compile(r"\bno objects found\b", re.IGNORECASE),
     re.compile(r"\bpage\s+\d+\s+not found\b", re.IGNORECASE),
+    re.compile(r"\binvalid number of pages\b", re.IGNORECASE),
     re.compile(r"\bformat error\b", re.IGNORECASE),
+)
+
+_BENIGN_FORMAT_PATTERNS = (
+    re.compile(r"cannot locate font\b.*\bspecified by css", re.IGNORECASE),
+    re.compile(r"cannot find entry\b.*\.(?:otf|ttf|woff2?|ttc)\b", re.IGNORECASE),
+    re.compile(r"no default layer config", re.IGNORECASE),
 )
 
 _FONT_CMAP_PATTERNS = (
@@ -61,6 +68,12 @@ def _matches_any(line: str, patterns: tuple[re.Pattern[str], ...]) -> bool:
     return any(p.search(line) for p in patterns)
 
 
+def _is_severe_line(line: str) -> bool:
+    if _matches_any(line, _BENIGN_FORMAT_PATTERNS):
+        return False
+    return _matches_any(line, _STRUCTURAL_PATTERNS) or _matches_any(line, _FONT_CMAP_PATTERNS)
+
+
 def _format_detail(lines: list[str]) -> str:
     if not lines:
         return ""
@@ -93,10 +106,7 @@ def classify_pdf_health(
         return ("severe", _format_detail([f"No se pudo abrir el archivo: {err}"]))
 
     lines = parse_warning_lines(warnings)
-    severe_lines = [
-        ln for ln in lines
-        if _matches_any(ln, _STRUCTURAL_PATTERNS) or _matches_any(ln, _FONT_CMAP_PATTERNS)
-    ]
+    severe_lines = [ln for ln in lines if _is_severe_line(ln)]
     minor_lines = [ln for ln in lines if ln not in severe_lines]
 
     if page_errors > 0 or severe_lines:
@@ -118,7 +128,7 @@ def health_message(status: str, detail: str = "") -> str:
     if status == "severe":
         lines = parse_warning_lines(detail)
         has_structural = any(
-            _matches_any(ln, _STRUCTURAL_PATTERNS)
+            (not _matches_any(ln, _BENIGN_FORMAT_PATTERNS) and _matches_any(ln, _STRUCTURAL_PATTERNS))
             or ln.startswith("No se pudo abrir el archivo:")
             or ln.startswith("Falló la lectura de ")
             for ln in lines

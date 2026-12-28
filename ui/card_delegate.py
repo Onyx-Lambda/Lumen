@@ -67,10 +67,146 @@ class BookCardDelegate(QStyledItemDelegate):
     def _palette(self) -> dict:
         return _LUMEN_THEMES.get(self._theme, _LUMEN_THEMES["night"])
 
+    def _ensure_perf_caches(self):
+        if not hasattr(self, "_rounded_covers"):
+            from collections import OrderedDict
+            self._rounded_covers = OrderedDict()
+            self._elide_cache = OrderedDict()
+            self._bg_cache = {}
+            self._font_cache = {}
+            self._color_cache = {}
+
+    def _get_colors(self, pal: dict) -> dict:
+        key = (self._theme, pal["bg"], pal["surface"], pal["surface_hover"], pal["border"], pal["accent"], pal["accent_fg"], pal["text"], pal["text_muted"])
+        c = self._color_cache.get(key)
+        if c is None:
+            dark = self._theme != "day"
+            c = {
+                "bg": QColor(pal["bg"]),
+                "surface": QColor(pal["surface"]),
+                "surface_hover": QColor(pal["surface_hover"]),
+                "border": QColor(pal["border"]),
+                "accent": QColor(pal["accent"]),
+                "accent_fg": QColor(pal["accent_fg"]),
+                "text": QColor(pal["text"]),
+                "text_muted": QColor(pal["text_muted"]),
+                "tex_bg": QColor(110, 20, 35, 70 if dark else 34),
+                "img_only": QColor("#F2C46D" if dark else "#92400E"),
+                "pen_sel": QPen(QColor(pal["accent_fg"]), 1.6),
+                "pen_hov": QPen(QColor(pal["text_muted"]), 1.0),
+                "pen_norm": QPen(QColor(pal["border"]), 1.0),
+                "pen_tex": QPen(QColor(pal["accent"]), 0.9),
+                "pen_badge": QPen(QColor(pal["border"]), 0.9),
+            }
+            if len(self._color_cache) > 8:
+                self._color_cache.clear()
+            self._color_cache[key] = c
+        return c
+
+    def _get_fonts(self, base_font: QFont) -> dict:
+        fam = base_font.family()
+        f = self._font_cache.get(fam)
+        if f is None:
+            f_badge = QFont(base_font)
+            f_badge.setPixelSize(10)
+            f_badge.setWeight(QFont.DemiBold)
+            f_title = QFont(base_font)
+            f_title.setFamily("Space Grotesk")
+            f_title.setPixelSize(13)
+            f_title.setWeight(QFont.DemiBold)
+            f_sub = QFont(base_font)
+            f_sub.setPixelSize(11)
+            f_sub.setWeight(QFont.Normal)
+            f_foot = QFont(base_font)
+            f_foot.setPixelSize(11)
+            f_foot.setWeight(QFont.Normal)
+            f = {
+                "badge": f_badge,
+                "fm_badge": QFontMetrics(f_badge),
+                "title": f_title,
+                "fm_title": QFontMetrics(f_title),
+                "sub": f_sub,
+                "foot": f_foot,
+                "fm_foot": QFontMetrics(f_foot),
+            }
+            if len(self._font_cache) > 8:
+                self._font_cache.clear()
+            self._font_cache[fam] = f
+        return f
+
+    def _elide_cached(self, kind: str, fam: str, width: int, text: str, fm: QFontMetrics) -> str:
+        key = (kind, fam, width, text)
+        val = self._elide_cache.get(key)
+        if val is not None:
+            self._elide_cache.move_to_end(key)
+            return val
+        val = fm.elidedText(text, Qt.ElideRight, width)
+        self._elide_cache[key] = val
+        while len(self._elide_cache) > 2000:
+            self._elide_cache.popitem(last=False)
+        return val
+
+    def _get_card_bg(self, w: int, h: int, dpr: float, hovered: bool, selected: bool, c: dict) -> QPixmap:
+        state = 2 if selected else (1 if hovered else 0)
+        key = (w, h, round(dpr, 2), self._theme, state)
+        pm = self._bg_cache.get(key)
+        if pm is None:
+            pw = max(1, int(round(w * dpr)))
+            ph = max(1, int(round(h * dpr)))
+            pm = QPixmap(pw, ph)
+            pm.fill(Qt.transparent)
+            pm.setDevicePixelRatio(dpr)
+            bp = QPainter(pm)
+            bp.setRenderHint(QPainter.Antialiasing, True)
+            lw = pw / dpr
+            lh = ph / dpr
+            card_r = QRectF(1.0, 1.0, max(1.0, lw - 2.0), max(1.0, lh - 2.0))
+            bp.setBrush(c["surface_hover"] if (hovered or selected) else c["surface"])
+            bp.setPen(c["pen_sel"] if selected else (c["pen_hov"] if hovered else c["pen_norm"]))
+            bp.drawRoundedRect(card_r, 10.0, 10.0)
+            bp.end()
+            if len(self._bg_cache) > 24:
+                self._bg_cache.clear()
+            self._bg_cache[key] = pm
+        return pm
+
+    def _get_rounded_cover(self, cover: QPixmap, dw: float, dh: float, missing: bool, dpr: float, c: dict) -> QPixmap:
+        pw = max(1, int(round(dw * dpr)))
+        ph = max(1, int(round(dh * dpr)))
+        key = (cover.cacheKey(), pw, ph, missing, self._theme, round(dpr, 2))
+        cached = self._rounded_covers.get(key)
+        if cached is not None:
+            self._rounded_covers.move_to_end(key)
+            return cached
+        lw = pw / dpr
+        lh = ph / dpr
+        out = QPixmap(pw, ph)
+        out.fill(Qt.transparent)
+        out.setDevicePixelRatio(dpr)
+        cp = QPainter(out)
+        cp.setRenderHint(QPainter.Antialiasing, True)
+        cp.setRenderHint(QPainter.SmoothPixmapTransform, True)
+        local = QRectF(0.0, 0.0, lw, lh)
+        clip_path = QPainterPath()
+        clip_path.addRoundedRect(local, 4.0, 4.0)
+        cp.save()
+        cp.setClipPath(clip_path)
+        if missing:
+            cp.setOpacity(0.45)
+        cp.drawPixmap(local, cover, QRectF(0.0, 0.0, cover.width(), cover.height()))
+        cp.restore()
+        cp.setPen(c["pen_norm"])
+        cp.drawRoundedRect(QRectF(0.5, 0.5, max(1.0, lw - 1.0), max(1.0, lh - 1.0)), 4.0, 4.0)
+        cp.end()
+        self._rounded_covers[key] = out
+        while len(self._rounded_covers) > 320:
+            self._rounded_covers.popitem(last=False)
+        return out
+
     def paint(self, painter: QPainter, option: QStyleOptionViewItem, index):
+        self._ensure_perf_caches()
         painter.save()
-        painter.setRenderHint(QPainter.Antialiasing, True)
-        painter.setRenderHint(QPainter.SmoothPixmapTransform, True)
+        painter.setRenderHint(QPainter.SmoothPixmapTransform, False)
 
         pal = self._palette()
         card_rect = QRectF(option.rect).adjusted(6, 6, -6, -6)
@@ -78,6 +214,7 @@ class BookCardDelegate(QStyledItemDelegate):
         selected = bool(option.state & QStyle.State_Selected)
 
         if index.data(ROLE_IS_ADD_CARD):
+            painter.setRenderHint(QPainter.Antialiasing, True)
             self._paint_add_card(painter, card_rect, pal, hovered)
         else:
             meta = index.data(ROLE_META) or {}
@@ -139,77 +276,62 @@ class BookCardDelegate(QStyledItemDelegate):
         missing = bool(meta.get("missing"))
         dark = self._theme != "day"
 
-        card_path = QPainterPath()
-        card_path.addRoundedRect(rect, 10.0, 10.0)
+        c = self._get_colors(pal)
+        dev = painter.device()
+        dpr = float(dev.devicePixelRatioF()) if dev is not None else 1.0
+        painter.setRenderHint(QPainter.Antialiasing, False)
 
-        fill_col = QColor(pal["surface_hover"] if (hovered or selected) else pal["surface"])
-        painter.fillPath(card_path, fill_col)
+        bg_pm = self._get_card_bg(
+            max(1, int(round(rect.width()))),
+            max(1, int(round(rect.height()))),
+            dpr, hovered, selected, c,
+        )
+        painter.drawPixmap(int(round(rect.left())), int(round(rect.top())), bg_pm)
 
-        if selected:
-            border_pen = QPen(QColor(pal["accent_fg"]), 1.6)
-        elif hovered:
-            border_pen = QPen(QColor(pal["text_muted"]), 1.0)
-        else:
-            border_pen = QPen(QColor(pal["border"]), 1.0)
-        painter.setPen(border_pen)
-        painter.drawPath(card_path)
-
-        # --- Portada a la izquierda ---
+        # --- Portada a la izquierda (pre-escalada y pre-redondeada en caché) ---
         pad = 14.0
         slot = QRectF(rect.left() + pad, rect.top() + pad, COVER_BOX_W, rect.height() - pad * 2)
         if isinstance(cover, QPixmap) and not cover.isNull():
             cw, ch = cover.width(), cover.height()
             scale = min(slot.width() / max(1, cw), slot.height() / max(1, ch))
             dw, dh = cw * scale, ch * scale
-            target = QRectF(
-                slot.left() + (slot.width() - dw) / 2.0,
-                slot.top() + (slot.height() - dh) / 2.0,
-                dw,
-                dh,
-            )
-            clip_path = QPainterPath()
-            clip_path.addRoundedRect(target, 4.0, 4.0)
-            painter.save()
-            painter.setClipPath(clip_path)
-            if missing:
-                painter.setOpacity(0.45)
-            painter.drawPixmap(target, cover, QRectF(0, 0, cw, ch))
-            painter.restore()
-            painter.setPen(QPen(QColor(pal["border"]), 1.0))
-            painter.drawPath(clip_path)
+            tx_cov = slot.left() + (slot.width() - dw) / 2.0
+            ty_cov = slot.top() + (slot.height() - dh) / 2.0
+            rounded_pm = self._get_rounded_cover(cover, dw, dh, missing, dpr, c)
+            painter.drawPixmap(int(round(tx_cov)), int(round(ty_cov)), rounded_pm)
         else:
-            slot_path = QPainterPath()
-            slot_path.addRoundedRect(slot, 4.0, 4.0)
-            painter.fillPath(slot_path, QColor(pal["bg"]))
-            painter.setPen(QPen(QColor(pal["border"]), 1.0))
-            painter.drawPath(slot_path)
+            painter.setRenderHint(QPainter.Antialiasing, True)
+            painter.setBrush(c["bg"])
+            painter.setPen(c["pen_norm"])
+            painter.drawRoundedRect(slot, 4.0, 4.0)
+            painter.setBrush(Qt.NoBrush)
 
         # --- Columna derecha de metadatos ---
+        painter.setRenderHint(QPainter.Antialiasing, True)
         tx = slot.right() + 14.0
         tw = max(40.0, rect.right() - pad - tx)
         base_font = painter.font()
+        fam = base_font.family()
+        fonts = self._get_fonts(base_font)
 
         # Fila 1: badge de tipo (izq) + estado/indicador (der)
         badge_text = str(meta.get("badge") or "DOC")
         is_tex = badge_text == "TEX"
-        f_badge = QFont(base_font)
-        f_badge.setPixelSize(10)
-        f_badge.setWeight(QFont.DemiBold)
-        fm_badge = QFontMetrics(f_badge)
+        f_badge = fonts["badge"]
+        fm_badge = fonts["fm_badge"]
         bw = fm_badge.horizontalAdvance(badge_text) + 14.0
         badge_rect = QRectF(tx, rect.top() + pad, bw, 20.0)
 
-        b_path = QPainterPath()
-        b_path.addRoundedRect(badge_rect, 4.0, 4.0)
         if is_tex:
-            painter.fillPath(b_path, QColor(110, 20, 35, 70 if dark else 34))
-            painter.setPen(QPen(QColor(pal["accent"]), 0.9))
-            b_fg = QColor(pal["accent_fg"])
+            painter.setBrush(c["tex_bg"])
+            painter.setPen(c["pen_tex"])
+            b_fg = c["accent_fg"]
         else:
-            painter.fillPath(b_path, QColor(pal["bg"]))
-            painter.setPen(QPen(QColor(pal["border"]), 0.9))
-            b_fg = QColor(pal["text_muted"])
-        painter.drawPath(b_path)
+            painter.setBrush(c["bg"])
+            painter.setPen(c["pen_badge"])
+            b_fg = c["text_muted"]
+        painter.drawRoundedRect(badge_rect, 4.0, 4.0)
+        painter.setBrush(Qt.NoBrush)
         painter.setFont(f_badge)
         painter.setPen(b_fg)
         painter.drawText(badge_rect, Qt.AlignCenter, badge_text)
@@ -273,11 +395,11 @@ class BookCardDelegate(QStyledItemDelegate):
             elif status_kind == "health_severe":
                 st_col = QColor("#F07171" if dark else "#B42318")
             elif status_kind == "image_only":
-                st_col = QColor("#F2C46D" if dark else "#92400E")
+                st_col = c["img_only"]
             elif status_kind == "task":
-                st_col = QColor(pal["accent_fg"])
+                st_col = c["accent_fg"]
             else:
-                st_col = QColor(pal["text_muted"])
+                st_col = c["text_muted"]
 
             if has_dot:
                 painter.setPen(Qt.NoPen)
@@ -290,25 +412,19 @@ class BookCardDelegate(QStyledItemDelegate):
             painter.drawText(st_rect, Qt.AlignRight | Qt.AlignVCenter, elided_st)
 
         # Fila 2: Título (1 línea firme)
-        f_title = QFont(base_font)
-        f_title.setFamily("Space Grotesk")
-        f_title.setPixelSize(13)
-        f_title.setWeight(QFont.DemiBold)
-        fm_title = QFontMetrics(f_title)
-        title = fm_title.elidedText(str(meta.get("title") or ""), Qt.ElideRight, int(tw))
+        f_title = fonts["title"]
+        fm_title = fonts["fm_title"]
+        title = self._elide_cached("title", fam, int(tw), str(meta.get("title") or ""), fm_title)
         painter.setFont(f_title)
-        painter.setPen(QColor(pal["text_muted"] if missing else pal["text"]))
+        painter.setPen(c["text_muted"] if missing else c["text"])
         title_rect = QRectF(tx, rect.top() + 42.0, tw, 22.0)
         painter.drawText(title_rect, Qt.AlignLeft | Qt.AlignVCenter, title)
 
         # Fila 3: Subtítulo (hasta 2 líneas recortadas limpio)
         subtitle = str(meta.get("subtitle") or "")
         if subtitle:
-            f_sub = QFont(base_font)
-            f_sub.setPixelSize(11)
-            f_sub.setWeight(QFont.Normal)
-            painter.setFont(f_sub)
-            painter.setPen(QColor(pal["text_muted"]))
+            painter.setFont(fonts["sub"])
+            painter.setPen(c["text_muted"])
             sub_rect = QRectF(tx, rect.top() + 65.0, tw, 33.0)
             painter.save()
             painter.setClipRect(sub_rect)
@@ -318,23 +434,20 @@ class BookCardDelegate(QStyledItemDelegate):
         # Fila 4: Barra fina de progreso
         progress = max(0.0, min(1.0, float(meta.get("progress") or 0.0)))
         bar_rect = QRectF(tx, rect.bottom() - 45.0, tw, 4.0)
-        track_path = QPainterPath()
-        track_path.addRoundedRect(bar_rect, 2.0, 2.0)
-        painter.fillPath(track_path, QColor(pal["border"]))
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(c["border"])
+        painter.drawRoundedRect(bar_rect, 2.0, 2.0)
         if progress > 0.0:
             fill_w = max(6.0, tw * progress)
             fill_rect = QRectF(bar_rect.left(), bar_rect.top(), min(tw, fill_w), bar_rect.height())
-            fill_path = QPainterPath()
-            fill_path.addRoundedRect(fill_rect, 2.0, 2.0)
-            painter.fillPath(fill_path, QColor(pal["accent"]))
+            painter.setBrush(c["accent"])
+            painter.drawRoundedRect(fill_rect, 2.0, 2.0)
+        painter.setBrush(Qt.NoBrush)
 
         # Fila 5: Pie de metadatos (izquierda y derecha)
-        f_foot = QFont(base_font)
-        f_foot.setPixelSize(11)
-        f_foot.setWeight(QFont.Normal)
-        fm_foot = QFontMetrics(f_foot)
-        painter.setFont(f_foot)
-        painter.setPen(QColor(pal["text_muted"]))
+        fm_foot = fonts["fm_foot"]
+        painter.setFont(fonts["foot"])
+        painter.setPen(c["text_muted"])
 
         left_meta = str(meta.get("left_meta") or "")
         right_meta = str(meta.get("right_meta") or "")
@@ -342,15 +455,25 @@ class BookCardDelegate(QStyledItemDelegate):
         foot_h = 20.0
 
         if left_meta and right_meta:
-            rw = min(tw * 0.56, fm_foot.horizontalAdvance(right_meta) + 4.0)
-            lw = max(30.0, tw - rw - 8.0)
-            l_elided = fm_foot.elidedText(left_meta, Qt.ElideRight, int(lw))
-            r_elided = fm_foot.elidedText(right_meta, Qt.ElideRight, int(rw))
+            tw_i = int(tw)
+            fkey = ("foot_both", fam, tw_i, left_meta, right_meta)
+            fval = self._elide_cache.get(fkey)
+            if fval is not None:
+                self._elide_cache.move_to_end(fkey)
+                rw, lw, l_elided, r_elided = fval
+            else:
+                rw = min(tw * 0.56, fm_foot.horizontalAdvance(right_meta) + 4.0)
+                lw = max(30.0, tw - rw - 8.0)
+                l_elided = fm_foot.elidedText(left_meta, Qt.ElideRight, int(lw))
+                r_elided = fm_foot.elidedText(right_meta, Qt.ElideRight, int(rw))
+                self._elide_cache[fkey] = (rw, lw, l_elided, r_elided)
+                while len(self._elide_cache) > 2000:
+                    self._elide_cache.popitem(last=False)
             painter.drawText(QRectF(tx, foot_y, lw, foot_h), Qt.AlignLeft | Qt.AlignVCenter, l_elided)
             painter.drawText(QRectF(rect.right() - pad - rw, foot_y, rw, foot_h), Qt.AlignRight | Qt.AlignVCenter, r_elided)
         elif left_meta:
-            l_elided = fm_foot.elidedText(left_meta, Qt.ElideRight, int(tw))
+            l_elided = self._elide_cached("foot", fam, int(tw), left_meta, fm_foot)
             painter.drawText(QRectF(tx, foot_y, tw, foot_h), Qt.AlignLeft | Qt.AlignVCenter, l_elided)
         elif right_meta:
-            r_elided = fm_foot.elidedText(right_meta, Qt.ElideRight, int(tw))
+            r_elided = self._elide_cached("foot", fam, int(tw), right_meta, fm_foot)
             painter.drawText(QRectF(tx, foot_y, tw, foot_h), Qt.AlignRight | Qt.AlignVCenter, r_elided)
