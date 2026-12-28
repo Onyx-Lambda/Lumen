@@ -26,10 +26,37 @@ jobs:
       - run: python -m compileall -q -x "(.git|.venv)" .
       - run: python -m pytest -v test
 
-  build-linux:
-    name: Empaquetar binario Linux (PyInstaller)
+  prepare-release:
+    name: Preparar borrador de Release en GitHub
+    if: startsWith(github.ref, 'refs/tags/v')
     needs: test-before-build
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Crear borrador si no existe
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          EXISTING="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/releases" --jq '.[].tag_name')"
+          if grep -Fxq "${TAG}" <<< "${EXISTING}"; then
+            echo "El release ${TAG} ya existe; se reutilizará para subir los binarios."
+          else
+            FLAGS=(--draft --generate-notes --title "${TAG}" --target "${GITHUB_SHA}" --repo "${GITHUB_REPOSITORY}")
+            if [[ "${TAG}" == *-* ]]; then
+              FLAGS+=(--prerelease)
+            fi
+            gh release create "${TAG}" "${FLAGS[@]}"
+          fi
+
+  build-linux:
+    name: Empaquetar binario Linux (PyInstaller)
+    needs: [test-before-build, prepare-release]
+    if: ${{ !cancelled() && needs.test-before-build.result == 'success' && (needs.prepare-release.result == 'success' || needs.prepare-release.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v7
 
@@ -88,18 +115,23 @@ jobs:
           sha256sum "${ARCHIVE}" > "${ARCHIVE}.sha256"
           echo "ARCHIVE=${ARCHIVE}" >> "$GITHUB_ENV"
 
-      - name: Subir artefacto de compilación (Linux)
-        uses: actions/upload-artifact@v7
-        with:
-          name: Lumen-linux-x86_64
-          path: |
-            ${{ env.ARCHIVE }}
-            ${{ env.ARCHIVE }}.sha256
+      - name: Subir paquete al Release (Linux)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "${GITHUB_REF_NAME}" \
+            "${ARCHIVE}" "${ARCHIVE}.sha256" \
+            --repo "${GITHUB_REPOSITORY}" \
+            --clobber
 
   build-windows:
     name: Empaquetar binario Windows (PyInstaller)
-    needs: test-before-build
+    needs: [test-before-build, prepare-release]
+    if: ${{ !cancelled() && needs.test-before-build.result == 'success' && (needs.prepare-release.result == 'success' || needs.prepare-release.result == 'skipped') }}
     runs-on: windows-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v7
 
@@ -165,35 +197,42 @@ jobs:
           [System.IO.File]::WriteAllText((Join-Path $PWD.Path "$archive.sha256"), "$hash  $archive`n")
           Add-Content -Path $env:GITHUB_ENV -Value "ARCHIVE=$archive"
 
-      - name: Subir artefacto de compilación (Windows)
-        uses: actions/upload-artifact@v7
-        with:
-          name: Lumen-windows-x86_64
-          path: |
-            ${{ env.ARCHIVE }}
-            ${{ env.ARCHIVE }}.sha256
+      - name: Subir paquete al Release (Windows)
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "$env:GITHUB_REF_NAME" `
+            "$env:ARCHIVE" "$env:ARCHIVE.sha256" `
+            --repo "$env:GITHUB_REPOSITORY" `
+            --clobber
+          if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
+          }
 
   release:
-    name: Crear borrador de Release en GitHub
+    name: Publicar Release en GitHub
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [build-linux, build-windows]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - name: Descargar artefactos de Linux y Windows
-        uses: actions/download-artifact@v8
-        with:
-          path: release-assets
-          merge-multiple: true
-
-      - name: Listar archivos a publicar
-        run: ls -lh release-assets
-
-      - name: Crear borrador de Release en GitHub (solo en tags v*)
-        uses: softprops/action-gh-release@v3
-        with:
-          draft: false
-          prerelease: ${{ contains(github.ref_name, '-') }}
-          generate_release_notes: true
-          files: release-assets/*
+      - name: Verificar binarios y publicar Release (solo en tags v*)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          ASSETS="$(gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" --json assets --jq '.assets[] | "\(.name)\t\(.size)"')"
+          echo "=== Assets en ${TAG} ==="
+          echo "${ASSETS}"
+          grep -q "linux-x86_64\.tar\.gz" <<< "${ASSETS}"
+          grep -q "windows-x86_64\.zip" <<< "${ASSETS}"
+          FLAGS=(--draft=false --repo "${GITHUB_REPOSITORY}")
+          if [[ "${TAG}" == *-* ]]; then
+            FLAGS+=(--prerelease=true)
+          else
+            FLAGS+=(--prerelease=false)
+          fi
+          gh release edit "${TAG}" "${FLAGS[@]}"
