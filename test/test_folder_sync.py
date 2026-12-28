@@ -8,19 +8,10 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-_MISSING_DEP: str | None = None
-try:
-    import store as store_mod
-    import workers as workers_mod
-except ModuleNotFoundError as exc:
-    if (exc.name or "").split(".")[0] not in ("pymupdf", "fitz", "PySide6"):
-        raise
-    store_mod = None  # type: ignore[assignment]
-    workers_mod = None  # type: ignore[assignment]
-    _MISSING_DEP = exc.name
+import store as store_mod
+import workers as workers_mod
 
 
-@unittest.skipIf(_MISSING_DEP is not None, f"Dependencia opcional no disponible: {_MISSING_DEP}")
 class TestFolderSync(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()

@@ -4,8 +4,6 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 
-import pymupdf
-
 
 COLORS = {
     "yellow": (255, 235, 59), "green": (129, 230, 129), "blue": (128, 200, 255),
@@ -16,6 +14,7 @@ COLOR_NAMES = {"yellow": "Amarillo", "green": "Verde", "blue": "Azul",
                "pink": "Rosa", "orange": "Naranja"}
 
 def union_rect(a, b):
+    import pymupdf  # noqa: PLC0415
     return pymupdf.Rect(min(a.x0, b.x0), min(a.y0, b.y0), max(a.x1, b.x1), max(a.y1, b.y1))
 
 def join_words(words):
@@ -31,6 +30,7 @@ def spans_to_json(spans):
     return json.dumps({str(p): [[r.x0, r.y0, r.x1, r.y1] for r in rs] for p, rs in spans.items()})
 
 def spans_from_json(text):
+    import pymupdf  # noqa: PLC0415
     try:
         return {int(p): [pymupdf.Rect(*t) for t in rs] for p, rs in json.loads(text or "{}").items()}
     except Exception:

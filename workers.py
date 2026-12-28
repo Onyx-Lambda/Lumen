@@ -8,41 +8,47 @@ import sqlite3
 import time
 from pathlib import Path
 
-import pymupdf
-from PySide6.QtCore import QObject, QRunnable, QThread, Signal
+try:
+    from PySide6.QtCore import QObject, QRunnable, QThread, Signal
+except ModuleNotFoundError as _exc:
+    if (_exc.name or "").split(".")[0] != "PySide6":
+        raise
+    _HAS_QT = False
+else:
+    _HAS_QT = True
 
-from covers import download_cover_online
 from lumen_core import fetch_metadata_online
 from store import Store, compute_file_hash
 
 
-class TaskWorker(QThread):
-    """Ejecuta una función pesada fuera del hilo de la interfaz (UI)."""
-    progress = Signal(int, int, str)   # actual, total, mensaje
-    finished_ok = Signal(object)
-    failed = Signal(str)
+if _HAS_QT:
+    class TaskWorker(QThread):
+        """Ejecuta una función pesada fuera del hilo de la interfaz (UI)."""
+        progress = Signal(int, int, str)   # actual, total, mensaje
+        finished_ok = Signal(object)
+        failed = Signal(str)
 
-    def __init__(self, fn, parent=None):
-        super().__init__(parent)
-        self.fn = fn
-        self._cancelled = False
+        def __init__(self, fn, parent=None):
+            super().__init__(parent)
+            self.fn = fn
+            self._cancelled = False
 
-    def cancel(self):
-        self._cancelled = True
+        def cancel(self):
+            self._cancelled = True
 
-    def is_cancelled(self) -> bool:
-        return self._cancelled
+        def is_cancelled(self) -> bool:
+            return self._cancelled
 
-    def run(self):
-        try:
-            result = self.fn(self.progress.emit, self.is_cancelled)
-            if not self._cancelled:
-                self.finished_ok.emit(result)
-        except Exception as ex:
-            import logging  # [lumen-hardening-4b]
-            logging.getLogger("lumen.workers").exception("Error en TaskWorker")
-            if not self._cancelled:
-                self.failed.emit(str(ex))
+        def run(self):
+            try:
+                result = self.fn(self.progress.emit, self.is_cancelled)
+                if not self._cancelled:
+                    self.finished_ok.emit(result)
+            except Exception as ex:
+                import logging  # [lumen-hardening-4b]
+                logging.getLogger("lumen.workers").exception("Error en TaskWorker")
+                if not self._cancelled:
+                    self.failed.emit(str(ex))
 
 def _flush_index_batch(conn: sqlite3.Connection, use_fts: bool, batch: list[dict]) -> None:
     """Persiste un lote de resultados de indexación en una única transacción corta."""
@@ -474,6 +480,7 @@ def _extract_doc_meta(path: Path) -> tuple[str, str] | None:
     try:
         from pdf_engine import silence_mupdf_console
         silence_mupdf_console()
+        import pymupdf  # noqa: PLC0415
         doc = pymupdf.open(str(path))
         try:
             meta = doc.metadata or {}
@@ -746,55 +753,57 @@ def scan_and_add_paths_bg(paths: list[str],
     }
 
 
-class _NoteRenderSignals(QObject):
-    done = Signal(int, str)  # generation, html
+if _HAS_QT:
+    class _NoteRenderSignals(QObject):
+        done = Signal(int, str)  # generation, html
 
-class _NoteRenderTask(QRunnable):
-    def __init__(self, gen: int, fn):
-        super().__init__()
-        self.gen = gen
-        self.fn = fn
-        self.signals = _NoteRenderSignals()
+    class _NoteRenderTask(QRunnable):
+        def __init__(self, gen: int, fn):
+            super().__init__()
+            self.gen = gen
+            self.fn = fn
+            self.signals = _NoteRenderSignals()
 
-    def run(self):
-        try:
-            html_out = self.fn()
-        except Exception:
-            html_out = ""
-        try:
-            self.signals.done.emit(self.gen, html_out)
-        except RuntimeError:
-            pass
+        def run(self):
+            try:
+                html_out = self.fn()
+            except Exception:
+                html_out = ""
+            try:
+                self.signals.done.emit(self.gen, html_out)
+            except RuntimeError:
+                pass
 
-class _FetchMetaSignals(QObject):
-    done = Signal(dict, str, str)  # meta, new_cover, error
+    class _FetchMetaSignals(QObject):
+        done = Signal(dict, str, str)  # meta, new_cover, error
 
-class _FetchMetaTask(QRunnable):
-    def __init__(self, book_path: str, ident: str):
-        super().__init__()
-        self.book_path = book_path
-        self.ident = ident
-        self.signals = _FetchMetaSignals()
+    class _FetchMetaTask(QRunnable):
+        def __init__(self, book_path: str, ident: str):
+            super().__init__()
+            self.book_path = book_path
+            self.ident = ident
+            self.signals = _FetchMetaSignals()
 
-    def run(self):
-        try:
-            meta = fetch_metadata_online(self.ident)
-            cover_url = meta.get("cover_url") or ""
-            new_cover = ""
-            if cover_url:
-                try:
-                    new_cover = download_cover_online(self.book_path, cover_url)
-                except Exception:
-                    new_cover = ""
-            err = ""
-        except ValueError as ex:
-            meta, new_cover, err = {}, "", str(ex)
-        except Exception as ex:
-            meta, new_cover, err = {}, "", f"Error al buscar metadatos: {ex}"
-        try:
-            self.signals.done.emit(meta, new_cover, err)
-        except RuntimeError:
-            pass
+        def run(self):
+            try:
+                meta = fetch_metadata_online(self.ident)
+                cover_url = meta.get("cover_url") or ""
+                new_cover = ""
+                if cover_url:
+                    try:
+                        from covers import download_cover_online  # noqa: PLC0415
+                        new_cover = download_cover_online(self.book_path, cover_url)
+                    except Exception:
+                        new_cover = ""
+                err = ""
+            except ValueError as ex:
+                meta, new_cover, err = {}, "", str(ex)
+            except Exception as ex:
+                meta, new_cover, err = {}, "", f"Error al buscar metadatos: {ex}"
+            try:
+                self.signals.done.emit(meta, new_cover, err)
+            except RuntimeError:
+                pass
 
 
 class _ExportCancelled(Exception):

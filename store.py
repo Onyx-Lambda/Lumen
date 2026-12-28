@@ -6,7 +6,6 @@ import sqlite3
 import time
 from pathlib import Path
 
-import pymupdf
 
 from annotations import spans_to_json
 from paths import DATA
@@ -316,6 +315,7 @@ class Store:
 
         reset_mupdf_warnings()
         try:  # [lumen-hardening-4b]
+            import pymupdf  # noqa: PLC0415
             doc = pymupdf.open(path)
         except Exception as ex:
             raw_warns = drain_mupdf_warnings()
