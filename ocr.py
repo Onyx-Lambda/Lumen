@@ -34,18 +34,71 @@ def _missing_tesseract_message(cfg=None) -> str:
 def has_tesseract() -> bool:
     return _tesseract_exe() is not None
 
-def ocr_pdf_to_file(src_path: str, dst_path: str, lang: str = "spa+eng",
-                    dpi: int = 200, progress_cb=None) -> int:
+
+def check_ocr_ready() -> tuple[str | None, list[str], str]:
+    """Diagnostica OCR usando env_manager y localiza tessdata.
+
+    Devuelve (tessdata_dir, idiomas_ordenados, mensaje_error).
+    Si está listo, mensaje_error es ''.
     """
-    Aplica OCR a un PDF escaneado usando Tesseract a través de PyMuPDF y guarda
+    cfg = env_manager.load_config()
+    if cfg.ocr.mode == "disabled":
+        return None, [], _missing_tesseract_message(cfg)
+
+    report = env_manager.detect_ocr(cfg)
+    if report.status == "missing":
+        return None, [], _missing_tesseract_message(cfg)
+
+    tessdata, avail = find_tessdata()
+    if not tessdata:
+        lines = [
+            report.summary
+            or "No se encontró la carpeta tessdata de Tesseract ni archivos .traineddata."
+        ]
+        for w in report.warnings:
+            lines.append(f"• {w}")
+        plan = env_manager.build_ocr_plan(sys_platform=sys.platform)
+        if plan.steps:
+            lines.append("Opciones sugeridas para instalar paquetes de idioma:")
+            for step in plan.steps:
+                lines.append(f"  [{step.title}] {step.command}")
+        return None, [], "\n".join(lines)
+
+    langs: list[str] = []
+    if "spa" in avail and "eng" in avail:
+        langs.append("spa+eng")
+    for code in ("spa", "eng", "fra", "deu", "por"):
+        if code in avail and code not in langs:
+            langs.append(code)
+    for code in avail:
+        if code not in langs:
+            langs.append(code)
+    return tessdata, langs, ""
+
+
+def ocr_pdf_to_file(
+    src_path: str,
+    dst_path: str,
+    lang: str = "spa+eng",
+    dpi: int = 200,
+    progress_cb=None,
+    *,
+    tessdata: str | None = None,
+    cancel_cb=None,
+    password: str | None = None,
+) -> int:
+    """Aplica OCR a un PDF escaneado usando Tesseract a través de PyMuPDF y guarda
     un nuevo PDF con capa de texto buscable y seleccionable en `dst_path`.
-    Devuelve el número de páginas procesadas.
+    Devuelve el número de páginas procesadas (0 si se cancela o no hay páginas).
     """
     cfg = env_manager.load_config()
     if not _tesseract_exe(cfg):
         raise RuntimeError(_missing_tesseract_message(cfg))
     if dpi <= 0:
         raise ValueError(f"DPI inválido para OCR: {dpi}")
+    if tessdata is None:
+        tessdata, _ = find_tessdata()
+
     dst = Path(dst_path)
     dst.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp_name = tempfile.mkstemp(prefix=".lumen_ocr_", suffix=".pdf", dir=str(dst.parent))
@@ -55,12 +108,19 @@ def ocr_pdf_to_file(src_path: str, dst_path: str, lang: str = "spa+eng",
     out = None
     try:
         src = pymupdf.open(src_path)
+        if src.needs_pass and not (password and src.authenticate(password)):
+            raise ValueError("El PDF está protegido con contraseña.")
         out = pymupdf.open()
         n = src.page_count
         for i in range(n):
+            if cancel_cb and cancel_cb():
+                break
             page = src.load_page(i)
             pix = page.get_pixmap(dpi=dpi, alpha=False)
-            pdf_bytes = pix.pdfocr_tobytes(language=lang)
+            if tessdata:
+                pdf_bytes = pix.pdfocr_tobytes(language=lang, tessdata=tessdata)
+            else:
+                pdf_bytes = pix.pdfocr_tobytes(language=lang)
             pix = None
             part = pymupdf.open("pdf", pdf_bytes)
             try:
@@ -69,6 +129,12 @@ def ocr_pdf_to_file(src_path: str, dst_path: str, lang: str = "spa+eng",
                 part.close()
             if progress_cb:
                 progress_cb(i + 1, n)
+        if (cancel_cb and cancel_cb()) or out.page_count == 0:
+            try:
+                tmp_path.unlink(missing_ok=True)
+            except OSError:
+                pass
+            return 0
         out.save(str(tmp_path), garbage=3, deflate=True)
     except Exception:
         try:
@@ -91,7 +157,11 @@ def ocr_pdf_to_file(src_path: str, dst_path: str, lang: str = "spa+eng",
         raise
     return n
 
+
 def find_tessdata() -> tuple[str | None, list[str]]:
+    cfg = env_manager.load_config()
+    if cfg.ocr.mode == "disabled":
+        return None, []
     candidates = []
     try:
         td = pymupdf.get_tessdata()
@@ -101,7 +171,6 @@ def find_tessdata() -> tuple[str | None, list[str]]:
         logging.getLogger("lumen.ocr").debug("pymupdf.get_tessdata() falló", exc_info=True)
     if os.environ.get("TESSDATA_PREFIX"):
         candidates.append(os.environ["TESSDATA_PREFIX"])
-    cfg = env_manager.load_config()
     exe = _tesseract_exe(cfg)
     exe_dirs: list[str] = []
     if exe:

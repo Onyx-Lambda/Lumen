@@ -10,6 +10,76 @@ from pdf_health import classify_pdf_health
 _HASH_CHUNK_BYTES = 1024 * 1024  # 1 MiB
 _MUPDF_QUIET = False
 
+TEXT_STATUS_TEXT = "text"
+TEXT_STATUS_IMAGE_ONLY = "image_only"
+TEXT_STATUS_EMPTY = "empty"
+
+DEFAULT_SAMPLE_PAGES = 10
+DEFAULT_MIN_TEXT_CHARS = 60
+DEFAULT_MIN_TEXT_PAGES = 2
+DEFAULT_SAMPLE_BUDGET_S = 0.5
+
+
+def sample_page_indices(
+    page_count: int,
+    max_samples: int = DEFAULT_SAMPLE_PAGES,
+) -> list[int]:
+    """Devuelve índices de página únicos y repartidos (interiores primero, extremos al final)."""
+    if page_count <= 0 or max_samples <= 0:
+        return []
+    if page_count == 1:
+        return [0]
+    if page_count <= max_samples:
+        return list(range(1, page_count - 1)) + [0, page_count - 1]
+    if max_samples == 1:
+        return [page_count // 2]
+    if max_samples == 2:
+        return [0, page_count - 1]
+    interior_count = max_samples - 2
+    interiors: list[int] = []
+    seen: set[int] = {0, page_count - 1}
+    for k in range(1, interior_count + 1):
+        idx = round(k * (page_count - 1) / (interior_count + 1))
+        if 0 < idx < page_count - 1 and idx not in seen:
+            interiors.append(idx)
+            seen.add(idx)
+    if len(interiors) < interior_count:
+        for idx in range(1, page_count - 1):
+            if idx not in seen:
+                interiors.append(idx)
+                seen.add(idx)
+                if len(interiors) == interior_count:
+                    break
+    return interiors + [0, page_count - 1]
+
+
+def count_useful_chars(text: str) -> int:
+    """Cuenta caracteres alfanuméricos Unicode (incluyendo CJK), ignorando ruido y espacios."""
+    if not text:
+        return 0
+    return sum(1 for ch in text if ch.isalnum())
+
+
+def classify_text_sample(
+    page_count: int,
+    *,
+    text_pages: int,
+    image_pages: int,
+    checked_pages: int,
+    min_pages_with_text: int = DEFAULT_MIN_TEXT_PAGES,
+) -> str:
+    """Clasifica un documento según el muestreo de páginas."""
+    if page_count <= 0:
+        return TEXT_STATUS_EMPTY
+    if checked_pages <= 0:
+        return ""
+    required = min(max(1, int(min_pages_with_text)), page_count)
+    if text_pages >= required:
+        return TEXT_STATUS_TEXT
+    if image_pages > 0:
+        return TEXT_STATUS_IMAGE_ONLY
+    return TEXT_STATUS_EMPTY
+
 
 def resolve_index_workers(path_count: int, max_workers: int | None = None) -> int:
     """Calcula cuántos procesos usar (1 para lotes pequeños o si se fuerza)."""
@@ -110,6 +180,7 @@ def extract_book_payload(
                 "h_detail": "",
                 "skipped": True,
                 "open_failed": False,
+                "text_status": "",
             }
         try:
             body = raw.decode("utf-8")
@@ -129,10 +200,15 @@ def extract_book_payload(
             "h_detail": h_detail,
             "skipped": False,
             "open_failed": False,
+            "text_status": TEXT_STATUS_TEXT if pages else TEXT_STATUS_EMPTY,
         }
 
     import pymupdf  # noqa: PLC0415
-    from pdf_engine import drain_mupdf_warnings, reset_mupdf_warnings  # noqa: PLC0415
+    from pdf_engine import (  # noqa: PLC0415
+        drain_mupdf_warnings,
+        probe_text_layer,
+        reset_mupdf_warnings,
+    )
 
     _silence_mupdf_console(pymupdf)
     reset_mupdf_warnings()
@@ -151,19 +227,41 @@ def extract_book_payload(
             "h_detail": h_detail,
             "skipped": False,
             "open_failed": True,
+            "text_status": "",
         }
 
     page_errors = 0
+    text_status = ""
     try:
         n = doc.page_count
-        for i in range(n):
-            try:
-                body = doc.load_page(i).get_text("text")
-            except Exception:
-                body = ""
-                page_errors += 1
-            if body.strip():
-                pages.append((i, body))
+        if getattr(doc, "needs_pass", False):
+            text_status = ""
+        else:
+            probe = probe_text_layer(
+                doc,
+                max_samples=DEFAULT_SAMPLE_PAGES,
+                min_chars=DEFAULT_MIN_TEXT_CHARS,
+                min_pages_with_text=DEFAULT_MIN_TEXT_PAGES,
+                budget_s=DEFAULT_SAMPLE_BUDGET_S,
+            )
+            text_status = probe["text_status"]
+            page_errors += probe["page_errors"]
+            if text_status == TEXT_STATUS_TEXT:
+                cached = probe["cached_pages"]
+                failed = probe["failed_pages"]
+                for i in range(n):
+                    if i in failed:
+                        continue
+                    if i in cached:
+                        body = cached[i]
+                    else:
+                        try:
+                            body = doc.load_page(i).get_text("text")
+                        except Exception:
+                            body = ""
+                            page_errors += 1
+                    if body.strip():
+                        pages.append((i, body))
     finally:
         doc.close()
 
@@ -184,4 +282,5 @@ def extract_book_payload(
         "h_detail": h_detail,
         "skipped": False,
         "open_failed": False,
+        "text_status": text_status,
     }

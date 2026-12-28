@@ -10,6 +10,11 @@ from pathlib import Path
 from unittest import mock
 
 import index_worker
+from index_worker import (
+    classify_text_sample,
+    count_useful_chars,
+    sample_page_indices,
+)
 
 
 class TestIndexWorker(unittest.TestCase):
@@ -60,6 +65,33 @@ class TestIndexWorker(unittest.TestCase):
         self.assertTrue(res["skipped"])
         self.assertEqual(res["fsize"], -1)
 
+    def test_sample_page_indices_spread_and_unique(self):
+        idx = sample_page_indices(200, max_samples=10)
+        assert len(idx) == 10
+        assert len(set(idx)) == 10
+        assert 0 in idx and 199 in idx
+        assert all(0 <= i < 200 for i in idx)
+        # Interiores primero, extremos al final
+        assert idx[-2:] == [0, 199] or set(idx[-2:]) == {0, 199}
+
+    def test_classify_manga_with_single_credits_page_stays_image_only(self):
+        assert classify_text_sample(180, text_pages=1, image_pages=9, checked_pages=10) == "image_only"
+
+    def test_classify_text_needs_two_pages_when_multipage(self):
+        assert classify_text_sample(180, text_pages=2, image_pages=0, checked_pages=2) == "text"
+
+    def test_classify_single_page_pdf(self):
+        assert classify_text_sample(1, text_pages=1, image_pages=0, checked_pages=1) == "text"
+        assert classify_text_sample(1, text_pages=0, image_pages=1, checked_pages=1) == "image_only"
+        assert classify_text_sample(1, text_pages=0, image_pages=0, checked_pages=1) == "empty"
+
+    def test_classify_blank_and_unreadable(self):
+        assert classify_text_sample(20, text_pages=0, image_pages=0, checked_pages=10) == "empty"
+        assert classify_text_sample(20, text_pages=0, image_pages=0, checked_pages=0) == ""
+
+    def test_count_useful_chars_ignores_whitespace_and_noise(self):
+        assert count_useful_chars("... ---   \n\t 12") == 2
+        assert count_useful_chars("日本語のテスト文字123") == 12
 
 if __name__ == "__main__":
     unittest.main()

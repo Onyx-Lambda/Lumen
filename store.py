@@ -86,6 +86,7 @@ class Store:
         "file_mtime": "REAL DEFAULT 0",       # st_mtime al último escaneo/indexación
         "health_status": "TEXT DEFAULT ''",    # estado local: "", "minor" o "severe"
         "health_detail": "TEXT DEFAULT ''",    # detalle técnico local de MuPDF/lectura
+        "text_status": "TEXT DEFAULT ''",      # capa de texto: "", "text", "image_only" o "empty"
     }
 
     def _migrate(self):
@@ -95,6 +96,7 @@ class Store:
             except sqlite3.OperationalError:
                 pass  # la columna ya existe
         self.db.execute("CREATE INDEX IF NOT EXISTS idx_books_hash ON books(content_hash)")
+        self.db.execute("CREATE INDEX IF NOT EXISTS idx_books_text_status ON books(text_status)")
         self.db.commit()
 
     @staticmethod
@@ -267,6 +269,13 @@ class Store:
         )
         self.db.commit()
 
+    def set_text_status(self, path: str, status: str) -> None:
+        self.db.execute(
+            "UPDATE books SET text_status=? WHERE path=?",
+            (status or "", path),
+        )
+        self.db.commit()
+
     def upsert_watched_folder(self, path: str, checked: bool = True) -> None:
         now = time.time()
         checked_at = now if checked else 0.0
@@ -295,7 +304,14 @@ class Store:
             fsize, fmtime = int(_st.st_size), float(_st.st_mtime)
         except OSError:
             fsize, fmtime = -1, 0.0
-        from pdf_engine import drain_mupdf_warnings, reset_mupdf_warnings
+        from index_worker import (
+            DEFAULT_MIN_TEXT_CHARS,
+            DEFAULT_MIN_TEXT_PAGES,
+            DEFAULT_SAMPLE_BUDGET_S,
+            DEFAULT_SAMPLE_PAGES,
+            TEXT_STATUS_TEXT,
+        )
+        from pdf_engine import drain_mupdf_warnings, probe_text_layer, reset_mupdf_warnings
         from pdf_health import classify_pdf_health
 
         reset_mupdf_warnings()
@@ -309,18 +325,43 @@ class Store:
             return 0
         pages: list[tuple[int, str]] = []
         page_errors = 0
+        text_status = ""
         try:
             n = doc.page_count
-            for i in range(n):
-                try:
-                    body = doc.load_page(i).get_text("text")
-                except Exception:
-                    body = ""
-                    page_errors += 1
-                if body.strip():
-                    pages.append((i, body))
-                if progress_cb and (i % 5 == 0 or i + 1 == n):
-                    progress_cb(i + 1, n)
+            if getattr(doc, "needs_pass", False):
+                text_status = ""
+            else:
+                probe = probe_text_layer(
+                    doc,
+                    max_samples=DEFAULT_SAMPLE_PAGES,
+                    min_chars=DEFAULT_MIN_TEXT_CHARS,
+                    min_pages_with_text=DEFAULT_MIN_TEXT_PAGES,
+                    budget_s=DEFAULT_SAMPLE_BUDGET_S,
+                )
+                text_status = probe["text_status"]
+                page_errors += probe["page_errors"]
+                if text_status == TEXT_STATUS_TEXT:
+                    cached = probe["cached_pages"]
+                    failed = probe["failed_pages"]
+                    for i in range(n):
+                        if i in failed:
+                            if progress_cb and (i % 5 == 0 or i + 1 == n):
+                                progress_cb(i + 1, n)
+                            continue
+                        if i in cached:
+                            body = cached[i]
+                        else:
+                            try:
+                                body = doc.load_page(i).get_text("text")
+                            except Exception:
+                                body = ""
+                                page_errors += 1
+                        if body.strip():
+                            pages.append((i, body))
+                        if progress_cb and (i % 5 == 0 or i + 1 == n):
+                            progress_cb(i + 1, n)
+                elif progress_cb and n > 0:
+                    progress_cb(n, n)
         finally:
             doc.close()
         raw_warns = drain_mupdf_warnings()
@@ -332,13 +373,14 @@ class Store:
             if fsize >= 0:
                 self.db.execute(
                     "UPDATE books SET indexed_at=?, file_size=?, file_mtime=?, "
-                    "health_status=?, health_detail=? WHERE path=?",
-                    (time.time(), fsize, fmtime, h_status, h_detail, path),
+                    "health_status=?, health_detail=?, text_status=? WHERE path=?",
+                    (time.time(), fsize, fmtime, h_status, h_detail, text_status, path),
                 )
             else:
                 self.db.execute(
-                    "UPDATE books SET indexed_at=?, health_status=?, health_detail=? WHERE path=?",
-                    (time.time(), h_status, h_detail, path),
+                    "UPDATE books SET indexed_at=?, health_status=?, health_detail=?, "
+                    "text_status=? WHERE path=?",
+                    (time.time(), h_status, h_detail, text_status, path),
                 )
             self.db.commit()
         except Exception:

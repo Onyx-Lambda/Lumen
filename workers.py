@@ -65,8 +65,8 @@ def _flush_index_batch(conn: sqlite3.Connection, use_fts: bool, batch: list[dict
                     )
                 continue
             _Store._replace_pages_conn(conn, use_fts, path, item["pages"])
-            sets = ["indexed_at=?", "health_status=?", "health_detail=?"]
-            params = [now_ts, h_status, h_detail]
+            sets = ["indexed_at=?", "health_status=?", "health_detail=?", "text_status=?"]
+            params = [now_ts, h_status, h_detail, item.get("text_status", "")]
             if item["digest"] is not None:
                 sets.append("content_hash=?")
                 params.append(item["digest"])

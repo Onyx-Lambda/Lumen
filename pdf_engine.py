@@ -7,6 +7,7 @@ colisiones con el paquete homónimo en PyPI y cambios de API entre versiones.
 from __future__ import annotations
 
 from pathlib import Path
+import time
 from typing import Any
 
 import pymupdf
@@ -118,3 +119,95 @@ def drain_mupdf_warnings() -> str:
         if reset_fn is not None:
             reset_fn()
         return out
+
+
+def page_has_images(page: pymupdf.Page) -> bool:
+    """Indica si la página referencia al menos una imagen (sin decodificar píxeles)."""
+    try:
+        return bool(page.get_images(full=False))
+    except Exception:
+        return False
+
+
+def probe_text_layer(
+    doc: pymupdf.Document,
+    *,
+    max_samples: int = 10,
+    min_chars: int = 60,
+    min_pages_with_text: int = 2,
+    budget_s: float = 0.5,
+) -> dict[str, Any]:
+    """Muestrea páginas distribuidas y clasifica la capa de texto del documento."""
+    from index_worker import (  # noqa: PLC0415
+        TEXT_STATUS_EMPTY,
+        TEXT_STATUS_TEXT,
+        classify_text_sample,
+        count_useful_chars,
+        sample_page_indices,
+    )
+
+    page_count = doc.page_count
+    if page_count <= 0:
+        return {
+            "text_status": TEXT_STATUS_EMPTY,
+            "cached_pages": {},
+            "failed_pages": set(),
+            "page_errors": 0,
+            "checked_pages": 0,
+            "text_pages": 0,
+            "image_pages": 0,
+        }
+
+    indices = sample_page_indices(page_count, max_samples=max_samples)
+    required = min(max(1, int(min_pages_with_text)), page_count)
+    cached_pages: dict[int, str] = {}
+    failed_pages: set[int] = set()
+    page_errors = 0
+    checked_pages = 0
+    text_pages = 0
+    image_pages = 0
+    aborted = False
+    t0 = time.monotonic()
+
+    for idx in indices:
+        if checked_pages > 0 and budget_s > 0 and (time.monotonic() - t0) >= budget_s:
+            aborted = True
+            break
+        try:
+            page = doc.load_page(idx)
+            body = extract_page_text(page, "text", sort=False)
+        except Exception:
+            page_errors += 1
+            failed_pages.add(idx)
+            continue
+
+        checked_pages += 1
+        if body.strip():
+            cached_pages[idx] = body
+
+        if count_useful_chars(body) >= min_chars:
+            text_pages += 1
+            if text_pages >= required:
+                break
+        elif page_has_images(page):
+            image_pages += 1
+
+    status = classify_text_sample(
+        page_count,
+        text_pages=text_pages,
+        image_pages=image_pages,
+        checked_pages=checked_pages,
+        min_pages_with_text=min_pages_with_text,
+    )
+    if aborted and status == TEXT_STATUS_EMPTY:
+        status = ""
+
+    return {
+        "text_status": status,
+        "cached_pages": cached_pages,
+        "failed_pages": failed_pages,
+        "page_errors": page_errors,
+        "checked_pages": checked_pages,
+        "text_pages": text_pages,
+        "image_pages": image_pages,
+    }

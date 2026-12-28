@@ -39,7 +39,7 @@ from lumen_core import (
     build_annotations_latex, format_annotation_latex,
     format_bibtex, normalize_doi, normalize_isbn, parse_bibtex_entries,
 )
-from ocr import find_tessdata
+from ocr import check_ocr_ready, ocr_pdf_to_file
 from paths import DATA
 from store import Store, compute_file_hash
 from theme import THEME_NAMES, THEME_ORDER, apply_palette, load_icon
@@ -400,26 +400,10 @@ class MainWindow(QMainWindow):
         if not self.doc.is_pdf:
             QMessageBox.information(self, APP, "El OCR solo está disponible para archivos PDF.")
             return
-        tessdata, avail = find_tessdata()
+        tessdata, langs, err_msg = check_ocr_ready()
         if not tessdata:
-            QMessageBox.warning(
-                self, APP,
-                "No se encontró la carpeta tessdata de Tesseract ni archivos .traineddata.\n\n"
-                "Instala los paquetes de idioma según tu distribución:\n"
-                "• Arch / Manjaro: sudo pacman -S tesseract tesseract-data-spa tesseract-data-eng\n"
-                "• Ubuntu / Debian: sudo apt install tesseract-ocr tesseract-ocr-spa tesseract-ocr-eng",
-            )
+            QMessageBox.warning(self, APP, err_msg)
             return
-
-        langs = []
-        if "spa" in avail and "eng" in avail:
-            langs.append("spa+eng")
-        for code in ("spa", "eng", "fra", "deu", "por"):
-            if code in avail:
-                langs.append(code)
-        for code in avail:
-            if code not in langs:
-                langs.append(code)
 
         lang, ok = QInputDialog.getItem(
             self, "OCR con Tesseract", "Idioma del texto escaneado:", langs, 0, False
@@ -443,69 +427,44 @@ class MainWindow(QMainWindow):
             return
 
         src_path = self.path
+        pw = self._pw or None
 
         def task(emit_cb, cancel_cb):
-            import os as _os
-            import tempfile as _tempfile
-            dst_p = Path(dest)
-            dst_p.parent.mkdir(parents=True, exist_ok=True)
-            fd, tmp_name = _tempfile.mkstemp(prefix=".lumen_ocr_", suffix=".pdf", dir=str(dst_p.parent))
-            _os.close(fd)
-            tmp_p = Path(tmp_name)
-            src = None
-            out = None
-            try:
-                src = pymupdf.open(src_path)
-                out = pymupdf.open()
-                n = src.page_count
-                for i in range(n):
-                    if cancel_cb():
-                        break
-                    page = src.load_page(i)
-                    pix = page.get_pixmap(dpi=dpi, alpha=False)
-                    pdf_bytes = pix.pdfocr_tobytes(language=lang, tessdata=tessdata)
-                    pix = None
-                    part = pymupdf.open("pdf", pdf_bytes)
-                    try:
-                        out.insert_pdf(part)
-                    finally:
-                        part.close()
-                    emit_cb(i + 1, n, f"Aplicando OCR: página {i + 1} de {n}…")
-                if cancel_cb() or out.page_count == 0:
-                    try:
-                        tmp_p.unlink(missing_ok=True)
-                    except OSError:
-                        pass
-                    return 0
-                out.save(str(tmp_p), garbage=3, deflate=True)
-            except Exception:
-                try:
-                    tmp_p.unlink(missing_ok=True)
-                except OSError:
-                    pass
-                raise
-            finally:
-                if out is not None:
-                    out.close()
-                if src is not None:
-                    src.close()
-            try:
-                _os.replace(tmp_p, dst_p)
-            except Exception:
-                try:
-                    tmp_p.unlink(missing_ok=True)
-                except OSError:
-                    pass
-                raise
-            return n
+            return ocr_pdf_to_file(
+                src_path,
+                dest,
+                lang=lang,
+                dpi=dpi,
+                tessdata=tessdata,
+                cancel_cb=cancel_cb,
+                password=pw,
+                progress_cb=lambda cur, tot: emit_cb(
+                    cur, tot, f"Aplicando OCR: página {cur} de {tot}…"
+                ),
+            )
 
         def done(n):
             if n <= 0:
                 self.statusBar().showMessage("OCR cancelado", 4000)
                 return
-            self.add_paths([dest])
-            self.statusBar().showMessage(f"OCR completado ({n} páginas): {dest}", 6000)
-            self.open_path(dest)
+            dest_abs = str(Path(dest).resolve())
+            self.statusBar().showMessage(f"OCR completado ({n} páginas): {dest_abs}", 6000)
+
+            def after_add():
+                if self.store.get(dest_abs):
+                    self.open_book(dest_abs)
+                    return
+                digest = compute_file_hash(dest_abs)
+                matches = self.store.find_by_hash(digest) if digest else []
+                alive = [m["path"] for m in matches if Path(m["path"]).exists()]
+                if alive:
+                    self.open_book(alive[0])
+                else:
+                    QMessageBox.warning(
+                        self, APP, f"No se pudo registrar ni abrir el archivo:\n{dest_abs}"
+                    )
+
+            self.add_paths([dest_abs], on_done=after_add)
 
         self._run_bg("OCR con Tesseract", task, done)
 
@@ -1857,6 +1816,16 @@ class MainWindow(QMainWindow):
         elif open_status == "minor" and not stored_status:
             self.store.set_health(path, open_status, open_detail)
             eff_status, eff_detail = open_status, open_detail
+        stored_text_status = (row["text_status"] if "text_status" in row_keys else "") or ""
+        text_status = stored_text_status
+        if not text_status and doc.is_pdf and not pw:
+            from pdf_engine import probe_text_layer
+
+            probe = probe_text_layer(doc, budget_s=0.25)
+            drain_mupdf_warnings()
+            text_status = probe["text_status"]
+            if text_status:
+                self.store.set_text_status(path, text_status)
         self.close_book()
         self.doc, self.path = doc, path
         self._pw = pw
@@ -1874,6 +1843,12 @@ class MainWindow(QMainWindow):
         if eff_status == "severe":
             self.statusBar().showMessage(
                 health_message("severe", eff_detail) + " (revisa Detalles para más información)",
+                10000,
+            )
+        elif text_status == "image_only" and doc.is_pdf:
+            self.statusBar().showMessage(
+                "Este PDF parece contener solo imágenes (sin capa de texto). "
+                "Pulsa Ctrl+Shift+O para aplicar OCR con Tesseract.",
                 10000,
             )
         QTimer.singleShot(0, lambda p=row["progress"], d=expected_doc: self._finish_open(p, d))
