@@ -631,6 +631,10 @@ class MainWindow(QMainWindow):
                              "Compilar archivo LaTeX (.tex) a PDF")
         act_export_tex = add_hidden("Exportar anotaciones a .tex…", lambda: self.export_latex(), None,
                                     "Generar un reporte LaTeX (.tex) con las anotaciones del documento")
+        self.act_text_to_tex = add_hidden(
+            "Convertir texto/PDF a .tex…", self.text_to_tex_dialog, None,
+            "Limpiar texto plano o extraer un PDF hacia un borrador LaTeX (.tex)",
+        )
         act_settings = add_hidden("Ajustes…", self.open_settings_dialog, None,
                                   "Configurar editor externo y motor LaTeX")
 
@@ -3186,6 +3190,125 @@ class MainWindow(QMainWindow):
 
         QTimer.singleShot(0, _present)
 
+    def open_generated_text_in_editor(
+        self,
+        text: str,
+        *,
+        suggested_path: str | Path | None = None,
+        language: str = "latex",
+    ) -> bool:
+        """Abre un borrador generado en EditorWindow sin sobrescribir archivos."""
+        self.open_text_editor()
+        win = getattr(self, "_editor_win", None)
+        if win is None:
+            return False
+        if win.isMinimized():
+            win.showNormal()
+        else:
+            win.show()
+        win.raise_()
+        win.activateWindow()
+        ok = win.editor.load_generated_text(
+            text,
+            suggested_path=suggested_path,
+            language=language,
+        )
+        if ok:
+            win.editor.editor.setFocus(Qt.FocusReason.ActiveWindowFocusReason)
+        return ok
+
+    def text_to_tex_dialog(self, initial_path=None):
+        """Convierte texto plano o PDF a borrador LaTeX (.tex) en segundo plano."""
+        if not isinstance(initial_path, (str, Path)) or not initial_path:
+            initial_path = None
+
+        from ui.text_to_tex_dialog import (
+            SUPPORTED_EXTS,
+            TextToTexDialog,
+            TextToTexReportDialog,
+            convert_source_to_tex,
+        )
+
+        if initial_path is None:
+            cur = getattr(self, "path", None)
+            if cur:
+                p = Path(cur)
+                if p.is_file() and p.suffix.lower() in SUPPORTED_EXTS:
+                    initial_path = str(p)
+
+        init_title = ""
+        init_author = ""
+        if initial_path:
+            try:
+                row = self.store.get(str(initial_path))
+                if row:
+                    init_title = str(row["title"] or "")
+                    init_author = str(row["author"] or "")
+            except Exception:
+                pass
+
+        dlg = TextToTexDialog(
+            self,
+            initial_path=initial_path,
+            initial_title=init_title,
+            initial_author=init_author,
+        )
+        if dlg.exec() != QDialog.Accepted:
+            return
+
+        opts = dlg.values()
+        src_path = Path(opts["path"]).resolve()
+        password = None
+        cur = getattr(self, "path", None)
+        if cur:
+            try:
+                if Path(cur).resolve() == src_path:
+                    password = getattr(self, "_pw", None) or None
+            except OSError:
+                pass
+
+        def task(emit_cb, cancel_cb):
+            return convert_source_to_tex(
+                src_path,
+                opts,
+                password=password,
+                emit_cb=emit_cb,
+                cancel_cb=cancel_cb,
+            )
+
+        def done(res: dict):
+            if not res or res.get("cancelled"):
+                self.statusBar().showMessage("Conversión a LaTeX cancelada.", 4000)
+                return
+
+            def _open_in_ed(data: dict) -> bool:
+                loaded = self.open_generated_text_in_editor(
+                    data["text"],
+                    suggested_path=data["suggested_path"],
+                    language="latex",
+                )
+                if loaded:
+                    self.statusBar().showMessage("Borrador LaTeX cargado en el editor.", 4000)
+                return loaded
+
+            def _on_saved(dest: Path) -> None:
+                self.statusBar().showMessage(f"Borrador LaTeX guardado en {dest.name}.", 4000)
+
+            rep_dlg = TextToTexReportDialog(
+                self,
+                res,
+                on_open_editor=_open_in_ed,
+                on_saved=_on_saved,
+            )
+            rep_dlg.exec()
+
+        self._run_bg(
+            f"Convirtiendo {src_path.name} a .tex…",
+            task,
+            done,
+            indeterminate=(src_path.suffix.lower() != ".pdf"),
+        )
+
     def _insert_tex_from_studio(self, snippet: str, ensure_blank_line: bool = True):
         self.open_text_editor()
         win = getattr(self, "_editor_win", None)
@@ -3368,6 +3491,9 @@ class MainWindow(QMainWindow):
             PaletteAction("lib:compile_tex", "Compilar archivo .tex a PDF…", "Biblioteca",
                           keywords="latex pdflatex xelatex compilar", priority=37,
                           payload=self.compile_tex_dialog),
+            PaletteAction("lib:text_to_tex", "Convertir texto/PDF a .tex…", "Biblioteca",
+                          keywords="latex tex limpiar reflow comillas pdf txt md extraer", priority=36,
+                          payload=self.text_to_tex_dialog),
             PaletteAction("bib:import", "Importar bibliografía (.bib)…", "Bibliografía",
                           keywords="bibtex referencias citas", priority=35,
                           payload=self.import_library_bib),
