@@ -73,5 +73,24 @@ class TestOla2Integrity(unittest.TestCase):
                     self.assertEqual(index_worker.resolve_index_workers(100), 2)
 
 
+    def test_render_bibtex_avoids_suffix_collision(self) -> None:
+        bib_a = lumen_core.render_bibtex([
+            {"title": "Uno", "bibkey": "foo"},
+            {"title": "Dos", "bibkey": "foo"},
+            {"title": "Tres", "bibkey": "foo_2"},
+        ])
+        self.assertIn("@misc{foo,", bib_a)
+        self.assertIn("@misc{foo_2,", bib_a)
+        self.assertIn("@misc{foo_2_2,", bib_a)
+
+        bib_b = lumen_core.render_bibtex([
+            {"title": "Uno", "bibkey": "foo"},
+            {"title": "Dos", "bibkey": "foo_2"},
+            {"title": "Tres", "bibkey": "foo"},
+        ])
+        self.assertIn("@misc{foo,", bib_b)
+        self.assertIn("@misc{foo_2,", bib_b)
+        self.assertIn("@misc{foo_3,", bib_b)
+
 if __name__ == "__main__":
     unittest.main()

@@ -237,7 +237,7 @@ def format_bibtex(title: str, author: str, year: str = "", identifier: str = "",
 def render_bibtex(books) -> str:
     """Genera un archivo .bib completo reutilizando format_bibtex y deduplicando claves."""
     entries: list[str] = []
-    used_keys: dict[str, int] = {}
+    used_keys: set[str] = set()
     for book in books:
         if hasattr(book, "get"):
             get = book.get
@@ -251,9 +251,12 @@ def render_bibtex(books) -> str:
         venue = str(get("venue") or "").strip()
         raw_key = re.sub(r"[^a-zA-Z0-9:_-]", "", str(get("bibkey") or "").strip())
         base_key = raw_key or make_bibkey(author, year, title)
-        count = used_keys.get(base_key, 0)
-        used_keys[base_key] = count + 1
-        key = base_key if count == 0 else f"{base_key}_{count + 1}"
+        key = base_key
+        suffix = 2
+        while key in used_keys:
+            key = f"{base_key}_{suffix}"
+            suffix += 1
+        used_keys.add(key)
         entries.append(
             format_bibtex(
                 title=title,
