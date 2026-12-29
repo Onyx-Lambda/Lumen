@@ -7,7 +7,7 @@ Todos los cambios relevantes de **Lumen** se documentan en este archivo. El form
 
 - Seguimiento de pendientes, problemas complejos y el hito `v0.3.0` (soporte para manga): ver [`ROADMAP.md`](ROADMAP.md).
 
-## [0.2.8.0-beta.1] - 2026-12-28
+## [0.2.8-beta.1] - 2026-12-28
 
 ### Añadido
 - Detección automática de capa de texto (`text_status`: `text`, `image_only`, `empty`) con muestreo de páginas en `pdf_engine.py` e `index_worker.py`, columna e índice `idx_books_text_status` en `store.py` y comprobación al abrir en `ui/main_window.py`.

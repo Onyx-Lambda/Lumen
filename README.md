@@ -283,3 +283,17 @@ Lumen se distribuye bajo la licencia **GNU Affero General Public License v3.0 (A
 - **PyMuPDF (`pymupdf`):** doble licencia GNU AGPL-3.0 / comercial (Artifex Software).
 - **PySide6:** licencia LGPLv3 (enlazado dinámicamente) / GPLv2 / GPLv3 / comercial.
 - **Plus Jakarta Sans** y **Space Grotesk:** licencia SIL Open Font License 1.1 (ver `fonts/OFL-PlusJakartaSans.txt` y `fonts/OFL-SpaceGrotesk.txt`).
+
+## Apoyar el proyecto (opcional)
+
+Lumen es **gratuito, de código abierto, sin anuncios y sin funciones bloqueadas**; no necesitas donar para usarlo. Hoy se mantiene de forma individual y seguirá mejorando aunque no haya ingresos. Donar es voluntario y **no garantiza soporte inmediato ni plazos fijos**. Si en el futuro se suman colaboradores constantes, acordaremos de forma transparente cómo administrar o repartir cualquier apoyo recibido.
+
+| Moneda | Red | Dirección |
+|---|---|---|
+| **BTC** | Bitcoin | `bc1qs2sgn76khvegkxaew9889pxakxqq9qp4shayh3` |
+| **SOL** | Solana | `6PmpwNJ8bRXovEWXnJb7PmSDjXpWqJRzr3f5hgNVGEhS` |
+| **USDT** | Solana (SPL) | `6PmpwNJ8bRXovEWXnJb7PmSDjXpWqJRzr3f5hgNVGEhS` |
+
+> **Verifica la red antes de enviar.** SOL y USDT comparten la misma dirección de Solana. **No envíes USDT por Tron ni por Ethereum** a esa dirección: los fondos se perderían.
+
+Compara siempre la dirección con la del [sitio web](https://onyx-lambda.github.io/Lumen/#donaciones). Lumen nunca te pedirá frases semilla ni llaves privadas.
