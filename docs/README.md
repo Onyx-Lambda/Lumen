@@ -10,7 +10,7 @@ Estudio personal de escritorio para Linux y Windows: biblioteca local, lector co
 - **Licencia:** [GNU AGPL-3.0](LICENSE) · Copyright © 2026 Onyx Lambda
 
 <p align="center">
-  <img src="docs/ss/menu_principal.png" alt="Ventana principal de Lumen con la biblioteca de documentos" width="900">
+  <img src="ss/menu_principal.png" alt="Ventana principal de Lumen con la biblioteca de documentos" width="900">
 </p>
 
 ---
@@ -23,22 +23,22 @@ Lumen es una aplicación de escritorio de código abierto (Python, PySide6, PyMu
 
 | Lector | Editor |
 |---|---|
-| ![Lector de documentos de Lumen](docs/ss/lector.png) | ![Editor LaTeX y Markdown de Lumen](docs/ss/editor.png) |
+| ![Lector de documentos de Lumen](ss/lector.png) | ![Editor LaTeX y Markdown de Lumen](ss/editor.png) |
 
 | Modo presentación | Menú de la barra lateral |
 |---|---|
-| ![Modo presentación de Lumen](docs/ss/presentacion.png) | ![Menú de la barra lateral de Lumen](docs/ss/menu_barra_lateral.png) |
+| ![Modo presentación de Lumen](ss/presentacion.png) | ![Menú de la barra lateral de Lumen](ss/menu_barra_lateral.png) |
 
 <details>
 <summary>Más capturas</summary>
 
 | | |
 |---|---|
-| ![Ajustes](docs/ss/ajustes.png) | ![Botones de la interfaz](docs/ss/botones.png) |
-| ![Proyectos](docs/ss/proyectos.png) | ![Proyectos: fuentes y citas](docs/ss/proyectos_fuentes_citas.png) |
-| ![Proyectos: reportes rápidos](docs/ss/proyectos_reportes_rapidos.png) | ![IDE: LaTeX](docs/ss/ide_latex.png) |
-| ![IDE cuantitativo: consola](docs/ss/ide_consola.png) | ![IDE cuantitativo: cálculo simbólico](docs/ss/ide_simbolico.png) |
-| ![Macros TikZ para economía](docs/ss/ide_macros_tikz_1.png) | |
+| ![Ajustes](ss/ajustes.png) | ![Botones de la interfaz](ss/botones.png) |
+| ![Proyectos](ss/proyectos.png) | ![Proyectos: fuentes y citas](ss/proyectos_fuentes_citas.png) |
+| ![Proyectos: reportes rápidos](ss/proyectos_reportes_rapidos.png) | ![IDE: LaTeX](ss/ide_latex.png) |
+| ![IDE cuantitativo: consola](ss/ide_consola.png) | ![IDE cuantitativo: cálculo simbólico](ss/ide_simbolico.png) |
+| ![Macros TikZ para economía](ss/ide_macros_tikz_1.png) | |
 
 </details>
 
