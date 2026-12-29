@@ -27,6 +27,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
+from lumen_core import bibtex_escape as _escape_bib, make_bibkey, render_bibtex
+
 SCHEMA_VERSION = "1.0.0"
 APP_NAME = "Lumen"
 
@@ -173,23 +175,14 @@ def _parse_identifier(raw: Any) -> tuple[str | None, str | None]:
 
 
 def _bib_key(book: dict[str, Any]) -> str:
-    if book.get("bibkey"):
-        cleaned = re.sub(r"[^a-zA-Z0-9:_-]", "", str(book["bibkey"]))
-        if cleaned:
-            return cleaned
-    first_author = (book.get("author") or "").split(",")[0].strip()
-    author_tokens = first_author.split()
-    author = author_tokens[-1] if author_tokens else "anon"
-    year = re.sub(r"\D+", "", str(book.get("year") or "")) or "nd"
-    title_tokens = (book.get("title") or "").split()
-    title_word = title_tokens[0] if title_tokens else "obra"
-    return f"{_slugify(author, 'anon')}_{year}_{_slugify(title_word, 'obra')}"
-
-
-def _escape_bib(value: Any) -> str:
-    text = str(value or "").strip()
-    return text.replace("\\", "\\\\").replace("{", "\\{").replace("}", "\\}")
-
+    raw = re.sub(r"[^a-zA-Z0-9:_-]", "", str(book.get("bibkey") or "").strip())
+    if raw:
+        return raw
+    return make_bibkey(
+        str(book.get("author") or ""),
+        str(book.get("year") or ""),
+        str(book.get("title") or ""),
+    )
 
 def _csv_safe(value: Any) -> Any:
     """Neutraliza prefijos de fórmula al abrir el CSV en LibreOffice/Excel."""
@@ -339,37 +332,6 @@ def load_snapshot_from_sqlite(conn: sqlite3.Connection) -> dict[str, list[dict[s
 # ---------------------------------------------------------------------------
 # Serializadores
 # ---------------------------------------------------------------------------
-
-def render_bibtex(books: Iterable[dict[str, Any]]) -> str:
-    entries: list[str] = []
-    used_keys: dict[str, int] = {}
-
-    for book in books:
-        base_key = _bib_key(book)
-        count = used_keys.get(base_key, 0)
-        used_keys[base_key] = count + 1
-        key = base_key if count == 0 else f"{base_key}_{count + 1}"
-
-        doi, isbn = _parse_identifier(book.get("identifier"))
-        entry_type = "article" if doi else "book"
-        venue_field = "journal" if entry_type == "article" else "publisher"
-
-        fields = (
-            ("title", book.get("title")),
-            ("author", book.get("author")),
-            ("year", book.get("year")),
-            (venue_field, book.get("venue")),
-            ("doi", doi),
-            ("isbn", isbn),
-        )
-        lines = [f"@{entry_type}{{{key},"]
-        for name, val in fields:
-            if val is not None and str(val).strip():
-                lines.append(f"  {name} = {{{_escape_bib(val)}}},")
-        lines.append("}")
-        entries.append("\n".join(lines))
-
-    return "\n\n".join(entries) + ("\n" if entries else "")
 
 
 def render_book_markdown(

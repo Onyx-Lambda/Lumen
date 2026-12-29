@@ -352,13 +352,13 @@ class LibraryExporterHelperTests(unittest.TestCase):
         ])
         self.assertIn("@book{clave1,", bib)
         self.assertIn("@article{clave1_2,", bib)
-        self.assertIn("isbn = {978-0-19-507340-9}", bib)
-        self.assertIn("doi = {10.5678/abc}", bib)
-        self.assertIn("journal = {AER}", bib)
+        self.assertIn("isbn      = {9780195073409}", bib)
+        self.assertIn("doi       = {10.5678/abc}", bib)
+        self.assertIn("journal   = {AER}", bib)
         self.assertIn("publisher = {OUP}", bib)
-        self.assertIn(r"Micro \{Uno\}", bib)
-        self.assertIn(r"Paper \\ Dos", bib)
-        self.assertIn("@book{anon_nd_sin,", bib)
+        self.assertIn("title     = {Micro {Uno}}", bib)
+        self.assertIn(r"title     = {Paper \ Dos}", bib)
+        self.assertIn("@misc{anonndclave,", bib)
 
 
 class LibraryExporterIntegrationTests(unittest.TestCase):
@@ -414,7 +414,7 @@ class LibraryExporterIntegrationTests(unittest.TestCase):
             bib = (out_dir / "references.bib").read_text(encoding="utf-8")
             self.assertIn("@book{mascolell1995,", bib)
             self.assertIn("@article{mascolell1995_2,", bib)
-            self.assertRegex(bib, r"@article\{romer_2025_macro\w*,")
+            self.assertIn("@article{romer2025macroeconomia,", bib)
 
             md_files = sorted((out_dir / "notes").glob("*.md"))
             self.assertEqual(len(md_files), 4)

@@ -1,12 +1,16 @@
 """Ejecutor opcional de instalación guiada para Windows (solo tras acción explícita del usuario)."""
 from __future__ import annotations
 
+import hashlib
+import hmac
 import os
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
@@ -19,7 +23,24 @@ LogFn = Callable[[str], None]
 WINGET_UV_ID = "astral-sh.uv"
 WINGET_R_ID = "RProject.R"
 WINGET_TESSERACT_ID = "tesseract-ocr.tesseract"
-TESSDATA_FAST_BASE_URL = "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main"
+_SHA256_RE = re.compile(r"^[0-9a-fA-F]{64}$")
+_LANG_RE = re.compile(r"^[a-z]{2,3}(?:_[a-zA-Z0-9]+)?$")
+_REF_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$")
+_MUTABLE_REFS = frozenset({"main", "master", "head", "latest"})
+MAX_DOWNLOAD_BYTES = 100 * 1024 * 1024  # 100 MiB
+
+TESSDATA_FAST_BASE_URL = "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast"
+# Fijar únicamente a un tag/commit inmutable (o definir LUMEN_TESSDATA_REF).
+# Nunca usar ramas mutables como "main".
+TESSDATA_FAST_REF = ""
+
+# Registro fail-closed de hashes SHA-256 oficiales (64 hex).
+# Claves soportadas:
+#   - "tinytex_win_bat"
+#   - "uv_win_ps1"
+#   - "tessdata:<lang>" (p. ej. "tessdata:spa", "tessdata:eng")
+# Mientras una entrada falte, run_windows_step rechaza descargar o ejecutar ese artefacto.
+EXPECTED_DOWNLOAD_SHA256: dict[str, str] = {}
 
 
 @dataclass
@@ -40,6 +61,7 @@ class WinInstallStep:
     requirements_path: str | None = None
     langs: list[str] = field(default_factory=list)
     display_command: str = ""
+    expected_sha256: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass
@@ -222,10 +244,21 @@ def build_windows_install_steps(
                         "-ExecutionPolicy",
                         "Bypass",
                         "-Command",
-                        f"irm {em.UV_WIN_INSTALL_URL} | iex",
+                        "$ErrorActionPreference='Stop'; "
+                        "$tmp=Join-Path $env:TEMP 'uv-install.ps1'; "
+                        f"Invoke-WebRequest -UseBasicParsing -Uri '{em.UV_WIN_INSTALL_URL}' -OutFile $tmp; "
+                        "$h=(Get-FileHash -Algorithm SHA256 $tmp).Hash.ToLower(); "
+                        "if($h -ne '<SHA256_OFICIAL>'){Remove-Item $tmp -Force; throw 'SHA-256 inválido'}; "
+                        "& $tmp; Remove-Item $tmp -Force",
                     ]
-                    desc = "winget no está disponible; instala uv con el script oficial de Astral en tu usuario."
-                    disp = f'powershell -ExecutionPolicy Bypass -Command "irm {em.UV_WIN_INSTALL_URL} | iex"'
+                    desc = (
+                        "winget no está disponible; descarga el script oficial de Astral "
+                        "y exige SHA-256 fijado ('uv_win_ps1') antes de ejecutarlo."
+                    )
+                    disp = (
+                        f"Descargar y verificar SHA-256 de {em.UV_WIN_INSTALL_URL} "
+                        "antes de ejecutar (sin irm|iex)"
+                    )
                 steps.append(
                     WinInstallStep(
                         step_id="quant_uv",
@@ -333,12 +366,15 @@ def build_windows_install_steps(
                         step_id="ocr_tessdata",
                         capability="ocr",
                         title=f"Descargar idiomas OCR ({', '.join(missing_langs)})",
-                        description="Descarga modelos rápidos (.traineddata) desde tesseract-ocr/tessdata_fast.",
+                        description=(
+                            "Descarga modelos rápidos (.traineddata) desde tesseract-ocr/tessdata_fast "
+                            "usando una referencia inmutable y verificación SHA-256."
+                        ),
                         kind="tessdata",
                         langs=missing_langs,
                         requires_network=True,
                         requires_admin=False,
-                        display_command=f"{TESSDATA_FAST_BASE_URL}/{{{'|'.join(missing_langs)}}}.traineddata",
+                        display_command=f"{TESSDATA_FAST_BASE_URL}/<ref-inmutable>/{{{'|'.join(missing_langs)}}}.traineddata (SHA-256 requerido)",
                     )
                 )
 
@@ -374,10 +410,131 @@ def _run_subprocess(
     return proc
 
 
-def _download_file(url: str, dest: Path, *, timeout: int = 120) -> None:
+def _validate_sha256(digest: str | None) -> str | None:
+    if not isinstance(digest, str):
+        return None
+    cleaned = digest.strip().lower()
+    return cleaned if _SHA256_RE.fullmatch(cleaned) else None
+
+
+def _sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as fh:
+        while True:
+            chunk = fh.read(65536)
+            if not chunk:
+                break
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _resolve_expected_sha256(
+    key: str,
+    *,
+    step: WinInstallStep | None = None,
+    manifest: Mapping[str, str] | None = None,
+) -> str | None:
+    for source in (manifest, step.expected_sha256 if step is not None else None, EXPECTED_DOWNLOAD_SHA256):
+        if source and key in source:
+            valid = _validate_sha256(source[key])
+            if valid:
+                return valid
+    return None
+
+
+def _resolve_tessdata_ref(
+    ref_override: str | None = None,
+    *,
+    environ: Mapping[str, str] | None = None,
+) -> str:
+    env = os.environ if environ is None else environ
+    raw = (
+        ref_override
+        if ref_override is not None
+        else (env.get("LUMEN_TESSDATA_REF") or TESSDATA_FAST_REF)
+    ).strip()
+    if not raw:
+        raise ValueError(
+            "Falta una referencia inmutable para tessdata_fast (define TESSDATA_FAST_REF "
+            "o la variable de entorno LUMEN_TESSDATA_REF con un tag o commit SHA)."
+        )
+    if raw.lower() in _MUTABLE_REFS or not _REF_RE.fullmatch(raw):
+        raise ValueError(
+            f"Referencia de tessdata_fast no permitida ({raw!r}): usa un tag de release "
+            "o commit SHA inmutable, nunca una rama mutable."
+        )
+    return raw
+
+
+def validate_tessdata_lang(lang: str) -> str:
+    if not isinstance(lang, str) or not _LANG_RE.fullmatch(lang):
+        raise ValueError(f"Código de idioma OCR inválido: {lang!r}")
+    return lang
+
+
+def _download_file(
+    url: str,
+    dest: Path,
+    *,
+    timeout: int = 120,
+    expected_sha256: str | None = None,
+    max_bytes: int = MAX_DOWNLOAD_BYTES,
+) -> str:
+    """Descarga por HTTPS con escritura atómica, límite de tamaño y SHA-256 opcional."""
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme.lower() != "https":
+        raise ValueError(f"Solo se permiten descargas HTTPS (recibido: {url!r}).")
+    if dest.is_symlink():
+        raise ValueError(f"Destino rechazado por ser enlace simbólico: {dest}")
+
+    expected_norm: str | None = None
+    if expected_sha256 is not None:
+        expected_norm = _validate_sha256(expected_sha256)
+        if not expected_norm:
+            raise ValueError(f"Hash SHA-256 esperado inválido: {expected_sha256!r}")
+
     req = urllib.request.Request(url, headers={"User-Agent": "Lumen-Windows-Setup"})
-    with urllib.request.urlopen(req, timeout=timeout) as resp, dest.open("wb") as fh:
-        shutil.copyfileobj(resp, fh)
+    tmp_path: Path | None = None
+    hasher = hashlib.sha256()
+    total = 0
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="wb",
+            dir=dest.parent,
+            prefix=f".{dest.name}.",
+            suffix=".part",
+            delete=False,
+        ) as tmp_fh:
+            tmp_path = Path(tmp_fh.name)
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                while True:
+                    chunk = resp.read(65536)
+                    if not chunk:
+                        break
+                    total += len(chunk)
+                    if total > max_bytes:
+                        raise ValueError(
+                            f"La descarga excedió el límite de {max_bytes} bytes: {url}"
+                        )
+                    hasher.update(chunk)
+                    tmp_fh.write(chunk)
+        digest = hasher.hexdigest()
+        if expected_norm is not None and not hmac.compare_digest(digest, expected_norm):
+            raise ValueError(
+                f"Verificación SHA-256 fallida para {url} "
+                f"(esperado {expected_norm[:12]}…, recibido {digest[:12]}…)."
+            )
+        if dest.is_symlink():
+            raise ValueError(f"Destino rechazado por ser enlace simbólico: {dest}")
+        os.replace(tmp_path, dest)
+        tmp_path = None
+        return digest
+    finally:
+        if tmp_path is not None:
+            try:
+                tmp_path.unlink(missing_ok=True)
+            except OSError:
+                pass
 
 
 def run_windows_step(
@@ -386,16 +543,28 @@ def run_windows_step(
     on_log: LogFn | None = None,
     which: Callable[[str], str | None] = shutil.which,
     environ: Mapping[str, str] | None = None,
+    sha256_manifest: Mapping[str, str] | None = None,
+    tessdata_ref: str | None = None,
 ) -> StepResult:
     """Ejecuta un ``WinInstallStep`` concreto. Pensado para correr dentro de un QThread."""
     env = dict(os.environ if environ is None else environ)
     try:
         if step.kind == "tinytex":
+            if step.bundle not in em.VALID_TINYTEX_BUNDLES:
+                return StepResult(step.step_id, False, f"Bundle TinyTeX inválido: {step.bundle!r}.")
+            expected = _resolve_expected_sha256("tinytex_win_bat", step=step, manifest=sha256_manifest)
+            if not expected:
+                return StepResult(
+                    step.step_id,
+                    False,
+                    "Instalación bloqueada (fail-closed): falta el SHA-256 fijado para "
+                    "'tinytex_win_bat' (install-bin-windows.bat).",
+                )
             with tempfile.TemporaryDirectory(prefix="lumen_tinytex_") as tmp:
                 bat_path = Path(tmp) / "install-bin-windows.bat"
                 if on_log:
-                    on_log(f"Descargando {em.TINYTEX_WIN_INSTALL_URL}...")
-                _download_file(em.TINYTEX_WIN_INSTALL_URL, bat_path)
+                    on_log(f"Descargando y verificando {em.TINYTEX_WIN_INSTALL_URL}...")
+                _download_file(em.TINYTEX_WIN_INSTALL_URL, bat_path, expected_sha256=expected)
                 env["TINYTEX_INSTALLER"] = step.bundle
                 proc = _run_subprocess(
                     ["cmd.exe", "/c", str(bat_path)],
@@ -451,7 +620,34 @@ def run_windows_step(
             )
 
         if step.kind == "uv_install":
-            proc = _run_subprocess(step.command, env=env, timeout=300, on_log=on_log)
+            expected = _resolve_expected_sha256("uv_win_ps1", step=step, manifest=sha256_manifest)
+            if not expected:
+                return StepResult(
+                    step.step_id,
+                    False,
+                    "Instalación bloqueada (fail-closed): falta el SHA-256 fijado para "
+                    "'uv_win_ps1' (uv/install.ps1). Instala uv mediante winget (astral-sh.uv) "
+                    "o fija el hash oficial.",
+                )
+            with tempfile.TemporaryDirectory(prefix="lumen_uv_") as tmp:
+                ps1_path = Path(tmp) / "install.ps1"
+                if on_log:
+                    on_log(f"Descargando y verificando {em.UV_WIN_INSTALL_URL}...")
+                _download_file(em.UV_WIN_INSTALL_URL, ps1_path, expected_sha256=expected)
+                proc = _run_subprocess(
+                    [
+                        "powershell",
+                        "-NoProfile",
+                        "-ExecutionPolicy",
+                        "Bypass",
+                        "-File",
+                        str(ps1_path),
+                    ],
+                    env=env,
+                    cwd=tmp,
+                    timeout=300,
+                    on_log=on_log,
+                )
             ok = proc.returncode == 0
             return StepResult(
                 step.step_id,
@@ -504,17 +700,48 @@ def run_windows_step(
                     False,
                     f"No existe la carpeta de idiomas: {tessdata_dir}",
                 )
-            for lang in step.langs:
+            resolved_dir = tessdata_dir.resolve()
+            for raw_lang in step.langs:
+                lang = validate_tessdata_lang(raw_lang)
                 dest = tessdata_dir / f"{lang}.traineddata"
+                if dest.is_symlink():
+                    return StepResult(
+                        step.step_id,
+                        False,
+                        f"Se rechazó enlace simbólico en la ruta de idioma OCR: {dest}",
+                    )
+                if dest.parent.resolve() != resolved_dir:
+                    return StepResult(
+                        step.step_id,
+                        False,
+                        f"Ruta de idioma OCR fuera de {tessdata_dir}: {dest}",
+                    )
+                expected = _resolve_expected_sha256(
+                    f"tessdata:{lang}", step=step, manifest=sha256_manifest
+                )
                 if dest.is_file():
+                    if expected and not hmac.compare_digest(_sha256_file(dest), expected):
+                        return StepResult(
+                            step.step_id,
+                            False,
+                            f"El modelo existente {dest} no coincide con el SHA-256 esperado.",
+                        )
                     if on_log:
                         on_log(f"Idioma {lang} ya presente en {dest}.")
                     continue
-                url = f"{TESSDATA_FAST_BASE_URL}/{lang}.traineddata"
+                ref = _resolve_tessdata_ref(tessdata_ref, environ=env)
+                if not expected:
+                    return StepResult(
+                        step.step_id,
+                        False,
+                        f"Descarga bloqueada (fail-closed): falta el SHA-256 fijado para "
+                        f"'tessdata:{lang}'.",
+                    )
+                url = f"{TESSDATA_FAST_BASE_URL}/{ref}/{lang}.traineddata"
                 if on_log:
-                    on_log(f"Descargando {url} -> {dest}")
+                    on_log(f"Descargando y verificando {url} -> {dest}")
                 try:
-                    _download_file(url, dest)
+                    _download_file(url, dest, expected_sha256=expected)
                 except PermissionError:
                     return StepResult(
                         step.step_id,
@@ -525,5 +752,5 @@ def run_windows_step(
             return StepResult(step.step_id, True, f"Idiomas OCR verificados ({', '.join(step.langs)}).")
 
         return StepResult(step.step_id, False, f"Tipo de paso no soportado: {step.kind}")
-    except (subprocess.TimeoutExpired, urllib.error.URLError, OSError) as exc:
+    except (subprocess.TimeoutExpired, urllib.error.URLError, OSError, ValueError) as exc:
         return StepResult(step.step_id, False, f"Error en '{step.title}': {exc}")
