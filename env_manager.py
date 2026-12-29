@@ -1609,18 +1609,19 @@ def build_tinytex_plan(
     ]
 
     if plat == "win32":
-        shell_hint = "cmd / powershell"
-        if bundle != "TinyTeX-1":
-            cmd = (
-                f'set TINYTEX_INSTALLER={bundle} && '
-                f'powershell -NoProfile -Command "Invoke-WebRequest -Uri \'{TINYTEX_WIN_INSTALL_URL}\' '
-                f'-OutFile install-bin-windows.bat" && install-bin-windows.bat'
-            )
-        else:
-            cmd = (
-                f'powershell -NoProfile -Command "Invoke-WebRequest -Uri \'{TINYTEX_WIN_INSTALL_URL}\' '
-                f'-OutFile install-bin-windows.bat" && install-bin-windows.bat'
-            )
+        shell_hint = "powershell"
+        env_ps = f"$env:TINYTEX_INSTALLER='{bundle}'; " if bundle != "TinyTeX-1" else ""
+        cmd = (
+            'powershell -NoProfile -Command "$ErrorActionPreference=\'Stop\'; '
+            "$tmp=Join-Path $env:TEMP 'install-bin-windows.bat'; "
+            f"Invoke-WebRequest -UseBasicParsing -Uri '{TINYTEX_WIN_INSTALL_URL}' -OutFile $tmp; "
+            "$h=(Get-FileHash -Algorithm SHA256 $tmp).Hash.ToLower(); "
+            "if($h -ne '<SHA256_OFICIAL>'){Remove-Item $tmp -Force; throw 'SHA-256 inválido'}; "
+            f"{env_ps}cmd.exe /c $tmp; Remove-Item $tmp -Force\""
+        )
+        notes.append(
+            "Reemplaza <SHA256_OFICIAL> con el hash SHA-256 verificado antes de ejecutar el script."
+        )
         steps.append(
             InstallStep(
                 title=f"Descargar e instalar {bundle} (Windows)",
@@ -1637,8 +1638,17 @@ def build_tinytex_plan(
     else:
         shell_hint = "sh"
         env_prefix = f"TINYTEX_INSTALLER={bundle} " if bundle != "TinyTeX-1" else ""
+        sha_check = "shasum -a 256 -c -" if plat == "darwin" else "sha256sum -c -"
         sh_tail = "sh -s -- --no-path" if no_path else "sh"
-        cmd = f'curl -sL "{TINYTEX_UNIX_INSTALL_URL}" | {env_prefix}{sh_tail}'
+        cmd = (
+            f'(tmp="$(mktemp)" && trap \'rm -f "$tmp"\' EXIT && '
+            f'curl -fsSL "{TINYTEX_UNIX_INSTALL_URL}" -o "$tmp" && '
+            f'echo "<SHA256_OFICIAL>  $tmp" | {sha_check} && '
+            f'{env_prefix}{sh_tail} < "$tmp")'
+        )
+        notes.append(
+            "Reemplaza <SHA256_OFICIAL> con el hash SHA-256 verificado antes de ejecutar el script."
+        )
         steps.append(
             InstallStep(
                 title=f"Descargar e instalar {bundle} ({'macOS' if plat == 'darwin' else 'Linux'})",
@@ -1730,9 +1740,28 @@ def build_quant_python_plan(
 
     if not has_uv:
         if plat == "win32":
-            uv_cmd = f'powershell -ExecutionPolicy ByPass -c "irm {UV_WIN_INSTALL_URL} | iex"'
+            uv_cmd = (
+                'powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference=\'Stop\'; '
+                "$tmp=Join-Path $env:TEMP 'uv-install.ps1'; "
+                f"Invoke-WebRequest -UseBasicParsing -Uri '{UV_WIN_INSTALL_URL}' -OutFile $tmp; "
+                "$h=(Get-FileHash -Algorithm SHA256 $tmp).Hash.ToLower(); "
+                "if($h -ne '<SHA256_OFICIAL>'){Remove-Item $tmp -Force; throw 'SHA-256 inválido'}; "
+                '& $tmp; Remove-Item $tmp -Force"'
+            )
+            notes.append(
+                "En Windows se prefiere winget (astral-sh.uv); si usas el script, sustituye <SHA256_OFICIAL>."
+            )
         else:
-            uv_cmd = f"curl -LsSf {UV_UNIX_INSTALL_URL} | sh"
+            sha_check = "shasum -a 256 -c -" if plat == "darwin" else "sha256sum -c -"
+            uv_cmd = (
+                f'(tmp="$(mktemp)" && trap \'rm -f "$tmp"\' EXIT && '
+                f'curl -fsSL "{UV_UNIX_INSTALL_URL}" -o "$tmp" && '
+                f'echo "<SHA256_OFICIAL>  $tmp" | {sha_check} && '
+                f'sh "$tmp")'
+            )
+            notes.append(
+                "Reemplaza <SHA256_OFICIAL> con el hash SHA-256 verificado de Astral antes de ejecutar el script."
+            )
         steps.append(
             InstallStep(
                 title="Instalar uv (gestor portable de Python y paquetes)",

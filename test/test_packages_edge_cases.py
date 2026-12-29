@@ -516,8 +516,8 @@ def test_unicode_bibtex_escaping_and_csv_injection(tmp_path: Path) -> None:
     with zipfile.ZipFile(pkg, "r") as zf:
         bib = zf.read("data/references.bib").decode("utf-8")
         csv_txt = zf.read("data/library.csv").decode("utf-8")
-    assert r"\{C++\}" in bib
-    assert "\\\\" in bib
+    assert r"title     = {=SUM(A1) {C++} \ Café 📚}" in bib
+    assert "author    = {+Mal}" in bib
     assert "'=SUM(A1)" in csv_txt
     assert "'+Mal" in csv_txt
 

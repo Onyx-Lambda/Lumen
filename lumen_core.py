@@ -152,11 +152,12 @@ def slug_ascii(text: str) -> str:
 def make_bibkey(author: str, year: str, title: str) -> str:
     """Clave BibTeX limpia tipo apellido2024palabra."""
     surname = slug_ascii(first_author_surname(author)) or "anon"
-    m = re.search(r"\d{4}", year or "")
+    m = re.search(r"\d{4}", str(year or ""))
     y = m.group(0) if m else "nd"
-    words = [w for w in re.findall(r"\w+", title or "") if len(w) > 3]
+    title_s = str(title or "")
+    words = [w for w in re.findall(r"\w+", title_s) if len(w) > 3]
     first_word = ""
-    for w in words + (title or "").split():
+    for w in words + title_s.split():
         slug = slug_ascii(w)
         if slug:
             first_word = slug
@@ -183,7 +184,7 @@ def bibtex_escape(value: str) -> str:
     v = re.sub(
         r"(\\*)(?P<ch>[&%#])",
         lambda m: m.group(0) if len(m.group(1)) % 2 == 1 else f"{m.group(1)}\\{m.group('ch')}",
-        value or "",
+        str(value or ""),
     )
     if not _braces_balanced(v):
         v = v.replace("{", "").replace("}", "")
@@ -197,11 +198,14 @@ def format_bibtex(title: str, author: str, year: str = "", identifier: str = "",
     · DOI + revista  → @article con journal      · DOI sin revista → @misc con doi
     · ISBN           → @book (publisher si hay)  · otro caso        → @misc
     """
-    ident = (identifier or "").strip()
+    title = str(title or "").strip()
+    author = str(author or "").strip()
+    year = str(year or "").strip()
+    ident = str(identifier or "").strip()
     kind = identifier_kind(ident)
     doi = normalize_doi(ident) if kind == "doi" else ""
     isbn = normalize_isbn(ident) if kind == "isbn" else ""
-    venue = (venue or "").strip()
+    venue = str(venue or "").strip()
 
     if kind == "doi":
         entry_type = "article" if venue else "misc"
@@ -209,7 +213,7 @@ def format_bibtex(title: str, author: str, year: str = "", identifier: str = "",
         entry_type = "book"
     else:
         entry_type = "misc"
-    key = (bibkey or "").strip() or make_bibkey(author, year, title)
+    key = re.sub(r"[^a-zA-Z0-9:_-]", "", str(bibkey or "").strip()) or make_bibkey(author, year, title)
 
     lines = [f"@{entry_type}{{{key},"]
     if title:
@@ -228,6 +232,42 @@ def format_bibtex(title: str, author: str, year: str = "", identifier: str = "",
         lines.append(f"  isbn      = {{{isbn}}},")
     lines.append("}")
     return "\n".join(lines)
+
+
+def render_bibtex(books) -> str:
+    """Genera un archivo .bib completo reutilizando format_bibtex y deduplicando claves."""
+    entries: list[str] = []
+    used_keys: set[str] = set()
+    for book in books:
+        if hasattr(book, "get"):
+            get = book.get
+        else:
+            keys = set(book.keys())
+            get = lambda k, d=None, _b=book, _ks=keys: _b[k] if k in _ks else d  # noqa: E731
+        title = str(get("title") or "").strip()
+        author = str(get("author") or "").strip()
+        year = str(get("year") or "").strip()
+        identifier = str(get("identifier") or "").strip()
+        venue = str(get("venue") or "").strip()
+        raw_key = re.sub(r"[^a-zA-Z0-9:_-]", "", str(get("bibkey") or "").strip())
+        base_key = raw_key or make_bibkey(author, year, title)
+        key = base_key
+        suffix = 2
+        while key in used_keys:
+            key = f"{base_key}_{suffix}"
+            suffix += 1
+        used_keys.add(key)
+        entries.append(
+            format_bibtex(
+                title=title,
+                author=author,
+                year=year,
+                identifier=identifier,
+                bibkey=key,
+                venue=venue,
+            )
+        )
+    return "\n\n".join(entries) + ("\n" if entries else "")
 
 
 # ─────────────────────────── Metadatos en línea ────────────────────────────

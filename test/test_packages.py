@@ -189,7 +189,7 @@ class TestPackagesPhase1(unittest.TestCase):
         self.assertEqual(report.annotations_count, 0)
         with zipfile.ZipFile(report.output_path) as zf:
             bib_txt = zf.read("data/references.bib").decode("utf-8")
-            self.assertIn("@book{keynes1936,", bib_txt)
+            self.assertIn("@misc{keynes1936,", bib_txt)
             self.assertIn("@article{hicks1937,", bib_txt)
 
     def test_virtual_ref_and_fallback_ids(self):

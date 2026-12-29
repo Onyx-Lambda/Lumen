@@ -28,6 +28,9 @@ from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 from typing import Any, Callable
 
+from db_schema import ensure_core_schema
+from lumen_core import bibtex_escape as _escape_bib, make_bibkey, render_bibtex as _render_bibtex
+
 APP_NAME = "Lumen"
 PACKAGE_FORMAT = "lumen-package"
 PACKAGE_SCHEMA_VERSION = "1.0.0"
@@ -317,51 +320,15 @@ def _csv_safe(value: Any) -> Any:
     return value
 
 
-def _escape_bib(value: Any) -> str:
-    return str(value or "").strip().replace("\\", "\\\\").replace("{", "\\{").replace("}", "\\}")
-
-
 def _bib_key(book: dict[str, Any]) -> str:
-    if book.get("bibkey"):
-        cleaned = re.sub(r"[^a-zA-Z0-9:_-]", "", str(book["bibkey"]))
-        if cleaned:
-            return cleaned
-    first_author = (book.get("author") or "").split(",")[0].strip()
-    tokens = first_author.split()
-    author = tokens[-1] if tokens else "anon"
-    year = re.sub(r"\D+", "", str(book.get("year") or "")) or "nd"
-    title_tokens = (book.get("title") or "").split()
-    word = title_tokens[0] if title_tokens else "obra"
-    return f"{_slugify(author, 'anon')}_{year}_{_slugify(word, 'obra')}"
-
-
-def _render_bibtex(books: list[dict[str, Any]]) -> str:
-    entries: list[str] = []
-    used: dict[str, int] = {}
-    for book in books:
-        base_key = _bib_key(book)
-        count = used.get(base_key, 0)
-        used[base_key] = count + 1
-        key = base_key if count == 0 else f"{base_key}_{count + 1}"
-        doi, isbn = _parse_identifier(book.get("identifier"))
-        entry_type = "article" if doi else "book"
-        venue_field = "journal" if entry_type == "article" else "publisher"
-        fields = (
-            ("title", book.get("title")),
-            ("author", book.get("author")),
-            ("year", book.get("year")),
-            (venue_field, book.get("venue")),
-            ("doi", _normalize_doi(doi) or None),
-            ("isbn", _normalize_isbn(isbn) or None),
-        )
-        lines = [f"@{entry_type}{{{key},"]
-        for name, val in fields:
-            if val is not None and str(val).strip():
-                lines.append(f"  {name} = {{{_escape_bib(val)}}},")
-        lines.append("}")
-        entries.append("\n".join(lines))
-    return "\n\n".join(entries) + ("\n" if entries else "")
-
+    raw = re.sub(r"[^a-zA-Z0-9:_-]", "", str(book.get("bibkey") or "").strip())
+    if raw:
+        return raw
+    return make_bibkey(
+        str(book.get("author") or ""),
+        str(book.get("year") or ""),
+        str(book.get("title") or ""),
+    )
 
 def _render_csv(books: list[dict[str, Any]]) -> str:
     buf = io.StringIO()
@@ -554,56 +521,8 @@ def _load_snapshot(conn: sqlite3.Connection) -> dict[str, list[dict[str, Any]]]:
 
 
 def _ensure_store_schema(conn: sqlite3.Connection) -> None:
-    """Asegura el esquema compatible con ``store.py`` en bibliotecas nuevas o mínimas."""
-    conn.executescript(
-        """
-        CREATE TABLE IF NOT EXISTS books(
-            path TEXT PRIMARY KEY, title TEXT, author TEXT,
-            progress REAL DEFAULT 0, fontsize REAL DEFAULT 12,
-            last_opened REAL DEFAULT 0, added REAL
-        );
-        CREATE TABLE IF NOT EXISTS bookmarks(
-            id INTEGER PRIMARY KEY, path TEXT, frac REAL,
-            label TEXT, created REAL
-        );
-        CREATE TABLE IF NOT EXISTS annotations(
-            id INTEGER PRIMARY KEY, path TEXT, kind TEXT, color TEXT,
-            text TEXT, note TEXT, frac REAL, fontsize REAL,
-            rects TEXT, created REAL
-        );
-        CREATE TABLE IF NOT EXISTS collections(
-            id INTEGER PRIMARY KEY,
-            name TEXT NOT NULL,
-            parent_id INTEGER,
-            FOREIGN KEY(parent_id) REFERENCES collections(id) ON DELETE CASCADE
-        );
-        CREATE TABLE IF NOT EXISTS book_collections(
-            path TEXT NOT NULL,
-            collection_id INTEGER NOT NULL,
-            PRIMARY KEY(path, collection_id)
-        );
-        """
-    )
-    extra_cols = {
-        "subject": "TEXT DEFAULT ''",
-        "semester": "TEXT DEFAULT ''",
-        "tags": "TEXT DEFAULT ''",
-        "task_desc": "TEXT DEFAULT ''",
-        "task_done": "INTEGER DEFAULT 0",
-        "due_date": "REAL DEFAULT 0",
-        "custom_cover": "TEXT DEFAULT ''",
-        "identifier": "TEXT DEFAULT ''",
-        "indexed_at": "REAL DEFAULT 0",
-        "bibkey": "TEXT DEFAULT ''",
-        "year": "TEXT DEFAULT ''",
-        "venue": "TEXT DEFAULT ''",
-        "content_hash": "TEXT DEFAULT ''",
-    }
-    present = {row[1] for row in conn.execute('PRAGMA table_info("books")').fetchall()}
-    for col, decl in extra_cols.items():
-        if col not in present:
-            conn.execute(f'ALTER TABLE books ADD COLUMN "{col}" {decl}')
-    conn.execute("CREATE INDEX IF NOT EXISTS idx_books_hash ON books(content_hash)")
+    """Asegura el esquema canónico definido en ``db_schema.py``."""
+    ensure_core_schema(conn)
 
 
 def _subtree_ids(collections: list[dict[str, Any]], root_id: int, include_children: bool) -> list[int]:

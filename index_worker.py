@@ -81,8 +81,91 @@ def classify_text_sample(
     return TEXT_STATUS_EMPTY
 
 
-def resolve_index_workers(path_count: int, max_workers: int | None = None) -> int:
-    """Calcula cuántos procesos usar (1 para lotes pequeños o si se fuerza)."""
+MIN_SYSTEM_RAM_BYTES = 2 * 1024**3          # Reserva para SO, UI y SQLite escritor
+EST_WORKER_RAM_BYTES = int(1.5 * 1024**3) # ~9.1 GiB / 6 workers en prueba de 96k registros
+
+
+def detect_available_ram_bytes() -> int | None:
+    """Detecta la RAM disponible usando solo stdlib (None si no puede determinarse)."""
+    import sys
+
+    if sys.platform.startswith("linux"):
+        try:
+            meminfo: dict[str, int] = {}
+            with open("/proc/meminfo", "r", encoding="ascii", errors="ignore") as fh:
+                for line in fh:
+                    parts = line.split()
+                    if len(parts) >= 2 and parts[0] in ("MemAvailable:", "MemTotal:"):
+                        meminfo[parts[0]] = int(parts[1]) * 1024
+            if "MemAvailable:" in meminfo:
+                return meminfo["MemAvailable:"]
+            if "MemTotal:" in meminfo:
+                return int(meminfo["MemTotal:"] * 0.6)
+        except OSError:
+            pass
+        except ValueError:
+            pass
+
+    if sys.platform == "win32":
+        try:
+            import ctypes
+
+            class _MemoryStatusEx(ctypes.Structure):
+                _fields_ = [
+                    ("dwLength", ctypes.c_ulong),
+                    ("dwMemoryLoad", ctypes.c_ulong),
+                    ("ullTotalPhys", ctypes.c_ulonglong),
+                    ("ullAvailPhys", ctypes.c_ulonglong),
+                    ("ullTotalPageFile", ctypes.c_ulonglong),
+                    ("ullAvailPageFile", ctypes.c_ulonglong),
+                    ("ullTotalVirtual", ctypes.c_ulonglong),
+                    ("ullAvailVirtual", ctypes.c_ulonglong),
+                    ("ullAvailExtendedVirtual", ctypes.c_ulonglong),
+                ]
+
+            status = _MemoryStatusEx()
+            status.dwLength = ctypes.sizeof(_MemoryStatusEx)
+            if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
+                return int(status.ullAvailPhys)
+        except Exception:
+            pass
+
+    if sys.platform == "darwin":
+        try:
+            import subprocess
+
+            out = subprocess.check_output(
+                ["sysctl", "-n", "hw.memsize"],
+                text=True,
+                stderr=subprocess.DEVNULL,
+                timeout=2,
+            ).strip()
+            total = int(out)
+            if total > 0:
+                return int(total * 0.6)
+        except Exception:
+            pass
+
+    if hasattr(os, "sysconf"):
+        try:
+            page_size = os.sysconf("SC_PAGE_SIZE")
+            if "SC_AVPHYS_PAGES" in os.sysconf_names:
+                return int(page_size * os.sysconf("SC_AVPHYS_PAGES"))
+            if "SC_PHYS_PAGES" in os.sysconf_names:
+                return int(page_size * os.sysconf("SC_PHYS_PAGES") * 0.6)
+        except (OSError, ValueError):
+            pass
+
+    return None
+
+
+def resolve_index_workers(
+    path_count: int,
+    max_workers: int | None = None,
+    *,
+    available_ram_bytes: int | None = None,
+) -> int:
+    """Calcula cuántos procesos usar según lote, CPU y RAM disponible."""
     if path_count < 4:
         return 1
     if max_workers is not None:
@@ -96,7 +179,17 @@ def resolve_index_workers(path_count: int, max_workers: int | None = None) -> in
     cpus = os.cpu_count() or 1
     if cpus <= 2:
         return 1
-    return min(6, max(1, cpus // 2))
+    cpu_cap = min(6, max(1, cpus // 2))
+    avail = (
+        available_ram_bytes
+        if available_ram_bytes is not None
+        else detect_available_ram_bytes()
+    )
+    if avail is None:
+        return min(cpu_cap, 2)
+    usable = max(0, int(avail) - MIN_SYSTEM_RAM_BYTES)
+    ram_cap = max(1, usable // EST_WORKER_RAM_BYTES)
+    return min(cpu_cap, ram_cap)
 
 
 def sha256_file(path: str | Path) -> str | None:

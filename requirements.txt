@@ -1,2 +1,3 @@
-PySide6
-pymupdf
+# Dependencias base fijadas (mantener alineadas con CI / release.yml)
+PySide6==6.12.1
+pymupdf==2.3
