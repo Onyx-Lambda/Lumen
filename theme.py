@@ -1144,6 +1144,99 @@ QToolButton#viewModeBtn:checked {{
     border: none;
     padding: 0;
 }}
+
+/* Panel lateral del lector (cabecera única desplegable) */
+#sidebarDock {{
+    background-color: {surface};
+}}
+#dockHeader {{
+    background-color: {surface};
+    border-bottom: 1px solid {border};
+    border-right: 1px solid {border};
+}}
+#dockContainer {{
+    background-color: {surface};
+    border-right: 1px solid {border};
+}}
+QToolButton#dockSectionBtn {{
+    background: transparent;
+    color: {text};
+    border: 1px solid transparent;
+    border-radius: 6px;
+    padding: 4px 20px 4px 8px;
+    font-size: {font_px}px;
+    font-weight: 600;
+    text-align: left;
+}}
+QToolButton#dockSectionBtn:hover {{
+    background-color: {surface_hover};
+}}
+QToolButton#dockSectionBtn:pressed {{
+    background-color: {surface_hover};
+    border-color: {border};
+}}
+QToolButton#dockSectionBtn::menu-indicator {{
+    subcontrol-position: right center;
+    right: 6px;
+    width: 8px;
+}}
+QToolButton#dockCloseBtn {{
+    background: transparent;
+    color: {text_muted};
+    border: none;
+    border-radius: 6px;
+    padding: 0;
+    font-size: 16px;
+    font-weight: 500;
+}}
+QToolButton#dockCloseBtn:hover {{
+    background-color: {surface_hover};
+    color: {text};
+}}
+
+/* === DOCK HEADER BAR (Lumen) === */
+#dockHeaderBar {{
+    background-color: {surface};
+    border-bottom: 1px solid {border};
+}}
+#dockStack {{
+    background-color: {bg};
+    border: none;
+}}
+QToolButton#dockTabBtn {{
+    background-color: transparent;
+    border: none;
+    border-bottom: 2px solid transparent;
+    border-top-left-radius: 5px;
+    border-top-right-radius: 5px;
+    border-bottom-left-radius: 0px;
+    border-bottom-right-radius: 0px;
+    padding: 4px;
+    min-width: 28px;
+    min-height: 26px;
+}}
+QToolButton#dockTabBtn:hover:!checked {{
+    background-color: {surface_hover};
+}}
+QToolButton#dockTabBtn:checked {{
+    background-color: {surface_hover};
+    border-bottom: 2px solid {accent};
+}}
+QToolButton#dockCloseBtn {{
+    background-color: transparent;
+    color: {text_muted};
+    border: none;
+    border-radius: 4px;
+    font-size: 15px;
+    font-weight: 500;
+    padding: 0px 4px;
+    min-width: 24px;
+    min-height: 24px;
+}}
+QToolButton#dockCloseBtn:hover {{
+    color: {text};
+    background-color: {surface_hover};
+}}
 """
 
 

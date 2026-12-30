@@ -19,6 +19,7 @@ from PySide6.QtCore import (
 from PySide6.QtGui import (
     QAction, QColor, QDesktopServices, QIcon, QKeySequence, QPixmap,
 )
+from PySide6.QtGui import QActionGroup
 from PySide6.QtWidgets import (
     QApplication, QButtonGroup, QComboBox, QDialog,
     QDialogButtonBox, QDockWidget, QFileDialog, QFormLayout,
@@ -326,8 +327,10 @@ class MainWindow(QMainWindow):
         self.theme_act.setIcon(load_icon(doc_svg, theme))
         self.library.set_theme(theme)
         self.bar.set_theme(theme)
-        for idx, svg in enumerate(("toc_index.svg", "bookmark.svg", "search_library.svg", "annotations.svg")):
-            self.tabs.setTabIcon(idx, load_icon(svg, theme))
+        for key, sec in getattr(self, "_dock_sections", {}).items():
+            btn = sec.get("btn")
+            if btn is not None:
+                btn.setIcon(self._dock_tab_icon(sec["svg"], theme))
         from PySide6.QtCore import QSize as _NavQSize, Qt as _NavQt
         for _attr, _svg in (
             ("_nav_reader", "reader.svg"),
@@ -1289,17 +1292,57 @@ class MainWindow(QMainWindow):
         self.dock = QDockWidget("Panel", self)
         self.dock.setObjectName("sidebarDock")
         self.dock.setFeatures(QDockWidget.DockWidgetClosable)
-        tabs = QTabWidget()
-        tabs.setDocumentMode(True)
-        tabs.setElideMode(Qt.ElideRight)
+        # Cabecera horizontal extensible de íconos + espacio libre + botón cerrar
+        header = QFrame()
+        header.setObjectName("dockHeaderBar")
+        header.setFixedHeight(36)
+        h_lay = QHBoxLayout(header)
+        h_lay.setContentsMargins(6, 0, 6, 0)
+        h_lay.setSpacing(4)
+
+        self.dock_tabs_lay = QHBoxLayout()
+        self.dock_tabs_lay.setContentsMargins(0, 0, 0, 0)
+        self.dock_tabs_lay.setSpacing(3)
+        self.dock_btn_group = QButtonGroup(self)
+        self.dock_btn_group.setExclusive(True)
+
+        self.dock_actions_lay = QHBoxLayout()
+        self.dock_actions_lay.setContentsMargins(0, 0, 0, 0)
+        self.dock_actions_lay.setSpacing(3)
+
+        self.dock_close_btn = QToolButton()
+        self.dock_close_btn.setObjectName("dockCloseBtn")
+        self.dock_close_btn.setText("×")
+        self.dock_close_btn.setFixedSize(24, 24)
+        self.dock_close_btn.setToolTip("Ocultar panel (F9)")
+        self.dock_close_btn.clicked.connect(self.toggle_dock)
+
+        h_lay.addLayout(self.dock_tabs_lay)
+        h_lay.addStretch(1)
+        h_lay.addLayout(self.dock_actions_lay)
+        h_lay.addWidget(self.dock_close_btn, 0, Qt.AlignVCenter)
+        self.dock.setTitleBarWidget(header)
+
+        # Contenedor apilado de secciones
+        container = QFrame()
+        container.setObjectName("dockContainer")
+        c_lay = QVBoxLayout(container)
+        c_lay.setContentsMargins(0, 0, 0, 0)
+        c_lay.setSpacing(0)
+
+        self.dock_stack = QStackedWidget()
+        self.dock_stack.setObjectName("dockStack")
+        c_lay.addWidget(self.dock_stack, 1)
+        self.dock_stack.currentChanged.connect(self._sync_dock_bar_from_stack)
+        self._dock_sections: dict[str, dict] = {}
+        self._dock_current_key: str | None = None
 
         self.toc = QTreeWidget()
         self.toc.setHeaderHidden(True)
         self.toc.setIndentation(14)
         self.toc.itemActivated.connect(lambda it, _: self._go_toc(it))
         self.toc.itemClicked.connect(lambda it, _: self._go_toc(it))
-        tabs.addTab(self.toc, "Contenido")
-        tabs.setTabToolTip(0, "Índice del documento")
+        self._add_dock_section("toc", "Contenido", "toc_index.svg", self.toc, tip='Índice del documento')
 
         self.bm = QListWidget()
         self.bm.setWordWrap(True)
@@ -1308,8 +1351,7 @@ class MainWindow(QMainWindow):
         self.bm.itemClicked.connect(self._go_bookmark)
         self.bm.setContextMenuPolicy(Qt.CustomContextMenu)
         self.bm.customContextMenuRequested.connect(self._bookmark_menu)
-        tabs.addTab(self.bm, "Marcadores")
-        tabs.setTabToolTip(1, "Marcadores guardados")
+        self._add_dock_section("bookmarks", "Marcadores", "bookmark.svg", self.bm, tip='Marcadores guardados')
 
         sw = QWidget()
         sl = QVBoxLayout(sw)
@@ -1334,8 +1376,7 @@ class MainWindow(QMainWindow):
         sl.addWidget(self.q)
         sl.addLayout(nav_s)
         sl.addWidget(self.results, 1)
-        tabs.addTab(sw, "Buscar")
-        tabs.setTabToolTip(2, "Buscar texto en el documento")
+        self._add_dock_section("search", "Buscar", "search_library.svg", sw, shortcut="Ctrl+F", tip='Buscar texto en el documento')
 
         aw = QWidget()
         al = QVBoxLayout(aw)
@@ -1399,14 +1440,140 @@ class MainWindow(QMainWindow):
         al.addWidget(self.ann_list, 1)
         al.addLayout(exp_row)
         al.addWidget(b_pdf)
-        tabs.addTab(aw, "Anotaciones")
-        tabs.setTabToolTip(3, "Resaltados, subrayados y notas")
+        self._add_dock_section("annotations", "Anotaciones", "annotations.svg", aw, shortcut="Ctrl+Shift+A", tip='Resaltados, subrayados y notas')
 
-        self.tabs = tabs
-        self.dock.setWidget(tabs)
-        self.dock.setMinimumWidth(256)
+        self._set_dock_section("toc")
+
+        self.dock.setWidget(container)
+        self.dock.setMinimumWidth(220)
         self.dock.setMaximumWidth(360)
         self.addDockWidget(Qt.LeftDockWidgetArea, self.dock)
+
+    def _dock_tab_icon(self, svg_name: str, theme: str) -> QIcon:
+        base = load_icon(svg_name, theme)
+        if base.isNull():
+            return base
+        pal = THEMES.get(theme, THEMES.get("night", {}))
+        active_hex = pal.get("text", "#F4F1EA")
+        muted_hex = pal.get("text_muted", "#A8A39B")
+        pm = base.pixmap(QSize(16, 16))
+        if pm.isNull():
+            return base
+        from PySide6.QtGui import QPainter
+
+        def _tint(color_hex: str) -> QPixmap:
+            out = QPixmap(pm.size())
+            out.setDevicePixelRatio(pm.devicePixelRatio())
+            out.fill(Qt.transparent)
+            p = QPainter(out)
+            p.drawPixmap(0, 0, pm)
+            p.setCompositionMode(QPainter.CompositionMode_SourceIn)
+            p.fillRect(out.rect(), QColor(color_hex))
+            p.end()
+            return out
+
+        icon = QIcon()
+        pm_muted = _tint(muted_hex)
+        pm_active = _tint(active_hex)
+        icon.addPixmap(pm_muted, QIcon.Normal, QIcon.Off)
+        icon.addPixmap(pm_active, QIcon.Active, QIcon.Off)
+        icon.addPixmap(pm_active, QIcon.Normal, QIcon.On)
+        icon.addPixmap(pm_active, QIcon.Active, QIcon.On)
+        icon.addPixmap(pm_muted, QIcon.Disabled, QIcon.Off)
+        return icon
+
+    def _format_dock_tooltip(self, sec: dict) -> str:
+        label = sec.get("label", "")
+        if label.endswith(" (vacío)"):
+            label = f"{label[:-8]} — vacío"
+        sc = sec.get("shortcut", "")
+        return f"{label} · {sc}" if sc else label
+
+    def _add_dock_header_action(self, widget: QWidget):
+        """Inserta utilidades futuras en el espacio libre de la cabecera del dock."""
+        if hasattr(self, "dock_actions_lay"):
+            self.dock_actions_lay.addWidget(widget, 0, Qt.AlignVCenter)
+
+    def _sync_dock_bar_from_stack(self, idx: int):
+        w = self.dock_stack.widget(idx) if hasattr(self, "dock_stack") else None
+        if w is None:
+            return
+        for key, sec in getattr(self, "_dock_sections", {}).items():
+            if sec.get("widget") is w:
+                self._dock_current_key = key
+                btn = sec.get("btn")
+                if btn is not None and not btn.isChecked():
+                    btn.blockSignals(True)
+                    btn.setChecked(True)
+                    btn.blockSignals(False)
+                break
+
+    def _add_dock_section(
+        self,
+        key: str,
+        label: str,
+        icon_svg: str,
+        widget: QWidget,
+        shortcut: str = "",
+        tip: str = "",
+    ):
+        theme = getattr(self, "app_theme", "night")
+        self.dock_stack.addWidget(widget)
+
+        btn = QToolButton()
+        btn.setObjectName("dockTabBtn")
+        btn.setCheckable(True)
+        btn.setAutoRaise(False)
+        btn.setIconSize(QSize(16, 16))
+        btn.setFixedSize(32, 31)
+        btn.setIcon(self._dock_tab_icon(icon_svg, theme))
+        if tip:
+            btn.setStatusTip(tip)
+
+        sec = {
+            "key": key,
+            "label": label,
+            "base_label": label,
+            "svg": icon_svg,
+            "widget": widget,
+            "shortcut": shortcut,
+            "tip": tip,
+            "btn": btn,
+        }
+        tt = self._format_dock_tooltip(sec)
+        btn.setToolTip(tt)
+        btn.setAccessibleName(tt)
+
+        self.dock_btn_group.addButton(btn)
+        self.dock_tabs_lay.addWidget(btn, 0, Qt.AlignBottom)
+        btn.clicked.connect(lambda _checked=False, k=key: self._set_dock_section(k))
+        self._dock_sections[key] = sec
+
+    def _set_dock_section(self, key: str):
+        sec = self._dock_sections.get(key)
+        if not sec:
+            return
+        self._dock_current_key = key
+        self.dock_stack.setCurrentWidget(sec["widget"])
+        btn = sec.get("btn")
+        if btn is not None:
+            btn.blockSignals(True)
+            btn.setChecked(True)
+            btn.blockSignals(False)
+            tt = self._format_dock_tooltip(sec)
+            btn.setToolTip(tt)
+            btn.setAccessibleName(tt)
+
+    def _set_dock_section_label(self, key: str, label: str):
+        sec = self._dock_sections.get(key)
+        if not sec:
+            return
+        sec["label"] = label
+        btn = sec.get("btn")
+        if btn is not None:
+            tt = self._format_dock_tooltip(sec)
+            btn.setToolTip(tt)
+            btn.setAccessibleName(tt)
 
     # --- modos ---
     def show_library(self):
@@ -2115,7 +2282,7 @@ class MainWindow(QMainWindow):
             (stack[-1][1].addChild(it) if stack else self.toc.addTopLevelItem(it))
             stack.append((lvl, it))
         self.toc.expandToDepth(0)
-        self.tabs.setTabText(0, "Contenido" if entries else "Contenido (vacío)")
+        self._set_dock_section_label("toc", "Contenido" if entries else "Contenido (vacío)")
 
     def _go_toc(self, it):
         page = it.data(0, Qt.UserRole)
@@ -2142,7 +2309,7 @@ class MainWindow(QMainWindow):
         label = f"{int(self._frac() * 100)} %  ·  pág. {p + 1}" + (f"  —  {snippet}" if snippet else "")
         self.store.add_bookmark(self.path, self._frac(), label)
         self._reload_bookmarks()
-        self.tabs.setCurrentIndex(1)
+        self._set_dock_section("bookmarks")
         self.dock.show()
         self.statusBar().showMessage("Marcador añadido", 3000)
 
@@ -2168,7 +2335,7 @@ class MainWindow(QMainWindow):
         if not self.doc:
             return
         self.dock.show()
-        self.tabs.setCurrentIndex(2)
+        self._set_dock_section("search")
         self.q.setFocus()
         self.q.selectAll()
 
@@ -2385,7 +2552,7 @@ class MainWindow(QMainWindow):
         tab_lbl = f"Anotaciones ({shown}/{total})" if (col_f or kind_f) else (
             f"Anotaciones ({total})" if total else "Anotaciones"
         )
-        self.tabs.setTabText(3, tab_lbl)
+        self._set_dock_section_label("annotations", tab_lbl)
 
     def _push_undo(self, entry: dict):
         self._ann_undo.append(entry)
@@ -2526,7 +2693,7 @@ class MainWindow(QMainWindow):
     def show_annots(self):
         if self.doc:
             self.dock.show()
-            self.tabs.setCurrentIndex(3)
+            self._set_dock_section("annotations")
 
     def _ann_by_id(self, aid):
         return next((a for a in self.anns if a.id == aid), None)
@@ -3863,7 +4030,7 @@ class MainWindow(QMainWindow):
             "in_reader": self._nav_reader.isChecked() if hasattr(self, "_nav_reader") else False,
             "tb_vis": self.tb.isVisible() if hasattr(self, "tb") else False,
             "dock_vis": self.dock.isVisible() if hasattr(self, "dock") else False,
-            "tab_idx": self.tabs.currentIndex() if hasattr(self, "tabs") else 0,
+            "tab_idx": self.dock_stack.currentIndex() if hasattr(self, "dock_stack") else 0,
             "sb_vis": self._btn_sb_toggle.isVisible() if hasattr(self, "_btn_sb_toggle") else True,
         }
 
@@ -3884,8 +4051,8 @@ class MainWindow(QMainWindow):
     def _tour_show_annot_tab(self) -> None:
         if hasattr(self, "dock"):
             self.dock.show()
-        if hasattr(self, "tabs") and self.tabs.count() > 3:
-            self.tabs.setCurrentIndex(3)
+        if hasattr(self, "_dock_sections") and "annotations" in self._dock_sections:
+            self._set_dock_section("annotations")
 
     def _tour_restore_chrome(self, _outcome: str = "") -> None:
         saved = getattr(self, "_tour_saved_chrome", None)
@@ -3902,8 +4069,9 @@ class MainWindow(QMainWindow):
             self.tb.setVisible(saved["tb_vis"])
         if hasattr(self, "dock"):
             self.dock.setVisible(saved["dock_vis"])
-        if hasattr(self, "tabs") and 0 <= saved["tab_idx"] < self.tabs.count():
-            self.tabs.setCurrentIndex(saved["tab_idx"])
+        _dock_keys = list(getattr(self, "_dock_sections", ()))
+        if 0 <= saved["tab_idx"] < len(_dock_keys):
+            self._set_dock_section(_dock_keys[saved["tab_idx"]])
 
     def start_guided_tour(self) -> None:
         """Inicia el recorrido guiado bajo demanda de la ventana principal."""
