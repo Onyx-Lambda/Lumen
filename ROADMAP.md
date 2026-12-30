@@ -1,6 +1,6 @@
 # Hoja de ruta (Roadmap) de Lumen
 
-Este documento registra los pendientes abiertos, la deuda técnica de mayor complejidad y el plan hacia **`v0.2.8`** (capa para PDFs con imágenes y piloto ARM64), **`v0.2.9`** (compatibilidad avanzada ARM64 y núcleo desacoplado) y **`v0.3.0`** (soporte para manga). Los cambios ya publicados se documentan en [`CHANGELOG.md`](CHANGELOG.md).
+Este documento registra los pendientes abiertos, la deuda técnica de mayor complejidad y el plan hacia **`v0.2.8`** (capa para PDFs con imágenes y piloto ARM64), **`v0.2.9`** (compatibilidad avanzada ARM64, núcleo desacoplado y evaluación de plugin opcional de música local) y **`v0.3.0`** (soporte para manga). Los cambios ya publicados se documentan en [`CHANGELOG.md`](CHANGELOG.md).
 
 **Estado actual:** serie `v0.2.8` en desarrollo (`0.2.8-beta.1` como *pre-release*; `v0.2.7` se mantiene como última estable *Latest*). Ya integrados en `main`: detección de capa de texto (`text_status`, insignia `IMG`, filtro **Solo imagen**), unificación BibTeX/SQL, límite de workers por RAM e instaladores endurecidos (PR #2, `2ccdcde`), conversor `text_to_tex.py` + `ui/text_to_tex_dialog.py` y documentación de comunidad.
 
@@ -15,7 +15,7 @@ Para sostener la promesa *«menos pestañas, más foco»*, toda funcionalidad nu
 3. **Equipos de 8 GB:** mantiene consumo acotado de RAM y UI fluida sin bloquear el hilo principal.
 4. **Verificabilidad:** su lógica pura se separa de Qt/PyMuPDF y entra con pruebas en `test/`.
 
-Las ampliaciones fuera de ese núcleo (p. ej. manga/cómics, pilotos ARM64 o extras cuantitativos) se mantienen como módulos opcionales o hitos separados.
+Las ampliaciones fuera de ese núcleo (p. ej. manga/cómics, pilotos ARM64, plugins opcionales como música local o extras cuantitativos) se mantienen como módulos opcionales o hitos separados.
 
 ---
 
@@ -114,9 +114,9 @@ Las ampliaciones fuera de ese núcleo (p. ej. manga/cómics, pilotos ARM64 o ext
 
 ---
 
-### Lote pendiente `v0.2.9` — Compatibilidad avanzada ARM64 y núcleo desacoplado
+### Lote pendiente `v0.2.9` — Compatibilidad avanzada ARM64, núcleo desacoplado y plugin opcional de música local
 
-*Objetivo:* estabilizar ARM64 en escritorio según los hallazgos del piloto de `v0.2.8` y dejar el núcleo Python desacoplado de la UI y del motor PDF de escritorio.
+*Objetivo:* estabilizar ARM64 en escritorio según los hallazgos del piloto de `v0.2.8`, dejar el núcleo Python desacoplado de la UI y del motor PDF de escritorio, y evaluar un plugin opcional y descargable bajo demanda para reproducir música localmente.
 
 - [ ] **Promoción de ARM64:**
   - Pasar **Linux `aarch64`** (y **Windows `arm64`** si el piloto resultó estable) de compilación piloto a artefacto soportado en `release.yml`, con sus archivos `.sha256`.
@@ -124,12 +124,17 @@ Las ampliaciones fuera de ese núcleo (p. ej. manga/cómics, pilotos ARM64 o ext
   - Verificar detección de herramientas en `env_manager.py`, empaquetado con `PyInstaller`, consumo de RAM, número de `workers` por defecto y tiempos de render/indexación en hardware ARM (o emulación documentada).
 - [ ] **Desacoplamiento del núcleo Python:**
   - Aislar SQLite/FTS5, lectura/escritura de paquetes `.lumenpkg`, metadatos y tareas base respecto a `PySide6` y `pymupdf` para facilitar pruebas en CI y futuros clientes alternativos.
+- [ ] **Evaluación de plugin opcional de música local (descarga bajo demanda):**
+  - Valorar su viabilidad técnica antes de implementarlo: se abordará solo si puede integrarse sin refactorizar toda la arquitectura ni alterar el flujo actual del núcleo.
+  - Mantenerlo **fuera del paquete base y de sus dependencias obligatorias** (alineado con la sección 0): el plugin será completamente opcional y solo se descargará si el usuario lo desea explícitamente.
+  - Orientado a reproducción **local / offline**, sin añadir peso ni impacto en RAM o arranque cuando no esté instalado.
 - [ ] **Matriz de soporte oficial:**
   - Documentar con claridad el nivel de soporte (`Linux x86_64`/`aarch64`, `Windows x64`/`arm64`) y los requisitos mínimos por plataforma.
 
 **Criterio de cierre `v0.2.9`:**
 - Artefactos ARM64 publicados con `.sha256` y *smoke test* básico documentado.
 - Núcleo de datos importable y testeable sin `PySide6`.
+- Decisión documentada sobre el plugin opcional de música local (incluido como descarga independiente bajo demanda si el esfuerzo es acotado, o descartado/pospuesto si requiere cambios estructurales mayores).
 - Sin regresiones de rendimiento en `x86_64`.
 
 ---
