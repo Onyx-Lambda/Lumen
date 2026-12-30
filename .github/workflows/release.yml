@@ -103,6 +103,8 @@ jobs:
             --hidden-import index_worker \
             --hidden-import pdf_engine \
             --hidden-import pdf_health \
+            --hidden-import text_to_tex \
+            --hidden-import ui.text_to_tex_dialog \
             Lumen.py
           find dist/Lumen -type f \( -iname '*.ttf' -o -iname '*.otf' -o -iname '*.ttc' \) | grep -q . \
             || { echo "ERROR: Las fuentes no quedaron dentro de dist/Lumen"; exit 1; }
@@ -174,6 +176,8 @@ jobs:
             "--hidden-import", "index_worker",
             "--hidden-import", "pdf_engine",
             "--hidden-import", "pdf_health",
+            "--hidden-import", "text_to_tex",
+            "--hidden-import", "ui.text_to_tex_dialog",
             "Lumen.py"
           )
           pyinstaller @pyiArgs
