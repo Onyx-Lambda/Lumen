@@ -1,6 +1,12 @@
 """Asistente inicial, gestor de entornos y visor de guías de instalación (dry-run)."""
 from __future__ import annotations
 
+try:
+    from theme import is_dark_theme as _is_dark_theme
+except Exception:
+    def _is_dark_theme(theme: str) -> bool:
+        return theme in ("night", "catppuccin_mocha", "catppuccin_macchiato", "catppuccin_frappe")
+
 import json
 import os
 import sys
@@ -99,13 +105,13 @@ def get_theme_palette(theme: str = "night") -> dict[str, str]:
 
 
 def status_palette_color(status: str, theme: str = "night") -> str:
-    """Devuelve un color legible para el estado en los temas 'night' y 'day'."""
+    """Devuelve un color legible para el estado en los temas 'night', 'day' y 'sepia'."""
     pal = get_theme_palette(theme)
-    is_day = theme == "day"
+    is_light = not _is_dark_theme(theme)
     if status == "ready":
-        return "#276749" if is_day else "#6AB587"
+        return "#276749" if is_light else "#6AB587"
     if status == "partial":
-        return "#8A5A00" if is_day else "#D9A441"
+        return "#8A5A00" if is_light else "#D9A441"
     if status == "missing":
         return pal["accent_fg"]
     return pal["text_muted"]

@@ -42,7 +42,22 @@ from lumen_core import (
 from ocr import check_ocr_ready, ocr_pdf_to_file
 from paths import DATA
 from store import Store, compute_file_hash
-from theme import THEME_NAMES, THEME_ORDER, apply_palette, load_icon
+from theme import (
+    CATPPUCCIN_ACCENT_NAMES,
+    CATPPUCCIN_ACCENT_ORDER,
+    DEFAULT_CATPPUCCIN_ACCENT,
+    NEVERMORE_THEME,
+    THEMES,
+    THEME_NAMES,
+    THEME_ORDER,
+    apply_palette,
+    is_dark_theme,
+    load_icon,
+    next_theme_in_family,
+    set_catppuccin_accent as apply_catppuccin_accent,
+)
+APP_MODES = ("academic", "casual")
+APP_MODE_NAMES = {"academic": "Académico", "casual": "Lector casual"}
 from ui.dialogs import (
     BookDetailDialog, GlobalSearchDialog, NoteDialog, StudyReviewDialog,
 )
@@ -173,6 +188,8 @@ class MainWindow(QMainWindow):
         self.library.openTexRequested.connect(self.open_in_editor)
         self.library.importBibRequested.connect(self.import_library_bib)
         self.library.openIdeRequested.connect(self.open_quant_ide)
+        if hasattr(self.library, "nevermoreRequested"):
+            self.library.nevermoreRequested.connect(self.toggle_nevermore_theme)
         self.view.pageChanged.connect(self._on_page)
         self.view.linkActivated.connect(self._on_link_activated)
 
@@ -183,11 +200,17 @@ class MainWindow(QMainWindow):
             "Buscar y ejecutar acciones, módulos, filtros o libros recientes",
         )
 
+        _cat_acc = str(self.settings.value("catppuccin_accent", DEFAULT_CATPPUCCIN_ACCENT) or DEFAULT_CATPPUCCIN_ACCENT)
+        self.catppuccin_accent = apply_catppuccin_accent(_cat_acc)
+        self._nevermore_unlocked = self.settings.value("easter_egg/nevermore_unlocked", False, type=bool)
+        _valid_themes = set(THEMES) if self._nevermore_unlocked else set(THEME_ORDER)
         app_theme = self.settings.value("theme", "night")
         doc_theme = self.settings.value("doc_theme", app_theme)
-        self.doc_theme = doc_theme if doc_theme in THEME_ORDER else "night"
-        self.set_app_theme(app_theme if app_theme in THEME_ORDER else "night")
+        self.doc_theme = doc_theme if doc_theme in _valid_themes else "night"
+        self.set_app_theme(app_theme if app_theme in _valid_themes else "night")
         self.set_doc_theme(self.doc_theme, notify=False)
+        _saved_mode = str(self.settings.value("app_mode", "academic") or "academic")
+        self.set_app_mode(_saved_mode if _saved_mode in APP_MODES else "academic", persist=False, notify=False)
 
         self._dock_pref = self.settings.value("reader/dock_visible", True, type=bool)
         double_on = self.settings.value("reader/double_page", False, type=bool)
@@ -619,6 +642,7 @@ class MainWindow(QMainWindow):
                               "Editar materia, semestre, etiquetas y tareas de este libro", "metadata.svg")
         act_ocr = add_hidden("Aplicar OCR…", self.run_ocr_current, "Ctrl+Shift+O",
                              "Aplicar OCR con Tesseract a un PDF escaneado", "ocr.svg")
+        self.act_ocr = act_ocr
         self.act_open_editor = add_hidden(
             "Abrir en editor integrado…", lambda: self.open_in_editor(), "Ctrl+Shift+E",
             "Abrir el editor de texto ligero de Lumen",
@@ -629,12 +653,17 @@ class MainWindow(QMainWindow):
         )
         act_tex = add_hidden("Compilar .tex…", self.compile_tex_dialog, None,
                              "Compilar archivo LaTeX (.tex) a PDF")
+        self.act_tex = act_tex
         act_export_tex = add_hidden("Exportar anotaciones a .tex…", lambda: self.export_latex(), None,
                                     "Generar un reporte LaTeX (.tex) con las anotaciones del documento")
+<<<<<<< HEAD
         self.act_text_to_tex = add_hidden(
             "Convertir texto/PDF a .tex…", self.text_to_tex_dialog, None,
             "Limpiar texto plano o extraer un PDF hacia un borrador LaTeX (.tex)",
         )
+=======
+        self.act_export_tex = act_export_tex
+>>>>>>> docs/sync-markdown-0.2.8
         act_settings = add_hidden("Ajustes…", self.open_settings_dialog, None,
                                   "Configurar editor externo y motor LaTeX")
 
@@ -667,6 +696,7 @@ class MainWindow(QMainWindow):
         more_btn.setObjectName("toolbarMoreBtn")
         more_btn.setText("⋮")
         more_btn.setPopupMode(QToolButton.InstantPopup)
+        self.more_btn = more_btn
         more_btn.setToolTip("Metadatos, OCR, TeX y ajustes")
         more_menu = QMenu(more_btn)
         more_menu.addAction(act_meta)
@@ -1121,12 +1151,49 @@ class MainWindow(QMainWindow):
         env_row.addWidget(tour_btn)
         env_row.addStretch(1)
 
+        mode_combo = QComboBox()
+        mode_combo.addItem("Académico (completo)", "academic")
+        mode_combo.addItem("Lector casual (mangas, novelas y literatura)", "casual")
+        _m_idx = mode_combo.findData(getattr(self, "app_mode", "academic"))
+        if _m_idx >= 0:
+            mode_combo.setCurrentIndex(_m_idx)
+
+        theme_combo = QComboBox()
+        for _t_key in THEME_ORDER:
+            theme_combo.addItem(THEME_NAMES[_t_key], _t_key)
+        if getattr(self, "_nevermore_unlocked", False) and NEVERMORE_THEME in THEMES:
+            theme_combo.addItem(THEME_NAMES[NEVERMORE_THEME], NEVERMORE_THEME)
+        _t_idx = theme_combo.findData(getattr(self, "app_theme", "night"))
+        if _t_idx >= 0:
+            theme_combo.setCurrentIndex(_t_idx)
+
+        accent_combo = QComboBox()
+        for _a_key in CATPPUCCIN_ACCENT_ORDER:
+            accent_combo.addItem(CATPPUCCIN_ACCENT_NAMES[_a_key], _a_key)
+        _a_idx = accent_combo.findData(getattr(self, "catppuccin_accent", DEFAULT_CATPPUCCIN_ACCENT))
+        if _a_idx >= 0:
+            accent_combo.setCurrentIndex(_a_idx)
+
+        form.addRow("Modo de lectura:", mode_combo)
+        form.addRow("Tema visual:", theme_combo)
+        form.addRow("Acento Catppuccin:", accent_combo)
         form.addRow("Editor para .tex:", ed_row)
         form.addRow("", ed_status)
         form.addRow("", ed_hint)
         form.addRow("Motor LaTeX:", tex_combo)
         form.addRow("", tex_info)
         form.addRow("Entorno:", env_row)
+
+        def _sync_settings_ui(*_args):
+            accent_combo.setEnabled(str(theme_combo.currentData() or "").startswith("catppuccin_"))
+            _is_acad = str(mode_combo.currentData() or "academic") != "casual"
+            if hasattr(form, "setRowVisible"):
+                for _target in (ed_row, ed_status, ed_hint, tex_combo, tex_info):
+                    form.setRowVisible(_target, _is_acad)
+
+        mode_combo.currentIndexChanged.connect(_sync_settings_ui)
+        theme_combo.currentIndexChanged.connect(_sync_settings_ui)
+        _sync_settings_ui()
         export_lib_btn = QPushButton("Exportar biblioteca…")
         _exp_sc = self.act_export_library.shortcut().toString() if hasattr(self, "act_export_library") else ""
         export_lib_btn.setToolTip("Exportar respaldo ligero (carpeta) o completo (.zip)" + (f" ({_exp_sc})" if _exp_sc else ""))
@@ -1207,6 +1274,9 @@ class MainWindow(QMainWindow):
             _don_row.addStretch(1)
             _dlg_lay.addLayout(_don_row, _dlg_lay.rowCount(), 0, 1, max(1, _dlg_lay.columnCount()))
         if dlg.exec() == QDialog.Accepted:
+            self.set_catppuccin_accent(str(accent_combo.currentData() or DEFAULT_CATPPUCCIN_ACCENT), persist=True)
+            self.set_app_theme(str(theme_combo.currentData() or self.app_theme))
+            self.set_app_mode(str(mode_combo.currentData() or "academic"), persist=True, notify=False)
             self.settings.setValue("editor/command", ed_edit.text().strip())
             self.settings.setValue("tex/engine", tex_combo.currentText())
             try:
@@ -2823,39 +2893,37 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage(f"Tamaño de texto: {size:g}", 2500)
 
     def set_app_theme(self, theme: str):
-        if theme not in THEME_ORDER:
+        if theme not in THEMES:
             theme = "night"
         self.app_theme = theme
-        apply_palette(QApplication.instance(), theme)
+        app = QApplication.instance()
+        if app is not None:
+            app.setProperty("lumen_theme", theme)
+        apply_palette(app, theme)
         self.settings.setValue("theme", theme)
         self._refresh_icons(theme)
         ed_win = getattr(self, "_editor_win", None)
         if ed_win is not None:
-            dark = theme != "day"
+            dark = is_dark_theme(theme)
             if hasattr(ed_win, "set_theme"):
                 ed_win.set_theme(dark)
             elif hasattr(ed_win, "editor") and hasattr(ed_win.editor, "set_theme"):
                 ed_win.editor.set_theme(dark)
         ide_win = getattr(self, "_quant_ide_win", None)
         if ide_win is not None and hasattr(ide_win, "set_theme"):
-            ide_win.set_theme(theme != "day")
+            ide_win.set_theme(is_dark_theme(theme))
 
     def cycle_app_theme(self):
-        cur = self.app_theme if self.app_theme in THEME_ORDER else "night"
-        nxt = THEME_ORDER[(THEME_ORDER.index(cur) + 1) % len(THEME_ORDER)]
+        nxt = next_theme_in_family(self.app_theme)
         self.set_app_theme(nxt)
 
     def set_doc_theme(self, theme: str, notify: bool = True):
-        if theme not in THEME_ORDER:
+        if theme not in THEMES:
             theme = "night"
         self.doc_theme = theme
         self.view.set_theme(theme)
         self.theme_act.setText(f"PDF: {THEME_NAMES[theme]}")
-        doc_svg = {
-            "day": "theme_day.svg",
-            "sepia": "theme_sepia.svg",
-            "night": "theme_night.svg",
-        }.get(theme, "theme_night.svg")
+        doc_svg = "theme_sepia.svg" if theme == "sepia" else ("theme_night.svg" if is_dark_theme(theme) else "theme_day.svg")
         self.theme_act.setIcon(load_icon(doc_svg, self.app_theme))
         self.settings.setValue("doc_theme", theme)
         if notify and self.doc is not None:
@@ -2865,17 +2933,72 @@ class MainWindow(QMainWindow):
         if self.doc is None:
             self.cycle_app_theme()
             return
-        cur = self.doc_theme if self.doc_theme in THEME_ORDER else "night"
-        nxt = THEME_ORDER[(THEME_ORDER.index(cur) + 1) % len(THEME_ORDER)]
+        nxt = next_theme_in_family(self.doc_theme)
         self.set_doc_theme(nxt)
 
     def _editor_is_dark(self) -> bool:
         attr = getattr(self, "_dark", None)
         if isinstance(attr, bool):
             return attr
-        if getattr(self, "app_theme", None) in THEME_ORDER:
-            return self.app_theme != "day"
+        if getattr(self, "app_theme", None) in THEMES:
+            return is_dark_theme(self.app_theme)
         return self.palette().window().color().lightness() < 128
+
+    def set_catppuccin_accent(self, accent: str, persist: bool = True) -> str:
+        chosen = apply_catppuccin_accent(accent)
+        self.catppuccin_accent = chosen
+        if persist:
+            self.settings.setValue("catppuccin_accent", chosen)
+        if getattr(self, "app_theme", "").startswith("catppuccin_"):
+            self.set_app_theme(self.app_theme)
+        if getattr(self, "doc_theme", "").startswith("catppuccin_"):
+            self.set_doc_theme(self.doc_theme, notify=False)
+        return chosen
+
+    def toggle_nevermore_theme(self) -> None:
+        first_unlock = not getattr(self, "_nevermore_unlocked", False)
+        self._nevermore_unlocked = True
+        self.settings.setValue("easter_egg/nevermore_unlocked", True)
+        if getattr(self, "app_theme", "night") == NEVERMORE_THEME:
+            self.set_app_theme("night")
+            self.set_doc_theme("night", notify=False)
+            self.statusBar().showMessage("El cuervo se retira.", 3000)
+        else:
+            self.set_app_theme(NEVERMORE_THEME)
+            self.set_doc_theme(NEVERMORE_THEME, notify=False)
+            msg = "Has despertado Nevermore." if first_unlock else "Nunca más."
+            self.statusBar().showMessage(msg, 4000)
+
+    def set_app_mode(self, mode: str, persist: bool = True, notify: bool = True) -> str:
+        chosen = mode if mode in APP_MODES else "academic"
+        self.app_mode = chosen
+        academic = chosen != "casual"
+        for attr in ("_nav_editor", "_nav_ide", "_nav_projects", "editor_btn", "ide_btn"):
+            w = getattr(self, attr, None)
+            if w is not None:
+                w.setVisible(academic)
+        if getattr(self, "_nav_reader", None) is not None:
+            self._nav_reader.setText("Lector y notas" if academic else "Lector")
+        for attr in (
+            "act_ocr", "act_open_editor", "act_ext_editor",
+            "act_tex", "act_export_tex", "act_open_ide", "act_open_tikz",
+        ):
+            act = getattr(self, attr, None)
+            if act is not None:
+                act.setVisible(academic)
+                act.setEnabled(academic)
+        if getattr(self, "more_btn", None) is not None:
+            self.more_btn.setToolTip(
+                "Metadatos, OCR, TeX y ajustes" if academic else "Metadatos y ajustes"
+            )
+        lib = getattr(self, "library", None)
+        if lib is not None and hasattr(lib, "set_app_mode"):
+            lib.set_app_mode(chosen)
+        if persist:
+            self.settings.setValue("app_mode", chosen)
+        if notify:
+            self.statusBar().showMessage(f"Modo: {APP_MODE_NAMES[chosen]}", 2500)
+        return chosen
 
     def _setup_editor_action(self):
         if hasattr(self, "act_open_editor"):
@@ -3516,6 +3639,26 @@ class MainWindow(QMainWindow):
                           payload=self.cycle_app_theme),
         ]
 
+        actions.extend([
+            PaletteAction("mode:casual", "Cambiar a modo Lector casual", "Modo",
+                          keywords="casual manga novela literatura simple sin editor minimalista", priority=31,
+                          payload=lambda: self.set_app_mode("casual")),
+            PaletteAction("mode:academic", "Cambiar a modo Académico", "Modo",
+                          keywords="academico completo editor ide latex bibtex estudio", priority=31,
+                          payload=lambda: self.set_app_mode("academic")),
+        ])
+        for acc in CATPPUCCIN_ACCENT_ORDER:
+            acc_name = CATPPUCCIN_ACCENT_NAMES[acc]
+            actions.append(
+                PaletteAction(
+                    f"theme:accent:{acc}",
+                    f"Acento Catppuccin: {acc_name}",
+                    "Tema",
+                    keywords=f"catppuccin acento color manga novela {acc} {acc_name}",
+                    priority=20,
+                    payload=lambda a=acc: self.set_catppuccin_accent(a),
+                )
+            )
         for t in THEME_ORDER:
             t_name = THEME_NAMES[t]
             actions.append(
@@ -3523,9 +3666,21 @@ class MainWindow(QMainWindow):
                     f"theme:app:{t}",
                     f"Tema de la app: {t_name}",
                     "Tema",
-                    keywords=f"apariencia colores {t} {t_name}",
+                    keywords=f"apariencia colores {t} {t_name}" + (" catppuccin manga novela" if t.startswith("catppuccin_") else ""),
                     priority=22,
                     payload=lambda th=t: self.set_app_theme(th),
+                )
+            )
+
+        if getattr(self, "_nevermore_unlocked", False) and NEVERMORE_THEME in THEMES:
+            actions.append(
+                PaletteAction(
+                    f"theme:app:{NEVERMORE_THEME}",
+                    f"Tema de la app: {THEME_NAMES[NEVERMORE_THEME]}",
+                    "Tema",
+                    keywords="nevermore cuervo obsidiana secreto",
+                    priority=18,
+                    payload=lambda: self.set_app_theme(NEVERMORE_THEME),
                 )
             )
 
@@ -3576,6 +3731,33 @@ class MainWindow(QMainWindow):
                         payload=lambda th=t: self.set_doc_theme(th),
                     )
                 )
+
+        if (
+            getattr(self, "doc", None) is not None
+            and getattr(self, "_nevermore_unlocked", False)
+            and NEVERMORE_THEME in THEMES
+        ):
+            actions.append(
+                PaletteAction(
+                    f"theme:doc:{NEVERMORE_THEME}",
+                    f"Tema del PDF: {THEME_NAMES[NEVERMORE_THEME]}",
+                    "Tema",
+                    keywords="nevermore cuervo obsidiana secreto documento pdf",
+                    priority=17,
+                    payload=lambda: self.set_doc_theme(NEVERMORE_THEME),
+                )
+            )
+
+        if getattr(self, "app_mode", "academic") == "casual":
+            _casual_hidden = {
+                "nav:editor", "nav:ide", "nav:tikz", "nav:projects",
+                "nav:study", "nav:external_editor", "filter:pending",
+                "lib:compile_tex", "bib:import", "bib:export", "export:tex",
+            }
+            actions = [
+                a for a in actions
+                if getattr(a, "id", getattr(a, "action_id", "")) not in _casual_hidden
+            ]
 
         # Ventana y ayuda
         actions.extend([

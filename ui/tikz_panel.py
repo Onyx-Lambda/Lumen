@@ -222,11 +222,20 @@ def _detect_lumen_theme_from_app() -> str:
     app = QApplication.instance()
     if app is None:
         return "claro"
+    raw = app.property("lumen_theme")
+    if isinstance(raw, str):
+        key = raw.strip().lower()
+        if key in ("night", "noche"):
+            return "noche"
+        if key == "sepia":
+            return "sepia"
+        if key in ("day", "claro"):
+            return "claro"
     c = app.palette().color(QPalette.ColorRole.Window)
     luma = 0.299 * c.red() + 0.587 * c.green() + 0.114 * c.blue()
     if luma < 90:
         return "noche"
-    if luma < 175:
+    if luma < 175 or (c.red() - c.blue()) >= 20:
         return "sepia"
     return "claro"
 

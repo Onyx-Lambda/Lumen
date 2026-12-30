@@ -1,6 +1,12 @@
 """Diálogos de notas, detalles de libro, búsqueda global y repaso."""
 from __future__ import annotations
 
+try:
+    from theme import is_dark_theme as _is_dark_theme
+except Exception:
+    def _is_dark_theme(theme: str) -> bool:
+        return theme in ("night", "catppuccin_mocha", "catppuccin_macchiato", "catppuccin_frappe")
+
 import codecs
 import html
 import re
@@ -429,7 +435,7 @@ class BookDetailDialog(QDialog):
             if app_theme is None:
                 app_theme = getattr(getattr(parent, "library", None), "_theme", "night")
             self._highlighter = _TexSourceHighlighter(
-                self.source_view.document(), day_mode=(app_theme == "day")
+                self.source_view.document(), day_mode=(not _is_dark_theme(app_theme))
             )
 
             code_lay.addLayout(code_hdr)

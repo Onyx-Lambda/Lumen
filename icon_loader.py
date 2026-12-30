@@ -35,7 +35,87 @@ THEMES: dict[str, dict[str, str]] = {
         "primary_bg": "#6E1423",
         "primary_fg": "#F4F1EA",
     },
+    "sepia": {
+        "icon": "#2B2118",
+        "icon_muted": "#5A4B3A",
+        "icon_active": "#6E1423",
+        "primary_bg": "#6E1423",
+        "primary_fg": "#F4F1EA",
+    },
+    "catppuccin_mocha": {
+        "icon": "#cdd6f4",
+        "icon_muted": "#a6adc8",
+        "icon_active": "#cba6f7",
+        "primary_bg": "#cba6f7",
+        "primary_fg": "#11111b",
+    },
+    "catppuccin_macchiato": {
+        "icon": "#cad3f5",
+        "icon_muted": "#a5adcb",
+        "icon_active": "#c6a0f6",
+        "primary_bg": "#c6a0f6",
+        "primary_fg": "#181926",
+    },
+    "catppuccin_frappe": {
+        "icon": "#c6d0f5",
+        "icon_muted": "#a5adce",
+        "icon_active": "#ca9ee6",
+        "primary_bg": "#ca9ee6",
+        "primary_fg": "#232634",
+    },
+    "catppuccin_latte": {
+        "icon": "#4c4f69",
+        "icon_muted": "#6c6f85",
+        "icon_active": "#8839ef",
+        "primary_bg": "#8839ef",
+        "primary_fg": "#eff1f5",
+    },
+    "nevermore": {
+        "icon": "#ece4d9",
+        "icon_muted": "#a89db3",
+        "icon_active": "#d46b7e",
+        "primary_bg": "#6E1423",
+        "primary_fg": "#F4F1EA",
+    },
 }
+
+_CAT_ICON_ACCENTS: dict[str, dict[str, tuple[str, str]]] = {
+    "catppuccin_mocha": {
+        "mauve": ("#cba6f7", "#11111b"),
+        "maroon": ("#eba0ac", "#11111b"),
+        "peach": ("#fab387", "#11111b"),
+        "burgundy": ("#6E1423", "#F4F1EA"),
+    },
+    "catppuccin_macchiato": {
+        "mauve": ("#c6a0f6", "#181926"),
+        "maroon": ("#ee99a0", "#181926"),
+        "peach": ("#f5a97f", "#181926"),
+        "burgundy": ("#6E1423", "#F4F1EA"),
+    },
+    "catppuccin_frappe": {
+        "mauve": ("#ca9ee6", "#232634"),
+        "maroon": ("#ea999c", "#232634"),
+        "peach": ("#ef9f76", "#232634"),
+        "burgundy": ("#6E1423", "#F4F1EA"),
+    },
+    "catppuccin_latte": {
+        "mauve": ("#8839ef", "#eff1f5"),
+        "maroon": ("#e64553", "#11111b"),
+        "peach": ("#fe640b", "#11111b"),
+        "burgundy": ("#6E1423", "#eff1f5"),
+    },
+}
+
+
+def set_catppuccin_accent(accent: str) -> None:
+    """Sincroniza el color activo/primario de iconos Catppuccin con theme.py."""
+    for cat_key, opts in _CAT_ICON_ACCENTS.items():
+        if cat_key not in THEMES:
+            continue
+        acc, fg = opts.get(accent, opts["mauve"])
+        THEMES[cat_key]["icon_active"] = acc
+        THEMES[cat_key]["primary_bg"] = acc
+        THEMES[cat_key]["primary_fg"] = fg
 
 # Íconos que usan rojo borgoña (#6E1423) por defecto en estado normal/activo
 ACTIVE_ICON_NAMES: frozenset[str] = frozenset({

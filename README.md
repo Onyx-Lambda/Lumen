@@ -6,7 +6,7 @@ Lumen es una aplicación de escritorio para **Linux y Windows** pensada como un 
 
 ![Estado: Beta pública](https://img.shields.io/badge/estado-beta_p%C3%BAblica-6E1423)
 ![Plataformas: Linux | Windows](https://img.shields.io/badge/plataformas-Linux%20%7C%20Windows-181A1D)
-![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-2E3238)
+![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-2E3238)
 ![UI: PySide6](https://img.shields.io/badge/UI-PySide6-2E3238)
 ![Licencia: AGPL-3.0](https://img.shields.io/badge/licencia-AGPL--3.0-6E1423)
 
@@ -14,7 +14,8 @@ Lumen es una aplicación de escritorio para **Linux y Windows** pensada como un 
 > **Manual completo:** [`manual_de_uso_de_lumen.md`](manual_de_uso_de_lumen.md)  
 > **Versionado:** [`VERSIONING.md`](VERSIONING.md)  
 > **Hoja de ruta:** [`ROADMAP.md`](ROADMAP.md)  
-> **Descargas:** [Último Release en GitHub](https://github.com/Onyx-Lambda/Lumen/releases/latest)
+> **Descargas:** [Último Release en GitHub](https://github.com/Onyx-Lambda/Lumen/releases/latest)  
+> **Comunidad:** [`CHANGELOG.md`](CHANGELOG.md) · [`CONTRIBUTING.md`](CONTRIBUTING.md) · [`SECURITY.md`](SECURITY.md) · [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md)
 
 ---
 
@@ -61,6 +62,8 @@ Lumen es una aplicación de escritorio para **Linux y Windows** pensada como un 
   - Pendientes proactivos con etiquetas relativas de vencimiento, ordenación por fecha límite y banner superior descartable.
   - Diagnóstico de salud de PDFs (`pdf_health.py`) visible en tarjeta, ficha de detalles (con sugerencias manuales de `qpdf` / `mutool clean`) y aviso al abrir documentos con defectos graves.
   - Paleta rápida de acciones y búsqueda de libros (`Ctrl+K`, `command_palette.py` y `ui/command_palette.py`), con filtrado insensible a acentos y acceso a módulos, filtros, temas y biblioteca.
+  - Detección automática de capa de texto (`text_status`: `text`, `image_only`, `empty`) con insignia `IMG`, filtro **Solo imagen** y acceso directo **Aplicar OCR…** en la ficha del documento (`0.2.8-beta.1`).
+  - Conversor de texto plano y PDF hacia borrador LaTeX (**Convertir texto/PDF a .tex…** desde `Ctrl+K`; `text_to_tex.py` y `ui/text_to_tex_dialog.py`), con escape en una pasada, eliminación de encabezados repetidos, balanceo de comillas, vista de reporte y apertura directa en **Lumen Editor**.
 - **Gestor de entorno (`env_manager`) y asistente inicial:** detecta herramientas externas (LaTeX, Tesseract y dependencias del IDE cuantitativo), muestra guía de instalación y ofrece un asistente en la primera ejecución.
 - **Tutorial guiado y guía de botones (`F1`):** recorrido interactivo bajo demanda en la ventana principal, mini-tours de primera vez con opción *Saltar* o *No volver a mostrar* en **Editor**, **IDE cuantitativo** y **Thesis Studio**, y guía buscable de controles y atajos (`ui/tour.py`, `ui/tour_catalog.py`), incluyendo pasos para los accesos rápidos de la barra lateral (**Retomar lectura**, **Favoritos**, **Por leer** y **Crear una colección**), **Respaldo** y **Macros TikZ**.
 - **Navegación unificada e identidad visual:** barra superior para moverse entre **Biblioteca**, **Lector y notas**, **Proyectos (Thesis Studio)**, **Editor LaTeX**, **IDE** y **Presentación**, con sincronización automática de tema (`Noche` / `Día`), 118 iconos SVG y tipografías **Space Grotesk** y **Plus Jakarta Sans** empaquetadas en los releases.
@@ -124,7 +127,7 @@ tar -xzf Lumen-*-linux-x86_64.tar.gz
 
 ### Dependencias principales
 
-- Python 3.10+
+- Python 3.11+
 - `PySide6`
 - `PyMuPDF` (`pymupdf`, centralizado en `pdf_engine.py`)
 
@@ -223,6 +226,7 @@ Lumen/
 ├── proyectos.py                  # Creación y gestión de proyectos LaTeX (Thesis Studio)
 ├── reportes.py                   # Generación pura de reportes/reseñas/fichas en LaTeX
 ├── store.py                      # Persistencia SQLite, FTS5 (fts_page_map), carpetas vigiladas, salud, favoritos y SHA-256
+├── text_to_tex.py                # Pipeline puro y CLI para limpiar texto/PDF hacia LaTeX (.tex)
 ├── theme.py                      # Temas, paletas y estilos QSS
 ├── workers.py                    # Tareas en segundo plano, sincronización incremental e indexación paralela por lotes
 ├── win_installer.py              # Instalación guiada por perfil en Windows
@@ -232,6 +236,9 @@ Lumen/
 ├── VERSIONING.md                 # Convención de versionado (SemVer 2.0.0)
 ├── ROADMAP.md                    # Futuras actualizaciones, pendientes y hito v0.3.0 (manga)
 ├── manual_de_uso_de_lumen.md     # Manual detallado de usuario
+├── CONTRIBUTING.md               # Guía de contribución y flujo de PRs
+├── SECURITY.md                   # Política de reporte de vulnerabilidades
+├── CODE_OF_CONDUCT.md            # Código de conducta (Contributor Covenant 2.1)
 ├── LICENSE                       # Licencia GNU AGPL-3.0
 ├── .github/workflows/            # Flujos de CI/CD y compilación (Linux y Windows)
 ├── ui/
@@ -253,6 +260,7 @@ Lumen/
 │   ├── package_dialogs.py        # Diálogos de exportación/importación .lumenpkg
 │   ├── tikz_panel.py             # Panel interactivo de macros TikZ y vista previa Matplotlib/TeX
 │   ├── tour.py                   # Motor de recorridos guiados
+│   ├── text_to_tex_dialog.py     # Diálogos para convertir texto/PDF a borrador .tex
 │   ├── tour_catalog.py           # Catálogo de tutoriales y guía de botones (F1)
 │   └── ...                       # Otros módulos auxiliares de interfaz
 ├── test/
@@ -264,6 +272,7 @@ Lumen/
 │   ├── test_packages.py          # Pruebas de formato, exportación e importación .lumenpkg
 │   ├── test_packages_edge_cases.py # Pruebas de endurecimiento y casos borde .lumenpkg
 │   ├── test_tour_catalog.py      # Pruebas del catálogo de tutoriales y guía de botones
+│   ├── test_text_to_tex.py       # Pruebas del conversor texto/PDF a LaTeX
 │   ├── test_win_installer.py     # Pruebas del instalador guiado de Windows
 │   └── ...                       # Otras pruebas unitarias
 ├── assets/                       # Recursos gráficos de marca e íconos SVG (assets/icons/)
@@ -283,6 +292,14 @@ Lumen se distribuye bajo la licencia **GNU Affero General Public License v3.0 (A
 - **PyMuPDF (`pymupdf`):** doble licencia GNU AGPL-3.0 / comercial (Artifex Software).
 - **PySide6:** licencia LGPLv3 (enlazado dinámicamente) / GPLv2 / GPLv3 / comercial.
 - **Plus Jakarta Sans** y **Space Grotesk:** licencia SIL Open Font License 1.1 (ver `fonts/OFL-PlusJakartaSans.txt` y `fonts/OFL-SpaceGrotesk.txt`).
+
+## Contribuir
+
+Las contribuciones de código, pruebas, accesibilidad y documentación son bienvenidas:
+
+- Revisa [`CONTRIBUTING.md`](CONTRIBUTING.md) para preparar el entorno y correr las pruebas.
+- Consulta [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) para las normas de convivencia.
+- Para fallos de seguridad, **no abras un *issue* público**; sigue [`SECURITY.md`](SECURITY.md).
 
 ## Apoyar el proyecto (opcional)
 
