@@ -13,6 +13,12 @@
 """
 from __future__ import annotations
 
+try:
+    from theme import is_dark_theme as _is_dark_theme
+except Exception:
+    def _is_dark_theme(theme: str) -> bool:
+        return theme in ("night", "catppuccin_mocha", "catppuccin_macchiato", "catppuccin_frappe")
+
 from dataclasses import dataclass, field
 import json
 import logging
@@ -350,7 +356,8 @@ def _resolve_tour_palette(host: Any) -> tuple[str, dict[str, str]]:
         "on_accent": "#F4F1EA",
     }
     raw_theme = getattr(host, "app_theme", None) or getattr(host, "_theme", "night")
-    theme_name = "day" if str(raw_theme).lower() == "day" else "night"
+    raw_lower = str(raw_theme).lower()
+    theme_name = raw_lower if raw_lower in ("night", "day", "sepia") else "night"
     try:
         from theme import get_theme_palette  # noqa: PLC0415
         pal = dict(fallback)
@@ -378,7 +385,7 @@ def _build_qt_overlay(
     )
 
     theme_name, pal = _resolve_tour_palette(host)
-    scrim_alpha = 185 if theme_name == "night" else 145
+    scrim_alpha = 185 if _is_dark_theme(theme_name) else 145
     ring_color = QColor(pal["accent_fg"])
     ring_color.setAlpha(235)
 

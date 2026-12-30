@@ -50,11 +50,252 @@ THEMES = {
         "on_accent": "#F4F1EA",
         "highlight_bg": "rgba(110, 20, 35, 31)",
     },
+    "sepia": {
+        "bg": "#ECE2CE",
+        "surface": "#E2D6BE",
+        "surface_hover": "#D7C8AC",
+        "border": "#C4B49A",
+        "text": "#2B2118",
+        "text_muted": "#5A4B3A",
+        "accent": "#6E1423",
+        "accent_hover": "#84192B",
+        "accent_pressed": "#570F1B",
+        "accent_fg": "#6E1423",
+        "on_accent": "#F4F1EA",
+        "highlight_bg": "rgba(110, 20, 35, 31)",
+    },
 }
 
-BACKGROUNDS = {"day": THEMES["day"]["bg"], "sepia": "#85755a", "night": THEMES["night"]["bg"]}
-THEME_NAMES = {"night": "Noche", "day": "Día", "sepia": "Sepia"}
-THEME_ORDER = ["night", "day"]  # "sepia" desactivado temporalmente
+# --- Catppuccin (modo Mangas / Novelas / Literatura) ---
+CLASSIC_THEME_ORDER = ["night", "day", "sepia"]
+CATPPUCCIN_THEME_ORDER = [
+    "catppuccin_mocha",
+    "catppuccin_macchiato",
+    "catppuccin_frappe",
+    "catppuccin_latte",
+]
+CATPPUCCIN_ACCENT_ORDER = ["mauve", "maroon", "peach", "burgundy"]
+CATPPUCCIN_ACCENT_NAMES = {
+    "mauve": "Mauve",
+    "maroon": "Maroon",
+    "peach": "Peach",
+    "burgundy": "Borgoña",
+}
+DEFAULT_CATPPUCCIN_ACCENT = "mauve"
+
+_CATPPUCCIN_BASES: dict[str, dict[str, str]] = {
+    "catppuccin_mocha": {
+        "bg": "#1e1e2e",
+        "surface": "#181825",
+        "surface_hover": "#313244",
+        "border": "#45475a",
+        "text": "#cdd6f4",
+        "text_muted": "#a6adc8",
+        "crust": "#11111b",
+    },
+    "catppuccin_macchiato": {
+        "bg": "#24273a",
+        "surface": "#1e2030",
+        "surface_hover": "#363a4f",
+        "border": "#494d64",
+        "text": "#cad3f5",
+        "text_muted": "#a5adcb",
+        "crust": "#181926",
+    },
+    "catppuccin_frappe": {
+        "bg": "#303446",
+        "surface": "#292c3c",
+        "surface_hover": "#414559",
+        "border": "#51576d",
+        "text": "#c6d0f5",
+        "text_muted": "#a5adce",
+        "crust": "#232634",
+    },
+    "catppuccin_latte": {
+        "bg": "#eff1f5",
+        "surface": "#e6e9ef",
+        "surface_hover": "#ccd0da",
+        "border": "#bcc0cc",
+        "text": "#4c4f69",
+        "text_muted": "#6c6f85",
+        "crust": "#dce0e8",
+    },
+}
+
+_CATPPUCCIN_ACCENTS: dict[str, dict[str, str]] = {
+    "catppuccin_mocha": {
+        "mauve": "#cba6f7",
+        "maroon": "#eba0ac",
+        "peach": "#fab387",
+        "burgundy": "#6E1423",
+    },
+    "catppuccin_macchiato": {
+        "mauve": "#c6a0f6",
+        "maroon": "#ee99a0",
+        "peach": "#f5a97f",
+        "burgundy": "#6E1423",
+    },
+    "catppuccin_frappe": {
+        "mauve": "#ca9ee6",
+        "maroon": "#ea999c",
+        "peach": "#ef9f76",
+        "burgundy": "#6E1423",
+    },
+    "catppuccin_latte": {
+        "mauve": "#8839ef",
+        "maroon": "#e64553",
+        "peach": "#fe640b",
+        "burgundy": "#6E1423",
+    },
+}
+
+_current_catppuccin_accent = DEFAULT_CATPPUCCIN_ACCENT
+
+
+def _hex_to_rgb(hx: str) -> tuple[int, int, int]:
+    h = hx.lstrip("#")
+    return int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+
+
+def _mix_hex(a: str, b: str, t: float) -> str:
+    ra, ga, ba = _hex_to_rgb(a)
+    rb, gb, bb = _hex_to_rgb(b)
+    r = round(ra + (rb - ra) * t)
+    g = round(ga + (gb - ga) * t)
+    bl = round(ba + (bb - ba) * t)
+    return f"#{r:02x}{g:02x}{bl:02x}"
+
+
+def _rel_lum(hx: str) -> float:
+    def _ch(c: int) -> float:
+        v = c / 255.0
+        return v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4
+    r, g, b = _hex_to_rgb(hx)
+    return 0.2126 * _ch(r) + 0.7152 * _ch(g) + 0.0722 * _ch(b)
+
+
+def _contrast_ratio(a: str, b: str) -> float:
+    la, lb = _rel_lum(a), _rel_lum(b)
+    hi, lo = max(la, lb), min(la, lb)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+def _build_catppuccin_palette(theme_key: str, accent_key: str) -> dict[str, str]:
+    base = _CATPPUCCIN_BASES[theme_key]
+    acc = _CATPPUCCIN_ACCENTS[theme_key][accent_key]
+    dark = _rel_lum(base["bg"]) < 0.35
+    if dark:
+        hover = _mix_hex(acc, base["text"], 0.14)
+        pressed = _mix_hex(acc, base["crust"], 0.18)
+        light_fg, dark_fg = "#F4F1EA", base["crust"]
+    else:
+        hover = _mix_hex(acc, "#1e1e2e", 0.12)
+        pressed = _mix_hex(acc, "#1e1e2e", 0.22)
+        light_fg, dark_fg = "#eff1f5", "#11111b"
+    on_acc = light_fg if _contrast_ratio(acc, light_fg) >= _contrast_ratio(acc, dark_fg) else dark_fg
+    acc_fg = acc
+    if _contrast_ratio(acc_fg, base["bg"]) < 4.5:
+        for step in (0.15, 0.30, 0.45, 0.60, 0.75):
+            cand = _mix_hex(acc, base["text"], step)
+            if _contrast_ratio(cand, base["bg"]) >= 4.5:
+                acc_fg = cand
+                break
+        else:
+            acc_fg = base["text"]
+    ar, ag, ab = _hex_to_rgb(acc)
+    return {
+        "bg": base["bg"],
+        "surface": base["surface"],
+        "surface_hover": base["surface_hover"],
+        "border": base["border"],
+        "text": base["text"],
+        "text_muted": base["text_muted"],
+        "accent": acc,
+        "accent_hover": hover,
+        "accent_pressed": pressed,
+        "accent_fg": acc_fg,
+        "on_accent": on_acc,
+        "highlight_bg": f"rgba({ar}, {ag}, {ab}, 42)",
+    }
+
+
+for _cat_key in CATPPUCCIN_THEME_ORDER:
+    THEMES[_cat_key] = _build_catppuccin_palette(_cat_key, DEFAULT_CATPPUCCIN_ACCENT)
+
+BACKGROUNDS = {
+    "day": THEMES["day"]["bg"],
+    "sepia": "#85755a",
+    "night": THEMES["night"]["bg"],
+    "catppuccin_mocha": _CATPPUCCIN_BASES["catppuccin_mocha"]["crust"],
+    "catppuccin_macchiato": _CATPPUCCIN_BASES["catppuccin_macchiato"]["crust"],
+    "catppuccin_frappe": _CATPPUCCIN_BASES["catppuccin_frappe"]["crust"],
+    "catppuccin_latte": _CATPPUCCIN_BASES["catppuccin_latte"]["crust"],
+}
+THEME_NAMES = {
+    "night": "Noche",
+    "day": "Día",
+    "sepia": "Sepia",
+    "catppuccin_mocha": "Catppuccin Mocha",
+    "catppuccin_macchiato": "Catppuccin Macchiato",
+    "catppuccin_frappe": "Catppuccin Frappé",
+    "catppuccin_latte": "Catppuccin Latte",
+}
+NEVERMORE_THEME = "nevermore"
+THEMES[NEVERMORE_THEME] = {
+    "bg": "#0e0b12",
+    "surface": "#16111c",
+    "surface_hover": "#221b2b",
+    "border": "#342942",
+    "text": "#ece4d9",
+    "text_muted": "#a89db3",
+    "accent": "#6E1423",
+    "accent_hover": "#84192B",
+    "accent_pressed": "#570F1B",
+    "accent_fg": "#d46b7e",
+    "on_accent": "#F4F1EA",
+    "highlight_bg": "rgba(110, 20, 35, 58)",
+}
+BACKGROUNDS[NEVERMORE_THEME] = "#09070d"
+THEME_NAMES[NEVERMORE_THEME] = "Nevermore"
+THEME_ORDER = CLASSIC_THEME_ORDER + CATPPUCCIN_THEME_ORDER
+
+
+def is_dark_theme(theme: str) -> bool:
+    """Devuelve True si el fondo del tema es oscuro (derivado de su luminancia)."""
+    pal = THEMES.get(theme, THEMES["night"])
+    return _rel_lum(pal["bg"]) < 0.35
+
+
+def theme_family(theme: str) -> str:
+    return "catppuccin" if theme in CATPPUCCIN_THEME_ORDER else "classic"
+
+
+def next_theme_in_family(theme: str) -> str:
+    if theme == NEVERMORE_THEME:
+        return "night"
+    seq = CATPPUCCIN_THEME_ORDER if theme in CATPPUCCIN_THEME_ORDER else CLASSIC_THEME_ORDER
+    cur = theme if theme in seq else seq[0]
+    return seq[(seq.index(cur) + 1) % len(seq)]
+
+
+def get_catppuccin_accent() -> str:
+    return _current_catppuccin_accent
+
+
+def set_catppuccin_accent(accent: str) -> str:
+    """Actualiza el acento de las 4 paletas Catppuccin en sitio y sincroniza iconos."""
+    global _current_catppuccin_accent
+    chosen = accent if accent in CATPPUCCIN_ACCENT_ORDER else DEFAULT_CATPPUCCIN_ACCENT
+    _current_catppuccin_accent = chosen
+    for cat_key in CATPPUCCIN_THEME_ORDER:
+        THEMES[cat_key].update(_build_catppuccin_palette(cat_key, chosen))
+    try:
+        import icon_loader as _il  # noqa: PLC0415
+        if hasattr(_il, "set_catppuccin_accent"):
+            _il.set_catppuccin_accent(chosen)
+    except Exception:
+        pass
+    return chosen
 
 
 # Nombres semánticos históricos de Lumen (p. ej. "add_files.svg") que no

@@ -1,6 +1,12 @@
 """Delegate editorial para la vista de tarjetas verticales de Lumen."""
 from __future__ import annotations
 
+try:
+    from theme import is_dark_theme as _is_dark_theme
+except Exception:
+    def _is_dark_theme(theme: str) -> bool:
+        return theme in ("night", "catppuccin_mocha", "catppuccin_macchiato", "catppuccin_frappe")
+
 from collections import OrderedDict
 
 from PySide6.QtCore import QEvent, QRectF, QSize, Qt, Signal
@@ -97,7 +103,7 @@ class BookCardDelegate(QStyledItemDelegate):
         )
         c = self._color_cache.get(key)
         if c is None:
-            dark = self._theme != "day"
+            dark = _is_dark_theme(self._theme)
             sel_tint = QColor(pal["accent_fg"])
             sel_tint.setAlpha(38 if QColor(pal["surface"]).lightness() < 128 else 26)
             c = {
