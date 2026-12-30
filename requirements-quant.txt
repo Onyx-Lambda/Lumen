@@ -1,4 +1,6 @@
-# Dependencias opcionales para Lumen Quant IDE (ui/quant_ide.py)
+# Dependencias opcionales para Lumen Quant IDE (ui/quant_ide.py),
+# vista previa de macros TikZ (ui/tikz_panel.py) y fórmulas sin LaTeX (latex.py).
+# Leído también por env_manager.parse_requirements_file() y win_installer.py.
 sympy>=1.12
 numpy>=1.26
 matplotlib>=3.8

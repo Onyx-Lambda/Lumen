@@ -3,7 +3,7 @@
 **Lumen** es una aplicación de escritorio para **Linux y Windows** que integra lectura académica, gestión de bibliografía, escritura en LaTeX/Markdown, cómputo cuantitativo/simbólico, generación visual de macros TikZ/pgfplots para economía y respaldo local de tu biblioteca. Este manual describe cómo instalar, configurar y utilizar cada módulo de la aplicación.
 
 > **Página del proyecto:** https://onyx-lambda.github.io/Lumen/  
-> **Documentación relacionada:** [`README.md`](README.md) · [`CHANGELOG.md`](CHANGELOG.md) · [`ROADMAP.md`](ROADMAP.md) · [`VERSIONING.md`](VERSIONING.md) · [`LICENSE`](LICENSE) (GNU AGPL-3.0)
+> **Documentación relacionada:** [`README.md`](README.md) · [`CHANGELOG.md`](CHANGELOG.md) · [`ROADMAP.md`](ROADMAP.md) · [`VERSIONING.md`](VERSIONING.md) · [`CONTRIBUTING.md`](CONTRIBUTING.md) · [`SECURITY.md`](SECURITY.md) · [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) · [`LICENSE`](LICENSE) (GNU AGPL-3.0)
 
 ---
 
@@ -31,7 +31,7 @@ certutil -hashfile Lumen-v0.2.7-windows-x86_64.zip SHA256
 ```
 
 ### Requisitos para ejecutar desde código fuente
-- **Python 3.10+** (con `PySide6`, `PyMuPDF` —centralizado en `pdf_engine.py`— y dependencias listadas en `requirements.txt`).
+- **Python 3.11+** (con `PySide6`, `PyMuPDF` —centralizado en `pdf_engine.py`— y dependencias listadas en `requirements.txt`).
 - **Distribución de LaTeX** (TeX Live) con soporte para `pdflatex`, `xelatex` o `lualatex`, además de `bibtex` / `biber`.
 - *(Opcional)* **Dependencias cuantitativas** (`requirements-quant.txt`): `sympy`, `numpy`, `matplotlib`, `scipy`, `pandas` y `statsmodels` para el IDE Cuantitativo, la vista previa rápida de TikZ y el renderizado de fórmulas sin LaTeX.
 - *(Opcional)* **`tesseract-ocr`** (`tesseract-ocr-spa` y `tesseract-ocr-eng` recomendados) para aplicar OCR a PDFs escaneados.
@@ -40,7 +40,7 @@ certutil -hashfile Lumen-v0.2.7-windows-x86_64.zip SHA256
 ### Instalación desde código fuente
 
 ```bash
-git clone [https://github.com/Onyx-Lambda/Lumen.git](https://github.com/Onyx-Lambda/Lumen.git)
+git clone https://github.com/Onyx-Lambda/Lumen.git
 cd Lumen
 python3 -m venv .venv
 source .venv/bin/activate        # En Windows: .venv\Scripts\activate
@@ -106,6 +106,8 @@ Además, Lumen incluye el **Panel de macros TikZ de economía** (`ui/tikz_panel.
 8. **Diagnóstico de salud de PDFs:** Si MuPDF reporta daños o páginas ilegibles, el estado y detalle se muestran en la ficha del documento (con sugerencias manuales de `qpdf` o `mutool clean` sobre una copia); los defectos graves se destacan también en la tarjeta y avisan al abrir. Durante la indexación paralela, un PDF corrupto se aísla para no detener el resto del lote. *(En `v0.2.7`, algunos avisos menores —como fuentes ausentes en EPUB o configuraciones opcionales de capas— pueden mostrarse como graves aunque el archivo abra con normalidad.)*
 9. **Paleta rápida (`Ctrl+K`):** Abre el buscador flotante desde cualquier vista (o desde el menú `?`) y filtra sin distinguir acentos para acceder a módulos, filtros rápidos, temas, sincronización, exportación `.lumenpkg`/`.bib` o cualquier libro reciente o guardado.
 10. **Respaldo local y paquetes portables (`.lumenpkg`):** Crea respaldos locales desde **Configuración → Respaldo** (`Ctrl+Shift+B`) y exporta o importa paquetes `.lumenpkg` en segundo plano (colecciones o biblioteca completa, con deduplicación por `SHA-256`, portadas, marcadores, anotaciones y `.bib`/`.csv` opcionales).
+11. **Detección de PDFs sin capa de texto (`IMG` / «Solo imagen»):** Desde `0.2.8-beta.1`, Lumen muestrea páginas para distinguir documentos con texto, `image_only` o vacíos, muestra la insignia `IMG` y el filtro **Solo imagen**, y ofrece **Aplicar OCR…** en la ficha del documento.
+12. **Convertir texto o PDF a LaTeX (`.tex`):** Abre la **Paleta rápida (`Ctrl+K`)** y ejecuta **Convertir texto/PDF a .tex…** para limpiar saltos/encabezados, balancear comillas y abrir el resultado como borrador en **Lumen Editor** sin modificar el archivo original. También existe como CLI independiente (`python3 text_to_tex.py --help`).
 
 ---
 

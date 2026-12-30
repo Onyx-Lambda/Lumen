@@ -5,7 +5,7 @@ Gracias por ayudar a mejorar Lumen. Todo aporte —código, pruebas, reportes de
 ## Cómo preparar el entorno
 
 ```bash
-git clone [https://github.com/](https://github.com/)Onyx-Lambda/Lumen.git
+git clone https://github.com/Onyx-Lambda/Lumen.git
 cd Lumen
 python3 -m venv .venv
 source .venv/bin/activate   # En Windows: .venv\Scripts\activate
@@ -14,10 +14,12 @@ pip install -r requirements.txt
 
 ## Pruebas antes de abrir un Pull Request
 
-Ejecuta la suite local:
+Ejecuta la suite local (biblioteca estándar o `pytest` si lo tienes instalado):
 
 ```bash
-python -m pytest
+python3 -m unittest discover -s test
+# o, con pytest instalado:
+python3 -m pytest
 ```
 
 Si modificas interfaz gráfica, incluye capturas breves en la descripción del PR (idealmente en los temas Noche, Día o Sepia cuando afecte contraste o iconos).
@@ -25,7 +27,7 @@ Si modificas interfaz gráfica, incluye capturas breves en la descripción del P
 ## Convenciones del repositorio
 
 - **Ramas y commits:** crea una rama específica por cambio y describe qué problema resuelve.
-- **Alcance:** los PRs pequeños y enfocados se revisan más rápido. Antes de proponer funciones nuevas ajenas al flujo principal de lectura, anotación, búsqueda o citas, abre un *issue* para alinearlo con `ROADMAP.md`.
+- **Alcance:** los PRs pequeños y enfocados se revisan más rápido. Antes de proponer funciones nuevas ajenas al flujo principal de lectura, anotación, búsqueda o citas, abre un *issue* para evaluarlas con el **criterio de entrada al núcleo** en `ROADMAP.md`.
 - **Versionado:** seguimos SemVer (`MAJOR.MINOR.PATCH[-prerelease]`, por ejemplo `0.2.8-beta.1`) según `VERSIONING.md`.
 - **Documentación y sitio:** en `docs/` las capturas se referencian relativas a `docs/` (`ss/...`, salvo `og:image`, `twitter:image` y `"image"` en JSON-LD que llevan URL absoluta). En el `README.md` raíz sí se usa `docs/ss/...`.
 - **Direcciones de donación:** no modifiques las direcciones de donación de `README.md`, `docs/README.md` ni `docs/index.html` en un PR sin avisar; se revisan manualmente.
@@ -37,6 +39,11 @@ Si modificas interfaz gráfica, incluye capturas breves en la descripción del P
 - Accesibilidad por teclado y nombres accesibles (`setAccessibleName`) en botones de solo icono.
 - Reportes reproducibles de rendimiento o memoria en equipos de 8 GB.
 - Correcciones de documentación y ejemplos reproducibles en `LaTeX`/`BibTeX`.
+
+## Conducta y seguridad
+
+- La participación se rige por [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md).
+- **No reportes vulnerabilidades en *issues* públicos**; sigue [`SECURITY.md`](SECURITY.md).
 
 ## Licencia de las contribuciones
 

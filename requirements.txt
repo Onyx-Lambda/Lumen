@@ -1,3 +1,4 @@
-# Dependencias base fijadas (mantener alineadas con CI / release.yml)
+# Dependencias base fijadas (alineadas con .github/workflows/release.yml).
+# Python soportado: >=3.11,<3.16 (pymupdf==2.3 exige >=3.11; PySide6==6.12.1 exige >=3.10,<3.16).
 PySide6==6.12.1
 pymupdf==2.3

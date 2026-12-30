@@ -2,7 +2,20 @@
 
 Este documento registra los pendientes abiertos, la deuda técnica de mayor complejidad y el plan hacia **`v0.2.8`** (capa para PDFs con imágenes y piloto ARM64), **`v0.2.9`** (compatibilidad avanzada ARM64 y núcleo desacoplado) y **`v0.3.0`** (soporte para manga). Los cambios ya publicados se documentan en [`CHANGELOG.md`](CHANGELOG.md).
 
-**Estado actual:** `v0.2.7` (`9374322` en `main`, tag `v0.2.7` — calidad de vida, sincronización incremental, pendientes proactivos, diagnóstico de PDFs, errores de LaTeX clicables, paleta rápida `Ctrl+K`, indexación paralela en subprocesos y ajuste de CI en `test/test_folder_sync.py`).
+**Estado actual:** serie `v0.2.8` en desarrollo (`0.2.8-beta.1` como *pre-release*; `v0.2.7` se mantiene como última estable *Latest*). Ya integrados en `main`: detección de capa de texto (`text_status`, insignia `IMG`, filtro **Solo imagen**), unificación BibTeX/SQL, límite de workers por RAM e instaladores endurecidos (PR #2, `2ccdcde`), conversor `text_to_tex.py` + `ui/text_to_tex_dialog.py` y documentación de comunidad.
+
+---
+
+## 0. Criterio de entrada al núcleo
+
+Para sostener la promesa *«menos pestañas, más foco»*, toda funcionalidad nueva destinada al núcleo pasa por cuatro filtros antes de aceptarse:
+
+1. **Foco académico:** reduce fricción o pestañas al leer, anotar, buscar, citar o escribir en LaTeX.
+2. **Offline y sin peso extra:** funciona en local sin añadir dependencias obligatorias pesadas.
+3. **Equipos de 8 GB:** mantiene consumo acotado de RAM y UI fluida sin bloquear el hilo principal.
+4. **Verificabilidad:** su lógica pura se separa de Qt/PyMuPDF y entra con pruebas en `test/`.
+
+Las ampliaciones fuera de ese núcleo (p. ej. manga/cómics, pilotos ARM64 o extras cuantitativos) se mantienen como módulos opcionales o hitos separados.
 
 ---
 
@@ -61,11 +74,15 @@ Este documento registra los pendientes abiertos, la deuda técnica de mayor comp
 
 ---
 
+- [ ] **Tareas 1:N por documento (`store.py`, UI):** migrar de las columnas `task_desc`/`task_done`/`due_date` a una tabla `tasks` ligada a `books(path)` (migración idempotente conservando lectura de `.lumenpkg` y respaldos previos).
+- [ ] **Modularización incremental y pruebas Qt `offscreen`:** extraer bloques independientes de `ui/main_window.py` (~3,659 líneas) y `ui/editor.py` (~3,147 líneas) en módulos hermanos sin romper firmas públicas, e incorporar un fixture único de `QApplication` en `test/` ejecutado con `QT_QPA_PLATFORM=offscreen` en CI.
+- [ ] **Accesibilidad (`setAccessibleName`):** añadir nombres accesibles y orden de tabulación en botones de solo icono, `AnnotBar`, `TexLogPanel` y diálogos nuevos, con comprobación automatizada en modo `offscreen`.
+
 ### Lote pendiente `v0.2.8` — Capa para PDFs con imágenes, piloto ARM64 y pulido post-95k
 
 *Objetivo:* evitar cuellos de botella con tomos de manga, cómics y libros escaneados sin capa de texto, añadir OCR opcional bajo demanda, limpiar el ruido de `pdf_health` y lanzar el primer piloto ARM64 en CI (Linux y prueba experimental en Windows).
 
-- [ ] **Detección temprana y capa de texto para PDFs de solo imagen (`index_worker.py`, `pdf_engine.py`, `store.py`):**
+- [ ] **Detección temprana y capa de texto para PDFs de solo imagen (`index_worker.py`, `pdf_engine.py`, `store.py`):** *(parcial en `0.2.8-beta.1`: ya implementados `text_status`, `page_has_images()`, `probe_text_layer()`, `idx_books_text_status`, insignia `IMG`, filtro **Solo imagen** y botón **Aplicar OCR…** vía `run_ocr_path()`; falta completar OCR/indexación FTS5 automática y tope ante tablas `xref` enormes.)*
   - Implementar muestreo distribuido (inicio, ~25 %, ~50 %, ~75 % y cerca del final; tope de 8–10 páginas o pocos cientos de ms) para no generar falsos positivos con portadas o ilustraciones.
   - Cortar el recorrido completo si todas las páginas muestreadas carecen de texto útil y predominan imágenes; si al menos una tiene texto (p. ej. OCR previo), indexar normal.
   - Guardar una marca propia distinta de `pdf_health` (p. ej. `image_only` / `sin texto`) para no confundirlo con PDF dañado, sugerir **OCR (`Ctrl+Shift+O`)** y limpiar la marca al ejecutar OCR.
