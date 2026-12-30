@@ -71,9 +71,12 @@ Las ampliaciones fuera de ese núcleo (p. ej. manga/cómics, pilotos ARM64 o ext
   - Resolver el aviso `qt.qpa.services: Could not register app ID: App info not found for 'lumen'` documentando o incluyendo un archivo `lumen.desktop` coherente con `setDesktopFileName()`.
 - [ ] **Portabilidad de favoritos locales:**
   - Decidir si `favorite` se mantendrá siempre local o si tendrá una casilla opcional al crear respaldos personales `.lumenpkg`.
-
+- [ ] **Catálogo descargable bajo demanda en fichas Nevermore (sin peso en la raíz):**
+  - Alojar los libros fuera del repositorio principal (p. ej. assets de un Release en un repo aparte o enlaces públicos) en formato `.epub` ligero (sin fuentes incrustadas ni imágenes pesadas).
+  - Mantener solo un `manifest.json` con `id`, `title`, `author`, `filename`, `url`, `size_bytes`, `sha256` y `lang`.
+  - Descargar en segundo plano con `TaskWorker` hacia `DATA / "nevermore_books"` (archivo `.part` + verificación SHA-256) y añadir botones **Descargar**, **Leer** y **Eliminar descarga** dentro de `_open_nevermore_card`.
+  - Verificar dominio público o licencia de redistribución de cada edición/traducción antes de alojarla públicamente.
 ---
-
 - [ ] **Tareas 1:N por documento (`store.py`, UI):** migrar de las columnas `task_desc`/`task_done`/`due_date` a una tabla `tasks` ligada a `books(path)` (migración idempotente conservando lectura de `.lumenpkg` y respaldos previos).
 - [ ] **Modularización incremental y pruebas Qt `offscreen`:** extraer bloques independientes de `ui/main_window.py` (~3,659 líneas) y `ui/editor.py` (~3,147 líneas) en módulos hermanos sin romper firmas públicas, e incorporar un fixture único de `QApplication` en `test/` ejecutado con `QT_QPA_PLATFORM=offscreen` en CI.
 - [ ] **Accesibilidad (`setAccessibleName`):** añadir nombres accesibles y orden de tabulación en botones de solo icono, `AnnotBar`, `TexLogPanel` y diálogos nuevos, con comprobación automatizada en modo `offscreen`.
