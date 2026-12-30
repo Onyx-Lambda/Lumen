@@ -36,7 +36,7 @@ from lumen_core import (
 )
 from pdf_health import format_repair_command, health_message, repair_hint
 from store import Store, compute_file_hash
-from theme import THEME_NAMES, THEMES, load_icon
+from theme import THEME_NAMES, THEMES, is_dark_theme, load_icon
 from ui.card_delegate import (
     BookCardDelegate,
     CARD_CELL_HEIGHT,
@@ -120,6 +120,9 @@ class _CoverTask(QRunnable):
             pass
 
 
+ROLE_NEVERMORE_DATA = Qt.UserRole + 50
+
+
 class _LibraryModel(QAbstractListModel):
     """Modelo ligero para 1,000+ documentos con metadatos y portadas bajo demanda."""
 
@@ -128,16 +131,19 @@ class _LibraryModel(QAbstractListModel):
         self._lib = library
         self._rows: list = []
         self._show_add_card = False
+        self._nevermore_cards: list[dict] = []
         self._row_by_path: dict[str, int] = {}
         self._meta_cache: dict[int, dict] = {}
         self._tip_cache: dict[int, str] = {}
         self._display_cache: dict[int, str] = {}
 
-    def set_rows(self, rows: list, show_add_card: bool):
+    def set_rows(self, rows: list, show_add_card: bool, nevermore_cards: list[dict] | None = None):
         self.beginResetModel()
+        self._nevermore_cards = list(nevermore_cards) if nevermore_cards else []
         self._rows = list(rows)
         self._show_add_card = bool(show_add_card)
-        self._row_by_path = {r["path"]: i for i, r in enumerate(self._rows)}
+        offset = len(self._nevermore_cards)
+        self._row_by_path = {r["path"]: i + offset for i, r in enumerate(self._rows)}
         self._meta_cache.clear()
         self._tip_cache.clear()
         self._display_cache.clear()
@@ -149,8 +155,9 @@ class _LibraryModel(QAbstractListModel):
         self._display_cache.clear()
 
     def row_at(self, row: int):
-        if 0 <= row < len(self._rows):
-            return self._rows[row]
+        book_idx = row - len(self._nevermore_cards)
+        if 0 <= book_idx < len(self._rows):
+            return self._rows[book_idx]
         return None
 
     def row_for_path(self, path: str) -> int:
@@ -159,10 +166,13 @@ class _LibraryModel(QAbstractListModel):
     def rowCount(self, parent: QModelIndex = QModelIndex()) -> int:
         if parent.isValid():
             return 0
-        return len(self._rows) + (1 if self._show_add_card else 0)
+        return len(self._nevermore_cards) + len(self._rows) + (1 if self._show_add_card else 0)
+
+    def is_nevermore_card(self, row: int) -> bool:
+        return 0 <= row < len(self._nevermore_cards)
 
     def is_add_card(self, row: int) -> bool:
-        return self._show_add_card and row == len(self._rows)
+        return self._show_add_card and row == (len(self._nevermore_cards) + len(self._rows))
 
     def flags(self, index: QModelIndex):
         if not index.isValid():
@@ -174,7 +184,7 @@ class _LibraryModel(QAbstractListModel):
     def _get_meta(self, row_idx: int) -> dict:
         meta = self._meta_cache.get(row_idx)
         if meta is None:
-            r = self._rows[row_idx]
+            r = self.row_at(row_idx)
             exists, _has_pdf, _mtime = self._lib._fs_info_fast(r["path"], r["custom_cover"] or "")
             meta = self._lib._build_card_meta(r, exists)
             self._meta_cache[row_idx] = meta
@@ -183,7 +193,7 @@ class _LibraryModel(QAbstractListModel):
     def _get_tip(self, row_idx: int) -> str:
         tip = self._tip_cache.get(row_idx)
         if tip is None:
-            r = self._rows[row_idx]
+            r = self.row_at(row_idx)
             exists, _has_pdf, _mtime = self._lib._fs_info_fast(r["path"], r["custom_cover"] or "")
             tip = self._lib._build_tooltip(r, exists)
             self._tip_cache[row_idx] = tip
@@ -192,7 +202,7 @@ class _LibraryModel(QAbstractListModel):
     def _get_display(self, row_idx: int) -> str:
         text = self._display_cache.get(row_idx)
         if text is None:
-            r = self._rows[row_idx]
+            r = self.row_at(row_idx)
             exists, has_pdf, _mtime = self._lib._fs_info_fast(r["path"], r["custom_cover"] or "")
             if not exists:
                 text = r["title"] + "\n(archivo no encontrado)"
@@ -222,10 +232,33 @@ class _LibraryModel(QAbstractListModel):
                 return "Agregar archivos o carpeta a la biblioteca"
             return None
 
-        if row_idx < 0 or row_idx >= len(self._rows):
+        if self.is_nevermore_card(row_idx):
+            card = self._nevermore_cards[row_idx]
+            if role == ROLE_NEVERMORE_DATA:
+                return card
+            if role == ROLE_IS_ADD_CARD:
+                return False
+            if role == ROLE_PATH:
+                return None
+            if role == ROLE_META:
+                return self._lib._build_nevermore_meta(card)
+            if role == ROLE_COVER:
+                return self._lib._get_nevermore_cover_pixmap(card)
+            if role == Qt.DecorationRole:
+                return QIcon(self._lib._get_nevermore_cover_pixmap(card))
+            if role == Qt.DisplayRole:
+                return f"{card.get('name', '')}\n{card.get('tag', '')}"
+            if role == Qt.ToolTipRole:
+                return f"{card.get('name', '')} — {card.get('title', '')}\n{card.get('meta', '')}"
             return None
 
-        r = self._rows[row_idx]
+        book_idx = row_idx - len(self._nevermore_cards)
+        if book_idx < 0 or book_idx >= len(self._rows):
+            return None
+
+        r = self._rows[book_idx]
+        if role == ROLE_NEVERMORE_DATA:
+            return None
         if role == ROLE_IS_ADD_CARD:
             return False
         if role == ROLE_PATH:
@@ -276,6 +309,7 @@ class Library(QWidget):
     compileTexRequested = Signal()
     settingsRequested = Signal()
     studyReviewRequested = Signal()
+    nevermoreRequested = Signal()
     themeRequested = Signal()
     viewModeChanged = Signal(str)
 
@@ -323,6 +357,17 @@ class Library(QWidget):
         self._collection_paths_cache: set[str] = set()
         self._last_grid_size = QSize()
         self._pending_banner_dismissed = False
+        self._app_mode = "academic"
+        self._default_brand_pm = QPixmap()
+        self._nevermore_shelf = None
+        self._detractors_wrap = None
+        self._detractors_btn = None
+        self._detractors_shelf = None
+        self._egg_clicks = 0
+        self._egg_timer = QTimer(self)
+        self._egg_timer.setSingleShot(True)
+        self._egg_timer.setInterval(2500)
+        self._egg_timer.timeout.connect(self._reset_brand_clicks)
         self._pending_has_overdue = False
         self._prev_sort_idx: int | None = None
         self._auto_due_sort = False
@@ -341,6 +386,8 @@ class Library(QWidget):
         logo_pm = load_brand_icon("launcher", sizes=(20,)).pixmap(QSize(20, 20))
         self.brand_logo.setPixmap(logo_pm)
         self.brand_logo.setScaledContents(True)
+        self._default_brand_pm = logo_pm
+        self._attach_brand_egg()
         self.brand_logo.setVisible(not logo_pm.isNull())
         sb_title = QLabel("BIBLIOTECA")
         sb_title.setObjectName("sidebarHeader")
@@ -498,6 +545,7 @@ class Library(QWidget):
         b_search.setToolTip("Buscar texto dentro de toda la biblioteca…")
 
         b_study = QToolButton()
+        self._study_btn = b_study
         b_study.setObjectName("iconToolBtn")
         b_study.setIconSize(QSize(18, 18))
         b_study.setFixedSize(34, 34)
@@ -705,6 +753,8 @@ class Library(QWidget):
         rlay.addWidget(top_bar)
         rlay.addLayout(header_row)
         rlay.addWidget(self._pending_banner)
+        self._nevermore_shelf = self._build_nevermore_shelf()
+        rlay.addWidget(self._nevermore_shelf)
         rlay.addWidget(self.list, 1)
         rlay.addWidget(self.empty, 1)
 
@@ -736,6 +786,7 @@ class Library(QWidget):
         self.set_theme(self._theme)
         self.refresh(reload_fs=False)
         self._ready = True
+        self._mount_detractors_footer()
 
     # --- caché lazy de sistema de archivos y portadas (LRU) ---
     def _fs_info(self, path: str, custom: str) -> tuple[bool, bool, int]:
@@ -1065,12 +1116,93 @@ class Library(QWidget):
         elif chosen is a_folder:
             self.addFolderRequested.emit()
 
+    def _visible_nevermore_cards(self) -> list[dict]:
+        if getattr(self, "_theme", "") != "nevermore":
+            return []
+        if self.current_filter != self.FILTER_ALL:
+            return []
+        _tf = getattr(self, "_type_filter", None)
+        if _tf is not None:
+            if _tf not in ("", "all"):
+                return []
+        else:
+            from PySide6.QtWidgets import QToolButton as _QToolButton
+            for _btn in self.findChildren(_QToolButton, "typeChip"):
+                if _btn.isChecked() and not _btn.text().strip().lower().startswith("todos"):
+                    return []
+        from nevermore_cards import NEVERMORE_CARDS
+        cards = list(NEVERMORE_CARDS)
+        q = self.search.text().lower().strip() if getattr(self, "search", None) is not None else ""
+        if q:
+            cards = [
+                c for c in cards
+                if q in " ".join(
+                    str(c.get(k) or "")
+                    for k in ("name", "title", "meta", "tag", "cover_kicker", "cover_title", "summary")
+                ).lower()
+            ]
+        return cards
+
+    def _get_nevermore_cover_pixmap(self, data: dict) -> QPixmap:
+        cache = getattr(self, "_nm_model_covers", None)
+        if cache is None:
+            cache = {}
+            self._nm_model_covers = cache
+        key = str(data.get("id") or data.get("name") or "")
+        pm = cache.get(key)
+        if pm is None or pm.isNull():
+            pm = self._render_nevermore_cover(data, 150, 210)
+            cache[key] = pm
+        return pm
+
+    def _build_nevermore_meta(self, data: dict) -> dict:
+        name = str(data.get("name") or data.get("title") or "")
+        tag = str(data.get("tag") or data.get("meta") or "")
+        return {
+            "missing": False,
+            "health_severe": False,
+            "image_only": False,
+            "cover_kind": "",
+            "cover_label": "ARCHIVO",
+            "title": name,
+            "meta_line": tag,
+            "subtitle": tag,
+            "status_text": "",
+            "status_kind": "",
+            "progress": 0.0,
+            "left_meta": "Archivo del Cuervo",
+            "right_meta": "Ver ficha",
+            "can_copy_bib": False,
+        }
+
+    def _open_nevermore_card_once(self, data: dict) -> None:
+        import time as _time
+        now = _time.monotonic()
+        if getattr(self, "_nm_dialog_open", False) or (now - getattr(self, "_nm_last_open_t", 0.0)) < 0.35:
+            return
+        self._nm_dialog_open = True
+        try:
+            self._open_nevermore_card(data)
+        finally:
+            self._nm_dialog_open = False
+            self._nm_last_open_t = _time.monotonic()
+
     def _on_index_clicked(self, index: QModelIndex):
-        if index.isValid() and index.data(ROLE_IS_ADD_CARD):
+        if not index.isValid():
+            return
+        if index.data(ROLE_IS_ADD_CARD):
             self._show_add_menu(index)
+            return
+        nm_card = index.data(ROLE_NEVERMORE_DATA)
+        if nm_card:
+            self._open_nevermore_card_once(nm_card)
 
     def _on_index_activated(self, index: QModelIndex):
         if not index.isValid() or index.data(ROLE_IS_ADD_CARD):
+            return
+        nm_card = index.data(ROLE_NEVERMORE_DATA)
+        if nm_card:
+            self._open_nevermore_card_once(nm_card)
             return
         path = index.data(ROLE_PATH)
         if path:
@@ -1114,6 +1246,724 @@ class Library(QWidget):
         if hasattr(win, "statusBar"):
             win.statusBar().showMessage(f"Libro reubicado: {Path(resolved).name}", 4500)
 
+    def _reset_brand_clicks(self) -> None:
+        self._egg_clicks = 0
+
+    def _attach_brand_egg(self) -> None:
+        from PySide6.QtCore import QEvent as _QEvent, QObject as _QObject
+
+        lib = self
+
+        class _LogoClickFilter(_QObject):
+            def eventFilter(self, obj, event):
+                if (
+                    event.type() == _QEvent.Type.MouseButtonPress
+                    and event.button() == Qt.MouseButton.LeftButton
+                ):
+                    lib._on_brand_logo_clicked()
+                    return True
+                return False
+
+        self._brand_click_filter = _LogoClickFilter(self)
+        self.brand_logo.installEventFilter(self._brand_click_filter)
+
+    def _on_brand_logo_clicked(self) -> None:
+        self._egg_timer.start()
+        self._egg_clicks += 1
+        win = self.window()
+        sb = win.statusBar() if hasattr(win, "statusBar") else None
+        if self._egg_clicks == 4 and sb is not None:
+            sb.showMessage("…", 1800)
+        elif self._egg_clicks == 5 and sb is not None:
+            sb.showMessage("Algo te observa desde el margen.", 2200)
+        elif self._egg_clicks == 6 and sb is not None:
+            sb.showMessage("Un clic más…", 2200)
+        elif self._egg_clicks >= 7:
+            self._egg_clicks = 0
+            self._egg_timer.stop()
+            self.nevermoreRequested.emit()
+
+    def _nevermore_brand_pixmap(self) -> QPixmap:
+        from PySide6.QtCore import QByteArray as _QByteArray
+        from PySide6.QtGui import QGuiApplication as _QGuiApp
+        from PySide6.QtSvg import QSvgRenderer as _QSvgRenderer
+        from nevermore_cards import NEVERMORE_LOGO_SVG
+
+        app = _QGuiApp.instance()
+        dpr = float(app.devicePixelRatio() or 1.0) if app is not None else 1.0
+        px = max(20, round(20 * dpr))
+        pm = QPixmap(QSize(px, px))
+        pm.fill(Qt.GlobalColor.transparent)
+        renderer = _QSvgRenderer(_QByteArray(NEVERMORE_LOGO_SVG.encode("utf-8")))
+        if not renderer.isValid():
+            return QPixmap()
+        painter = QPainter(pm)
+        if painter.isActive():
+            try:
+                renderer.render(painter)
+            finally:
+                painter.end()
+        pm.setDevicePixelRatio(dpr)
+        return pm
+
+    def _render_nevermore_cover(self, data: dict, width: int = 128, height: int = 180) -> QPixmap:
+        from PySide6.QtCore import QPointF as _QPointF, QRectF as _QRectF
+        from PySide6.QtGui import (
+            QBrush as _QBrush,
+            QColor as _QColor,
+            QFont as _QFont,
+            QGuiApplication as _QGuiApp,
+            QLinearGradient as _QLinearGradient,
+            QPainter as _QPainter,
+            QPen as _QPen,
+            QPolygonF as _QPolygonF,
+        )
+
+        app = _QGuiApp.instance()
+        dpr = max(1.0, float(app.devicePixelRatio() or 1.0)) if app is not None else 1.0
+        pm = QPixmap(max(1, round(width * dpr)), max(1, round(height * dpr)))
+        pm.fill(Qt.GlobalColor.transparent)
+        pm.setDevicePixelRatio(dpr)
+
+        c_top, c_bot, c_foil = data.get("cover_palette", ("#1c1526", "#2c1e38", "#c9a96e"))
+        is_detractor = data.get("section") == "detractores"
+        sx = width / 128.0
+        sy = height / 180.0
+        sc = min(sx, sy)
+
+        painter = _QPainter(pm)
+        if painter.isActive():
+            try:
+                painter.setRenderHint(_QPainter.RenderHint.Antialiasing, True)
+                painter.setRenderHint(_QPainter.RenderHint.TextAntialiasing, True)
+
+                # Cuerpo de la portada con degradado vertical
+                outer = _QRectF(0.5, 0.5, width - 1.0, height - 1.0)
+                grad = _QLinearGradient(0, 0, width, height)
+                grad.setColorAt(0.0, _QColor(c_top))
+                grad.setColorAt(1.0, _QColor(c_bot))
+                painter.setBrush(_QBrush(grad))
+                painter.setPen(_QPen(_QColor(c_foil).darker(175), max(1.0, 1.0 * sc)))
+                painter.drawRoundedRect(outer, 5.0 * sc, 5.0 * sc)
+
+                # Lomo encuadernado (izquierda)
+                spine_w = 9.0 * sx
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.setBrush(_QColor(0, 0, 0, 82))
+                painter.drawRoundedRect(_QRectF(0.5, 0.5, spine_w, height - 1.0), 4.0 * sc, 4.0 * sc)
+                painter.fillRect(_QRectF(spine_w - 3.0 * sx, 1.0, 3.0 * sx, height - 2.0), _QColor(0, 0, 0, 72))
+                painter.setPen(_QPen(_QColor(255, 255, 255, 22), max(0.8, 0.8 * sc)))
+                painter.drawLine(_QPointF(spine_w + 1.0, 2.0), _QPointF(spine_w + 1.0, height - 2.0))
+
+                # Marco interior grabado (doble sólido en archivo, discontinuo en expediente)
+                foil_soft = _QColor(c_foil)
+                foil_soft.setAlpha(130)
+                frame = _QRectF(spine_w + 6.0 * sx, 8.0 * sy, width - spine_w - 13.0 * sx, height - 16.0 * sy)
+                pen_style = Qt.PenStyle.DashLine if is_detractor else Qt.PenStyle.SolidLine
+                painter.setBrush(Qt.BrushStyle.NoBrush)
+                painter.setPen(_QPen(foil_soft, max(0.9, 0.9 * sc), pen_style))
+                painter.drawRoundedRect(frame, 2.5 * sc, 2.5 * sc)
+                if not is_detractor:
+                    foil_faint = _QColor(c_foil)
+                    foil_faint.setAlpha(52)
+                    inner = frame.adjusted(2.5 * sx, 2.5 * sy, -2.5 * sx, -2.5 * sy)
+                    painter.setPen(_QPen(foil_faint, max(0.7, 0.6 * sc)))
+                    painter.drawRect(inner)
+
+                # Kicker superior
+                content_x = frame.left() + 4.0 * sx
+                content_w = frame.width() - 8.0 * sx
+                f_kick = _QFont()
+                f_kick.setFamilies(["Inter", "Noto Sans", "DejaVu Sans"])
+                f_kick.setPointSizeF(max(5.5, 5.8 * sc))
+                f_kick.setBold(True)
+                f_kick.setLetterSpacing(_QFont.SpacingType.AbsoluteSpacing, 0.55 * sc)
+                painter.setFont(f_kick)
+                painter.setPen(_QColor(c_foil))
+                painter.drawText(
+                    _QRectF(content_x, frame.top() + 7.0 * sy, content_w, 16.0 * sy),
+                    int(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop | Qt.TextFlag.TextWordWrap),
+                    str(data.get("cover_kicker", "")),
+                )
+
+                # Emblema geométrico central
+                cx = frame.center().x()
+                cy = frame.top() + 52.0 * sy
+                emb_pen = _QPen(_QColor(c_foil), max(1.1, 1.25 * sc))
+                emb_pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+                emb_pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+                painter.setPen(emb_pen)
+                painter.setBrush(Qt.BrushStyle.NoBrush)
+                cid = str(data.get("id", ""))
+                if cid == "wales":
+                    r = 14.0 * sc
+                    painter.drawEllipse(_QPointF(cx, cy), r, r)
+                    painter.drawEllipse(_QPointF(cx, cy), r * 0.48, r)
+                    painter.drawLine(_QPointF(cx - r, cy), _QPointF(cx + r, cy))
+                    painter.drawLine(_QPointF(cx - r * 0.85, cy - r * 0.46), _QPointF(cx + r * 0.85, cy - r * 0.46))
+                    painter.drawLine(_QPointF(cx - r * 0.85, cy + r * 0.46), _QPointF(cx + r * 0.85, cy + r * 0.46))
+                elif cid == "elbakyan":
+                    painter.drawEllipse(_QPointF(cx, cy - 8.5 * sc), 6.2 * sc, 6.2 * sc)
+                    painter.drawLine(_QPointF(cx, cy - 2.3 * sc), _QPointF(cx, cy + 14.0 * sc))
+                    painter.drawLine(_QPointF(cx, cy + 8.0 * sc), _QPointF(cx + 6.5 * sc, cy + 8.0 * sc))
+                    painter.drawLine(_QPointF(cx, cy + 13.0 * sc), _QPointF(cx + 5.0 * sc, cy + 13.0 * sc))
+                elif cid == "anna":
+                    for i, off in enumerate((-5.0, 0.0, 5.0)):
+                        fill_c = _QColor(c_top) if i < 2 else _QColor(c_bot)
+                        painter.setBrush(fill_c)
+                        painter.drawRoundedRect(
+                            _QRectF(cx - 10.0 * sc + off * sc, cy - 11.0 * sc - off * 0.45 * sc, 17.0 * sc, 21.0 * sc),
+                            1.5 * sc, 1.5 * sc,
+                        )
+                    painter.setBrush(Qt.BrushStyle.NoBrush)
+                    painter.drawLine(_QPointF(cx - 1.5 * sc, cy - 5.0 * sc), _QPointF(cx + 7.5 * sc, cy - 5.0 * sc))
+                    painter.drawLine(_QPointF(cx - 1.5 * sc, cy - 1.0 * sc), _QPointF(cx + 5.5 * sc, cy - 1.0 * sc))
+                elif cid == "big_5":
+                    heights = (13.0, 22.0, 17.0, 25.0, 14.0)
+                    bw = 3.6 * sc
+                    gap = 2.6 * sc
+                    total = len(heights) * bw + (len(heights) - 1) * gap
+                    x0 = cx - total / 2.0
+                    base_y = cy + 13.0 * sc
+                    painter.setBrush(foil_soft)
+                    for idx, bh in enumerate(heights):
+                        painter.drawRect(_QRectF(x0 + idx * (bw + gap), base_y - bh * sc, bw, bh * sc))
+                    painter.drawLine(_QPointF(x0 - 3.0 * sc, base_y + 1.5 * sc), _QPointF(x0 + total + 3.0 * sc, base_y + 1.5 * sc))
+                elif cid == "palantir":
+                    poly = _QPolygonF([
+                        _QPointF(cx, cy - 14.0 * sc),
+                        _QPointF(cx + 13.0 * sc, cy),
+                        _QPointF(cx, cy + 14.0 * sc),
+                        _QPointF(cx - 13.0 * sc, cy),
+                    ])
+                    painter.drawPolygon(poly)
+                    painter.drawEllipse(_QPointF(cx, cy), 5.6 * sc, 5.6 * sc)
+                    painter.setBrush(_QColor(c_foil))
+                    painter.drawEllipse(_QPointF(cx, cy), 1.9 * sc, 1.9 * sc)
+                else:
+                    ped = _QPolygonF([
+                        _QPointF(cx - 14.0 * sc, cy - 5.0 * sc),
+                        _QPointF(cx, cy - 14.0 * sc),
+                        _QPointF(cx + 14.0 * sc, cy - 5.0 * sc),
+                    ])
+                    painter.drawPolygon(ped)
+                    for dx in (-8.5, 0.0, 8.5):
+                        painter.drawLine(_QPointF(cx + dx * sc, cy - 3.0 * sc), _QPointF(cx + dx * sc, cy + 10.0 * sc))
+                    painter.drawLine(_QPointF(cx - 14.0 * sc, cy + 11.0 * sc), _QPointF(cx + 14.0 * sc, cy + 11.0 * sc))
+                    painter.drawLine(_QPointF(cx - 16.0 * sc, cy + 14.0 * sc), _QPointF(cx + 16.0 * sc, cy + 14.0 * sc))
+
+                # Título en tipografía serif
+                f_title = _QFont()
+                f_title.setFamilies(["Noto Serif", "Liberation Serif", "Georgia", "DejaVu Serif"])
+                f_title.setPointSizeF(max(7.6, 8.4 * sc))
+                f_title.setBold(True)
+                painter.setFont(f_title)
+                painter.setPen(_QColor("#ece4d9"))
+                painter.drawText(
+                    _QRectF(content_x, frame.top() + 79.0 * sy, content_w, 50.0 * sy),
+                    int(Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap),
+                    str(data.get("cover_title", data.get("title", ""))),
+                )
+
+                # Filete divisor y autor
+                rule_y = frame.bottom() - 30.0 * sy
+                painter.setPen(_QPen(foil_soft, max(0.8, 0.8 * sc)))
+                painter.drawLine(_QPointF(cx - 16.0 * sc, rule_y), _QPointF(cx + 16.0 * sc, rule_y))
+
+                f_auth = _QFont()
+                f_auth.setFamilies(["Inter", "Noto Sans", "DejaVu Sans"])
+                f_auth.setPointSizeF(max(6.2, 6.6 * sc))
+                painter.setFont(f_auth)
+                painter.setPen(_QColor("#cfc5d8"))
+                painter.drawText(
+                    _QRectF(content_x, rule_y + 4.0 * sy, content_w, 22.0 * sy),
+                    int(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop | Qt.TextFlag.TextWordWrap),
+                    str(data.get("cover_author", data.get("name", ""))),
+                )
+            finally:
+                painter.end()
+        return pm
+
+    def _make_nevermore_book_widget(self, data: dict):
+        from PySide6.QtWidgets import QFrame as _QFrame, QLabel as _QLabel, QVBoxLayout as _QVBoxLayout
+
+        tile = _QFrame()
+        tile.setObjectName("nevermoreBook")
+        tile.setFixedWidth(144)
+        tile.setCursor(Qt.CursorShape.PointingHandCursor)
+        tile.setToolTip(f"{data.get('name', '')}\n{data.get('meta', '')}")
+
+        lay = _QVBoxLayout(tile)
+        lay.setContentsMargins(8, 8, 8, 8)
+        lay.setSpacing(6)
+
+        cover_lbl = _QLabel()
+        cover_lbl.setObjectName("nevermoreBookCover")
+        cover_lbl.setFixedSize(128, 180)
+        cover_lbl.setPixmap(self._render_nevermore_cover(data, 128, 180))
+        cover_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+
+        name_lbl = _QLabel(str(data.get("cover_author", data.get("name", ""))))
+        name_lbl.setObjectName("nevermoreBookName")
+        name_lbl.setWordWrap(True)
+
+        meta_lbl = _QLabel(str(data.get("tag", "")))
+        meta_lbl.setObjectName("nevermoreBookMeta")
+        meta_lbl.setWordWrap(True)
+
+        lay.addWidget(cover_lbl)
+        lay.addWidget(name_lbl)
+        lay.addWidget(meta_lbl)
+
+        def _open_card(ev, item=data):
+            if ev.button() == Qt.MouseButton.LeftButton:
+                self._open_nevermore_card(item)
+
+        tile.mousePressEvent = _open_card
+        return tile
+
+    def _build_nevermore_shelf(self):
+        from PySide6.QtWidgets import (
+            QFrame as _QFrame,
+            QHBoxLayout as _QHBoxLayout,
+            QLabel as _QLabel,
+            QVBoxLayout as _QVBoxLayout,
+        )
+        from nevermore_cards import NEVERMORE_CARDS
+
+        shelf = _QFrame()
+        shelf.setObjectName("nevermoreShelf")
+        shelf.setStyleSheet(
+            "#nevermoreShelf {"
+            "  background-color: #16111c;"
+            "  border: 1px solid #342942;"
+            "  border-left: 3px solid #6E1423;"
+            "  border-radius: 10px;"
+            "}"
+            "#nevermoreKicker {"
+            "  color: #d46b7e;"
+            "  font-size: 10px;"
+            "  font-weight: 700;"
+            "  letter-spacing: 0.1em;"
+            "  background: transparent;"
+            "}"
+            "#nevermoreSubtitle {"
+            "  color: #a89db3;"
+            "  font-size: 11px;"
+            "  background: transparent;"
+            "}"
+            "QFrame#nevermoreBook {"
+            "  background-color: transparent;"
+            "  border: 1px solid transparent;"
+            "  border-radius: 8px;"
+            "}"
+            "QFrame#nevermoreBook:hover {"
+            "  background-color: #221b2b;"
+            "  border-color: #6E1423;"
+            "}"
+            "#nevermoreBookCover { background: transparent; border: none; }"
+            "#nevermoreBookName {"
+            "  color: #ece4d9;"
+            "  font-size: 12px;"
+            "  font-weight: 600;"
+            "  background: transparent;"
+            "}"
+            "#nevermoreBookMeta {"
+            "  color: #a89db3;"
+            "  font-size: 10px;"
+            "  background: transparent;"
+            "}"
+        )
+        outer = _QVBoxLayout(shelf)
+        outer.setContentsMargins(14, 10, 14, 12)
+        outer.setSpacing(6)
+
+        head = _QHBoxLayout()
+        head.setContentsMargins(4, 0, 4, 0)
+        head.setSpacing(8)
+        kicker = _QLabel("NEVERMORE · ARCHIVO DEL CUERVO")
+        kicker.setObjectName("nevermoreKicker")
+        sub = _QLabel("3 libros · Conocimiento libre y acceso abierto")
+        sub.setObjectName("nevermoreSubtitle")
+        head.addWidget(kicker)
+        head.addWidget(sub, 1)
+        outer.addLayout(head)
+
+        row = _QHBoxLayout()
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(10)
+        for card_data in NEVERMORE_CARDS:
+            row.addWidget(self._make_nevermore_book_widget(card_data))
+        row.addStretch(1)
+
+        outer.addLayout(row)
+        shelf.setVisible(False)
+        return shelf
+
+    def _open_nevermore_doc(self, data: dict, doc_file) -> None:
+        from PySide6.QtCore import QUrl as _QUrl
+        from PySide6.QtGui import QDesktopServices as _QDesktopServices
+        from PySide6.QtWidgets import (
+            QDialog as _QDialog,
+            QHBoxLayout as _QHBoxLayout,
+            QPushButton as _QPushButton,
+            QTextBrowser as _QTextBrowser,
+            QVBoxLayout as _QVBoxLayout,
+        )
+
+        if doc_file.suffix.lower() == ".pdf":
+            _QDesktopServices.openUrl(_QUrl.fromLocalFile(str(doc_file)))
+            return
+
+        text = doc_file.read_text(encoding="utf-8", errors="replace")
+        vdlg = _QDialog(self)
+        vdlg.setWindowTitle(f"Nevermore — {data.get('name', '')}")
+        vdlg.resize(680, 560)
+        vdlg.setStyleSheet(
+            "QDialog { background-color: #0e0b12; color: #ece4d9; }"
+            "QTextBrowser {"
+            "  background-color: #16111c;"
+            "  color: #ece4d9;"
+            "  border: 1px solid #342942;"
+            "  border-radius: 6px;"
+            "  padding: 14px;"
+            "  font-size: 13px;"
+            "}"
+            "QPushButton {"
+            "  background-color: #6E1423;"
+            "  color: #F4F1EA;"
+            "  border: none;"
+            "  border-radius: 6px;"
+            "  padding: 6px 18px;"
+            "  font-weight: 600;"
+            "}"
+            "QPushButton:hover { background-color: #84192B; }"
+        )
+        vlay = _QVBoxLayout(vdlg)
+        vlay.setContentsMargins(18, 16, 18, 14)
+        vlay.setSpacing(10)
+        browser = _QTextBrowser()
+        if doc_file.suffix.lower() == ".md":
+            browser.setMarkdown(text)
+        else:
+            browser.setPlainText(text)
+        vlay.addWidget(browser, 1)
+        brow = _QHBoxLayout()
+        brow.addStretch(1)
+        cbtn = _QPushButton("Cerrar")
+        cbtn.clicked.connect(vdlg.accept)
+        brow.addWidget(cbtn)
+        vlay.addLayout(brow)
+        vdlg.exec()
+
+    def _open_nevermore_card(self, data: dict) -> None:
+        from pathlib import Path as _Path
+        from PySide6.QtWidgets import (
+            QDialog as _QDialog,
+            QFrame as _QFrame,
+            QHBoxLayout as _QHBoxLayout,
+            QLabel as _QLabel,
+            QPushButton as _QPushButton,
+            QVBoxLayout as _QVBoxLayout,
+        )
+
+        raw_doc = str(data.get("doc_path") or "").strip()
+        doc_file = None
+        if raw_doc:
+            cand = _Path(__file__).resolve().parent.parent / raw_doc
+            if cand.is_file():
+                doc_file = cand
+
+        dlg = _QDialog(self)
+        dlg.setWindowTitle(f"Nevermore — {data.get('name', '')}")
+        dlg.setMinimumWidth(580)
+        dlg.setMaximumWidth(680)
+        dlg.setStyleSheet(
+            "QDialog { background-color: #0e0b12; color: #ece4d9; }"
+            "QLabel { background: transparent; }"
+            "QFrame#nmQuote {"
+            "  background-color: #16111c;"
+            "  border: 1px solid #342942;"
+            "  border-left: 3px solid #6E1423;"
+            "  border-radius: 6px;"
+            "}"
+            "QPushButton {"
+            "  background-color: #6E1423;"
+            "  color: #F4F1EA;"
+            "  border: none;"
+            "  border-radius: 6px;"
+            "  padding: 6px 18px;"
+            "  font-weight: 600;"
+            "}"
+            "QPushButton:hover { background-color: #84192B; }"
+            "QPushButton#nmSecondaryBtn {"
+            "  background-color: #16111c;"
+            "  color: #ece4d9;"
+            "  border: 1px solid #4a3d56;"
+            "}"
+            "QPushButton#nmSecondaryBtn:hover {"
+            "  background-color: #221b2b;"
+            "  border-color: #6E1423;"
+            "}"
+        )
+
+        root_lay = _QVBoxLayout(dlg)
+        root_lay.setContentsMargins(22, 20, 22, 18)
+        root_lay.setSpacing(14)
+
+        body = _QHBoxLayout()
+        body.setSpacing(20)
+
+        # Columna izquierda: portada grande + metadato breve
+        left = _QVBoxLayout()
+        left.setSpacing(8)
+        cov = _QLabel()
+        cov.setFixedSize(150, 210)
+        cov.setPixmap(self._render_nevermore_cover(data, 150, 210))
+        meta_lbl = _QLabel(str(data.get("meta", "")))
+        meta_lbl.setWordWrap(True)
+        meta_lbl.setFixedWidth(150)
+        meta_lbl.setStyleSheet("color: #a89db3; font-size: 11px;")
+        left.addWidget(cov)
+        left.addWidget(meta_lbl)
+        left.addStretch(1)
+        body.addLayout(left)
+
+        # Columna derecha: ficha editorial
+        right = _QVBoxLayout()
+        right.setSpacing(8)
+
+        kicker = _QLabel(str(data.get("cover_kicker", data.get("tag", ""))).upper())
+        kicker.setStyleSheet("color: #c9a96e; font-size: 10px; font-weight: 700; letter-spacing: 0.09em;")
+        name = _QLabel(str(data.get("name", "")))
+        name.setWordWrap(True)
+        name.setStyleSheet("color: #ece4d9; font-size: 19px; font-weight: 600;")
+        subtitle = _QLabel(str(data.get("title", "")))
+        subtitle.setWordWrap(True)
+        subtitle.setStyleSheet("color: #d46b7e; font-size: 13px; font-weight: 500;")
+
+        summary = _QLabel(str(data.get("summary", "")))
+        summary.setWordWrap(True)
+        summary.setStyleSheet("color: #ece4d9; font-size: 12.5px;")
+
+        box = _QFrame()
+        box.setObjectName("nmQuote")
+        blay = _QVBoxLayout(box)
+        blay.setContentsMargins(13, 10, 13, 10)
+        blay.setSpacing(4)
+        blbl = _QLabel(str(data.get("body_label", "")).upper())
+        blbl.setStyleSheet("color: #a89db3; font-size: 10px; font-weight: 700; letter-spacing: 0.08em;")
+        btxt = _QLabel(str(data.get("body_text", "")))
+        btxt.setWordWrap(True)
+        italic = "font-style: italic;" if data.get("body_kind") == "quote" else ""
+        btxt.setStyleSheet(f"color: #ece4d9; font-size: 12.5px; {italic}")
+        btxt.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        blay.addWidget(blbl)
+        blay.addWidget(btxt)
+
+        doc_note = _QLabel(
+            f"Texto libre disponible: {doc_file.name}"
+            if doc_file is not None
+            else str(data.get("doc_note", ""))
+        )
+        doc_note.setWordWrap(True)
+        doc_note.setStyleSheet("color: #8f849c; font-size: 10.5px; font-style: italic;")
+
+        right.addWidget(kicker)
+        right.addWidget(name)
+        right.addWidget(subtitle)
+        right.addWidget(summary)
+        right.addWidget(box)
+        right.addWidget(doc_note)
+        right.addStretch(1)
+        body.addLayout(right, 1)
+
+        root_lay.addLayout(body)
+
+        btn_row = _QHBoxLayout()
+        btn_row.addStretch(1)
+        if doc_file is not None:
+            read_btn = _QPushButton("Leer texto libre")
+            read_btn.clicked.connect(lambda: self._open_nevermore_doc(data, doc_file))
+            btn_row.addWidget(read_btn)
+            close_btn = _QPushButton("Cerrar")
+            close_btn.setObjectName("nmSecondaryBtn")
+        else:
+            close_btn = _QPushButton("Cerrar")
+        close_btn.clicked.connect(dlg.accept)
+        btn_row.addWidget(close_btn)
+        root_lay.addLayout(btn_row)
+        dlg.exec()
+
+    def _mount_detractors_footer(self) -> None:
+        if getattr(self, "_detractors_wrap", None) is not None:
+            return
+        shelf = getattr(self, "_nevermore_shelf", None)
+        parent = shelf.parentWidget() if shelf is not None else None
+        lay = parent.layout() if parent is not None else None
+        if lay is None:
+            return
+        self._detractors_wrap = self._build_detractors_footer()
+        lay.addWidget(self._detractors_wrap)
+        self._detractors_wrap.setVisible(getattr(self, "_theme", "") == "nevermore")
+
+    def _build_detractors_footer(self):
+        from PySide6.QtWidgets import (
+            QFrame as _QFrame,
+            QHBoxLayout as _QHBoxLayout,
+            QLabel as _QLabel,
+            QPushButton as _QPushButton,
+            QVBoxLayout as _QVBoxLayout,
+            QWidget as _QWidget,
+        )
+        from nevermore_cards import NEVERMORE_DETRACTORS
+
+        wrap = _QWidget()
+        wrap.setObjectName("detractorsWrap")
+        wrap.setStyleSheet(
+            "#detractorsWrap { background: transparent; }"
+            "#detractorsShelf {"
+            "  background-color: #16111c;"
+            "  border: 1px solid #342942;"
+            "  border-left: 3px solid #6E1423;"
+            "  border-radius: 10px;"
+            "}"
+            "#detractorsKicker {"
+            "  color: #d46b7e;"
+            "  font-size: 10px;"
+            "  font-weight: 700;"
+            "  letter-spacing: 0.1em;"
+            "  background: transparent;"
+            "}"
+            "#detractorsSubtitle {"
+            "  color: #a89db3;"
+            "  font-size: 11px;"
+            "  background: transparent;"
+            "}"
+            "QFrame#nevermoreBook {"
+            "  background-color: transparent;"
+            "  border: 1px solid transparent;"
+            "  border-radius: 8px;"
+            "}"
+            "QFrame#nevermoreBook:hover {"
+            "  background-color: #221b2b;"
+            "  border-color: #6E1423;"
+            "}"
+            "#nevermoreBookCover { background: transparent; border: none; }"
+            "#nevermoreBookName {"
+            "  color: #ece4d9;"
+            "  font-size: 12px;"
+            "  font-weight: 600;"
+            "  background: transparent;"
+            "}"
+            "#nevermoreBookMeta {"
+            "  color: #a89db3;"
+            "  font-size: 10px;"
+            "  background: transparent;"
+            "}"
+            "#detractorsToggleBtn {"
+            "  background-color: #16111c;"
+            "  color: #ece4d9;"
+            "  border: 1px solid #6E1423;"
+            "  border-radius: 6px;"
+            "  padding: 5px 14px;"
+            "  font-size: 12px;"
+            "  font-weight: 500;"
+            "}"
+            "#detractorsToggleBtn:hover {"
+            "  background-color: #221b2b;"
+            "  color: #F4F1EA;"
+            "  border-color: #a8243c;"
+            "}"
+            "#detractorsToggleBtn:checked {"
+            "  background-color: #6E1423;"
+            "  color: #F4F1EA;"
+            "  border-color: #a8243c;"
+            "}"
+        )
+        outer = _QVBoxLayout(wrap)
+        outer.setContentsMargins(0, 4, 0, 0)
+        outer.setSpacing(6)
+
+        shelf = _QFrame()
+        shelf.setObjectName("detractorsShelf")
+        slay = _QVBoxLayout(shelf)
+        slay.setContentsMargins(14, 10, 14, 12)
+        slay.setSpacing(6)
+
+        head = _QHBoxLayout()
+        head.setContentsMargins(4, 0, 4, 0)
+        head.setSpacing(8)
+        kicker = _QLabel("LOS «DETRACTORES»")
+        kicker.setObjectName("detractorsKicker")
+        sub = _QLabel("3 expedientes · Edición académica, datos y mercado")
+        sub.setObjectName("detractorsSubtitle")
+        head.addWidget(kicker)
+        head.addWidget(sub, 1)
+        slay.addLayout(head)
+
+        row = _QHBoxLayout()
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(10)
+        for card_data in NEVERMORE_DETRACTORS:
+            row.addWidget(self._make_nevermore_book_widget(card_data))
+        row.addStretch(1)
+
+        slay.addLayout(row)
+        shelf.setVisible(False)
+        self._detractors_shelf = shelf
+        outer.addWidget(shelf)
+
+        btn_row = _QHBoxLayout()
+        btn_row.setContentsMargins(0, 0, 0, 0)
+        btn = _QPushButton('Los "detractores"  ▸')
+        btn.setObjectName("detractorsToggleBtn")
+        btn.setCheckable(True)
+        btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn.toggled.connect(self._toggle_detractors)
+        self._detractors_btn = btn
+        btn_row.addWidget(btn)
+        btn_row.addStretch(1)
+        outer.addLayout(btn_row)
+
+        wrap.setVisible(False)
+        return wrap
+
+    def _toggle_detractors(self, checked: bool) -> None:
+        shelf = getattr(self, "_detractors_shelf", None)
+        if shelf is not None:
+            shelf.setVisible(bool(checked))
+        btn = getattr(self, "_detractors_btn", None)
+        if btn is not None:
+            btn.setText('Los "detractores"  ▾' if checked else 'Los "detractores"  ▸')
+
+    def _update_nevermore_ui(self, theme: str) -> None:
+        is_nm = theme == "nevermore"
+        if getattr(self, "_nevermore_shelf", None) is not None:
+            self._nevermore_shelf.setVisible(False)
+        if getattr(self, "_detractors_wrap", None) is not None:
+            self._detractors_wrap.setVisible(is_nm)
+            if not is_nm:
+                _dbtn = getattr(self, "_detractors_btn", None)
+                if _dbtn is not None and _dbtn.isChecked():
+                    _dbtn.setChecked(False)
+                _dshelf = getattr(self, "_detractors_shelf", None)
+                if _dshelf is not None:
+                    _dshelf.setVisible(False)
+        if hasattr(self, "brand_logo"):
+            if is_nm:
+                nm_pm = self._nevermore_brand_pixmap()
+                if not nm_pm.isNull():
+                    self.brand_logo.setPixmap(nm_pm)
+                    self.brand_logo.setVisible(True)
+                self.brand_logo.setToolTip("Nevermore (7 clics para volver)")
+            else:
+                def_pm = getattr(self, "_default_brand_pm", None)
+                if def_pm is not None and not def_pm.isNull():
+                    self.brand_logo.setPixmap(def_pm)
+                    self.brand_logo.setVisible(True)
+                self.brand_logo.setToolTip("")
+
     def set_theme(self, theme: str):
         prev = self._theme
         self._theme = theme
@@ -1133,10 +1983,10 @@ class Library(QWidget):
             self.settings_btn.setText("⚙")
             self.settings_btn.setToolButtonStyle(Qt.ToolButtonTextOnly)
 
-        self.add_btn.setIcon(load_icon("add_files.svg", "night"))
-        theme_svg = {"day": "theme_day.svg", "sepia": "theme_sepia.svg", "night": "theme_night.svg"}.get(
-            theme, "theme_night.svg"
-        )
+        _pal = THEMES.get(theme, THEMES["night"])
+        _on_acc_theme = "day" if QColor(_pal.get("on_accent", "#F4F1EA")).lightness() < 128 else "night"
+        self.add_btn.setIcon(load_icon("add_files.svg", _on_acc_theme))
+        theme_svg = "theme_sepia.svg" if theme == "sepia" else ("theme_night.svg" if is_dark_theme(theme) else "theme_day.svg")
         self.theme_btn.setIcon(load_icon(theme_svg, theme))
         self.theme_btn.setToolTip(f"Tema: {THEME_NAMES.get(theme, theme)} — cambiar (T)")
         self.rebuild_filters()
@@ -1152,6 +2002,34 @@ class Library(QWidget):
             for _si in range(self.sort.count()):
                 self.sort.setItemIcon(_si, load_icon("sort.svg", theme))
         self._style_pending_banner(theme)
+        self._update_nevermore_ui(theme)
+        if getattr(self, "_ready", False):
+            self.refresh(reload_fs=False)
+
+    def set_app_mode(self, mode: str) -> None:
+        self._app_mode = "casual" if mode == "casual" else "academic"
+        self._apply_app_mode()
+        self.rebuild_filters()
+        if getattr(self, "_ready", False):
+            self.refresh(reload_fs=False)
+
+    def _apply_app_mode(self) -> None:
+        academic = getattr(self, "_app_mode", "academic") != "casual"
+        for attr in ("bib_btn", "editor_btn", "ide_btn", "tex_btn", "_study_btn"):
+            w = getattr(self, attr, None)
+            if w is not None:
+                w.setVisible(academic)
+        if hasattr(self, "_type_buttons"):
+            for key in ("tex", "pending"):
+                tb = self._type_buttons.get(key)
+                if tb is not None:
+                    if not academic and tb.isChecked():
+                        all_tb = self._type_buttons.get("all")
+                        if all_tb is not None:
+                            all_tb.click()
+                    tb.setVisible(academic)
+        if not academic and getattr(self, "_pending_banner", None) is not None:
+            self._pending_banner.setVisible(False)
 
     # --- filtros ---
     def rebuild_filters(self):
@@ -1161,10 +2039,20 @@ class Library(QWidget):
         it_all.setIcon(0, load_icon("library.svg", self._theme))
         self.filters.addTopLevelItem(it_all)
 
-        it_pending = QTreeWidgetItem(["Pendientes de tarea"])
-        it_pending.setData(0, Qt.UserRole, self.FILTER_PENDING)
-        it_pending.setIcon(0, load_icon("pending_task.svg", self._theme))
-        self.filters.addTopLevelItem(it_pending)
+        academic = getattr(self, "_app_mode", "academic") != "casual"
+        if not academic and (
+            self.current_filter == self.FILTER_PENDING
+            or (isinstance(self.current_filter, tuple) and self.current_filter[0] in ("subject", "semester"))
+        ):
+            self.current_filter = self.FILTER_ALL
+            self.filter_lbl.setText("Tu biblioteca")
+
+        it_pending = None
+        if academic:
+            it_pending = QTreeWidgetItem(["Pendientes de tarea"])
+            it_pending.setData(0, Qt.UserRole, self.FILTER_PENDING)
+            it_pending.setIcon(0, load_icon("pending_task.svg", self._theme))
+            self.filters.addTopLevelItem(it_pending)
 
         root_col = QTreeWidgetItem(["Categorías"])
         root_col.setData(0, Qt.UserRole, ("col_root", None))
@@ -1173,7 +2061,7 @@ class Library(QWidget):
         by_parent: dict[int | None, list] = {}
         if self.current_filter[0] in ("favorite", "to_read", "resume"):
             selected_item = None
-        elif self.current_filter == self.FILTER_PENDING:
+        elif it_pending is not None and self.current_filter == self.FILTER_PENDING:
             selected_item = it_pending
         else:
             selected_item = it_all
@@ -1213,8 +2101,9 @@ class Library(QWidget):
 
         all_rows = self.store.all()
         group("Autores", "author", self._distinct_authors(all_rows))
-        group("Materias", "subject", self.store.distinct_values("subject"))
-        group("Semestres", "semester", self.store.distinct_values("semester"))
+        if academic:
+            group("Materias", "subject", self.store.distinct_values("subject"))
+            group("Semestres", "semester", self.store.distinct_values("semester"))
         group("Etiquetas", "tag", self.store.distinct_tags())
         if selected_item is not None:
             self.filters.setCurrentItem(selected_item)
@@ -1734,15 +2623,17 @@ class Library(QWidget):
         rows.sort(key=keys.get(self.sort.currentIndex(), keys[0]))
 
         has = bool(all_rows)
+        nm_cards = self._visible_nevermore_cards()
         filter_empty = has and not rows
         show_add_card = (self._view_mode == "cards" and not filter_empty)
 
-        self._model.set_rows(rows, show_add_card=show_add_card)
+        self._model.set_rows(rows, show_add_card=show_add_card, nevermore_cards=nm_cards)
 
-        if show_add_card:
+        if show_add_card or nm_cards:
             self.empty.setVisible(False)
             self.list.setVisible(True)
-            self._sync_grid_metrics()
+            if self._view_mode == "cards":
+                self._sync_grid_metrics()
         else:
             empty_here = not rows
             self.empty.setText(
@@ -1824,7 +2715,7 @@ class Library(QWidget):
     def _update_pending_banner(self, all_rows) -> None:
         if getattr(self, "_pending_banner", None) is None:
             return
-        if self._pending_banner_dismissed or self._in_pending_view():
+        if getattr(self, "_app_mode", "academic") == "casual" or self._pending_banner_dismissed or self._in_pending_view():
             self._pending_banner.setVisible(False)
             return
         counts = summarize_pending(all_rows)
@@ -1917,7 +2808,7 @@ class Library(QWidget):
 
     def _menu(self, pos):
         idx = self.list.indexAt(pos)
-        if not idx.isValid() or idx.data(ROLE_IS_ADD_CARD):
+        if not idx.isValid() or idx.data(ROLE_IS_ADD_CARD) or idx.data(ROLE_NEVERMORE_DATA):
             return
         path = idx.data(ROLE_PATH)
         m = QMenu(self)
@@ -1980,6 +2871,7 @@ class Library(QWidget):
         a_fav.setIcon(load_icon("star-filled.svg" if _is_fav else "star.svg", self._theme))
         a_detail = m.addAction("Editar / detalles…")
         a_bib = m.addAction("Copiar cita BibTeX")
+        a_bib.setVisible(getattr(self, "_app_mode", "academic") != "casual")
         sel_paths: list[str] = []
         sm = self.list.selectionModel()
         if sm is not None:
