@@ -656,14 +656,11 @@ class MainWindow(QMainWindow):
         self.act_tex = act_tex
         act_export_tex = add_hidden("Exportar anotaciones a .tex…", lambda: self.export_latex(), None,
                                     "Generar un reporte LaTeX (.tex) con las anotaciones del documento")
-<<<<<<< HEAD
+        self.act_export_tex = act_export_tex
         self.act_text_to_tex = add_hidden(
             "Convertir texto/PDF a .tex…", self.text_to_tex_dialog, None,
             "Limpiar texto plano o extraer un PDF hacia un borrador LaTeX (.tex)",
         )
-=======
-        self.act_export_tex = act_export_tex
->>>>>>> docs/sync-markdown-0.2.8
         act_settings = add_hidden("Ajustes…", self.open_settings_dialog, None,
                                   "Configurar editor externo y motor LaTeX")
 
