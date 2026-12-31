@@ -491,8 +491,15 @@ def procesar_paginas(
 
 def format_report(reporte: dict) -> str:
     """Devuelve un resumen sobrio en texto plano (sin emojis) para UI y CLI."""
-    headers_regex = len(reporte.get("headers_eliminados", ()))
-    headers_borde = len(reporte.get("headers_borde_paginas", ()))
+    def _count(val) -> int:
+        if val is None:
+            return 0
+        if isinstance(val, int) and not isinstance(val, bool):
+            return val
+        return len(val)
+
+    headers_regex = _count(reporte.get("headers_eliminados", ()))
+    headers_borde = _count(reporte.get("headers_borde_paginas", ()))
     lines = [
         "Reporte de conversión a LaTeX",
         f"- Headers eliminados (regex): {headers_regex}",
