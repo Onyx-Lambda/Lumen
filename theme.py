@@ -261,6 +261,12 @@ THEME_NAMES[NEVERMORE_THEME] = "Nevermore"
 THEME_ORDER = CLASSIC_THEME_ORDER + CATPPUCCIN_THEME_ORDER
 
 
+def get_theme_palette(theme: str = "night") -> dict[str, str]:
+    """Devuelve una copia de la paleta del tema solicitado (respaldo: 'night')."""
+    key = str(theme or "night").strip().lower()
+    return dict(THEMES.get(key, THEMES["night"]))
+
+
 def is_dark_theme(theme: str) -> bool:
     """Devuelve True si el fondo del tema es oscuro (derivado de su luminancia)."""
     pal = THEMES.get(theme, THEMES["night"])

@@ -99,9 +99,17 @@ STATUS_LABELS: dict[str, str] = {
 
 
 def get_theme_palette(theme: str = "night") -> dict[str, str]:
+    """Delega en theme.get_theme_palette con respaldo local si no está cargado."""
+    key = str(theme or "night").strip().lower()
     theme_mod = sys.modules.get("theme")
-    themes = getattr(theme_mod, "THEMES", _FALLBACK_THEMES) if theme_mod is not None else _FALLBACK_THEMES
-    return themes.get(theme, themes["night"])
+    if theme_mod is not None:
+        fn = getattr(theme_mod, "get_theme_palette", None)
+        if callable(fn):
+            return fn(key)
+        themes = getattr(theme_mod, "THEMES", None)
+        if isinstance(themes, Mapping) and "night" in themes:
+            return dict(themes.get(key, themes["night"]))
+    return dict(_FALLBACK_THEMES.get(key, _FALLBACK_THEMES["night"]))
 
 
 def status_palette_color(status: str, theme: str = "night") -> str:

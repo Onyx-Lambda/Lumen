@@ -356,10 +356,10 @@ def _resolve_tour_palette(host: Any) -> tuple[str, dict[str, str]]:
         "on_accent": "#F4F1EA",
     }
     raw_theme = getattr(host, "app_theme", None) or getattr(host, "_theme", "night")
-    raw_lower = str(raw_theme).lower()
-    theme_name = raw_lower if raw_lower in ("night", "day", "sepia") else "night"
+    raw_lower = str(raw_theme).strip().lower()
     try:
-        from theme import get_theme_palette  # noqa: PLC0415
+        from theme import THEMES, get_theme_palette  # noqa: PLC0415
+        theme_name = raw_lower if raw_lower in THEMES else "night"
         pal = dict(fallback)
         pal.update(get_theme_palette(theme_name))
         return theme_name, pal
