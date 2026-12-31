@@ -82,9 +82,45 @@ _FALLBACK_THEMES = {
 }
 
 try:
-    from theme import THEMES as _LUMEN_THEMES
+    from theme import (
+        THEMES as _LUMEN_THEMES,
+        build_qss as _build_lumen_qss,
+        get_theme_palette as _get_lumen_palette,
+        is_dark_theme as _is_lumen_dark,
+        load_icon as _load_ide_icon,
+    )
 except Exception:
     _LUMEN_THEMES = _FALLBACK_THEMES
+    _build_lumen_qss = None
+
+    def _get_lumen_palette(theme: str = "night") -> dict[str, str]:
+        key = str(theme or "night").strip().lower()
+        return dict(_LUMEN_THEMES.get(key, _LUMEN_THEMES["night"]))
+
+    def _is_lumen_dark(theme: str) -> bool:
+        return str(theme or "night").strip().lower() != "day"
+
+    def _load_ide_icon(name: str, theme: str = "day"):
+        from PySide6.QtGui import QIcon
+        return QIcon()
+
+
+def _resolve_ide_theme(theme: bool | str) -> tuple[str, bool, dict[str, str]]:
+    if isinstance(theme, bool):
+        name = "night" if theme else "day"
+        dark = theme
+    else:
+        raw = str(theme or "night").strip().lower()
+        if raw == "dark":
+            name = "night"
+        elif raw == "light":
+            name = "day"
+        elif raw in _LUMEN_THEMES:
+            name = raw
+        else:
+            name = "night"
+        dark = _is_lumen_dark(name)
+    return name, dark, _get_lumen_palette(name)
 
 OPTIONAL_PACKAGES = ("sympy", "numpy", "matplotlib", "scipy", "pandas", "statsmodels")
 
@@ -522,7 +558,13 @@ def compute_symbolic(
         return {"ok": False, "error": str(ex)}
 
 
-def render_latex_to_png(latex_lines: list[str], dark: bool = True, dpi: int = 150) -> bytes | None:
+def render_latex_to_png(
+    latex_lines: list[str],
+    dark: bool = True,
+    dpi: int = 150,
+    *,
+    theme: str | None = None,
+) -> bytes | None:
     """Renderiza líneas LaTeX simples vía matplotlib mathtext sin QWebEngine."""
     if not latex_lines or not check_quant_deps()["matplotlib"]:
         return None
@@ -530,7 +572,7 @@ def render_latex_to_png(latex_lines: list[str], dark: bool = True, dpi: int = 15
         from matplotlib.backends.backend_agg import FigureCanvasAgg
         from matplotlib.figure import Figure
 
-        pal = _LUMEN_THEMES.get("night" if dark else "day", _FALLBACK_THEMES["night"])
+        _, _, pal = _resolve_ide_theme(theme if theme is not None else dark)
         fg = pal["text"]
         bg = pal["surface"]
 
@@ -563,19 +605,46 @@ def render_latex_to_png(latex_lines: list[str], dark: bool = True, dpi: int = 15
 
 
 class PythonHighlighter(QSyntaxHighlighter):
-    """Resaltado de sintaxis Python ligero y adaptado a temas Noche/Día."""
+    """Resaltado de sintaxis Python ligero y adaptado al tema activo de Lumen."""
 
-    def __init__(self, document, dark: bool = True):
+    def __init__(self, document, dark: bool = True, *, theme: str | None = None):
         super().__init__(document)
         self._rules: list[tuple[re.Pattern, QTextCharFormat]] = []
-        self.set_dark(dark)
+        self._theme_name = ""
+        self._dark = bool(dark)
+        self._palette_sig: tuple[str, ...] = ()
+        self.set_theme(theme if theme is not None else dark)
 
-    def set_dark(self, dark: bool):
-        kw_col = "#D06073" if dark else "#6E1423"
-        bi_col = "#8AB4F8" if dark else "#1D4ED8"
-        st_col = "#A7D49B" if dark else "#166534"
-        cm_col = "#7C8087" if dark else "#6B7280"
-        nm_col = "#E6B873" if dark else "#9A3412"
+    def set_dark(self, dark: bool | str):
+        self.set_theme(dark)
+
+    def set_theme(self, theme: bool | str):
+        theme_name, dark, pal = _resolve_ide_theme(theme)
+        if theme_name == "night":
+            kw_col = pal.get("accent_fg", "#D06073")
+            bi_col = "#8AB4F8"
+            st_col = "#A7D49B"
+            cm_col = "#7C8087"
+            nm_col = "#E6B873"
+        elif dark:
+            kw_col = pal.get("accent_fg", "#D06073")
+            bi_col = "#8AB4F8"
+            st_col = "#A7D49B"
+            cm_col = pal.get("text_muted", "#7C8087")
+            nm_col = "#E6B873"
+        else:
+            kw_col = pal.get("accent_fg", "#6E1423")
+            bi_col = "#1D4ED8"
+            st_col = "#166534"
+            cm_col = "#6B7280" if theme_name == "day" else pal.get("text_muted", "#6B7280")
+            nm_col = "#9A3412"
+
+        sig = (theme_name, pal["bg"], pal["text"], kw_col, cm_col)
+        if sig == self._palette_sig and self._rules:
+            return
+        self._theme_name = theme_name
+        self._dark = dark
+        self._palette_sig = sig
 
         def _fmt(color: str, bold: bool = False, italic: bool = False) -> QTextCharFormat:
             f = QTextCharFormat()
@@ -625,9 +694,11 @@ class _LineNumberArea(QWidget):
 class CodeEditor(QPlainTextEdit):
     runRequested = Signal()
 
-    def __init__(self, dark: bool = True, parent=None):
+    def __init__(self, dark: bool = True, parent=None, *, theme: str | None = None):
         super().__init__(parent)
-        self._dark = dark
+        self._theme_name, self._dark, self._theme_pal = _resolve_ide_theme(
+            theme if theme is not None else dark
+        )
         self._gutter = _LineNumberArea(self)
 
         font = QFont("JetBrains Mono")
@@ -636,16 +707,19 @@ class CodeEditor(QPlainTextEdit):
         self.setFont(font)
         self.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
 
-        self._highlighter = PythonHighlighter(self.document(), dark=dark)
+        self._highlighter = PythonHighlighter(self.document(), dark=self._dark, theme=self._theme_name)
         self.blockCountChanged.connect(self._update_gutter_width)
         self.updateRequest.connect(self._update_gutter)
         self.cursorPositionChanged.connect(self._highlight_current_line)
         self._update_gutter_width(0)
         self._highlight_current_line()
 
-    def set_dark(self, dark: bool):
-        self._dark = dark
-        self._highlighter.set_dark(dark)
+    def set_dark(self, dark: bool | str):
+        self.set_theme(dark)
+
+    def set_theme(self, theme: bool | str):
+        self._theme_name, self._dark, self._theme_pal = _resolve_ide_theme(theme)
+        self._highlighter.set_theme(self._theme_name)
         self._highlight_current_line()
         self._gutter.update()
 
@@ -674,7 +748,7 @@ class CodeEditor(QPlainTextEdit):
             self.setExtraSelections([])
             return
         sel = QTextEdit.ExtraSelection()
-        pal = _LUMEN_THEMES.get("night" if self._dark else "day", _FALLBACK_THEMES["night"])
+        pal = self._theme_pal
         sel.format.setBackground(QColor(pal["surface_hover"]))
         sel.format.setProperty(QTextFormat.Property.FullWidthSelection, True)
         sel.cursor = self.textCursor()
@@ -682,7 +756,7 @@ class CodeEditor(QPlainTextEdit):
         self.setExtraSelections([sel])
 
     def line_number_area_paint_event(self, event):
-        pal = _LUMEN_THEMES.get("night" if self._dark else "day", _FALLBACK_THEMES["night"])
+        pal = self._theme_pal
         painter = QPainter(self._gutter)
         painter.fillRect(event.rect(), QColor(pal["bg"]))
         painter.setPen(QColor(pal["text_muted"]))
@@ -1024,9 +1098,18 @@ class QuantIdeWindow(QMainWindow):
         on_insert_tex: Callable[[str], None] | None = None,
         project_dir: str | Path | None = None,
         on_asset_saved: Callable[[Path], None] | None = None,
+        *,
+        theme: str | None = None,
     ):
         super().__init__(parent)
-        self._dark = bool(dark)
+        self._theme_name, self._dark, _ = _resolve_ide_theme(
+            theme if theme is not None else dark
+        )
+        self._theme = self._theme_name
+        self._themed_icons: list[tuple[object, str]] = []
+        self._themed_combo_icons: list[tuple[object, int, str]] = []
+        self._themed_tab_icons: list[tuple[object, str]] = []
+        self._last_sym_preview_lines: list[str] = []
         self._file_path: Path | None = None
         self._dirty = False
         self._worker: ScriptWorker | None = None
@@ -1045,7 +1128,7 @@ class QuantIdeWindow(QMainWindow):
 
         self.resize(1120, 720)
         self._build_ui()
-        self.set_theme(self._dark)
+        self.set_theme(self._theme_name)
 
         if path is not None and Path(path).is_file():
             self.load_path(path)
@@ -1067,18 +1150,21 @@ class QuantIdeWindow(QMainWindow):
         _ide_theme = getattr(self, "_theme", None) or getattr(getattr(self.parent(), "library", None), "_theme", None) or ("night" if self.palette().color(self.backgroundRole()).lightness() < 128 else "day")
         act_new = QAction("Nuevo", self)
         act_new.setIcon(_load_ide_icon("file-plus.svg", _ide_theme))
+        self._themed_icons.append((act_new, "file-plus.svg"))
         act_new.setShortcut(QKeySequence.StandardKey.New)
         act_new.triggered.connect(self._new_file)
         tb.addAction(act_new)
 
         act_open = QAction("Abrir…", self)
         act_open.setIcon(_load_ide_icon("folder-open.svg", _ide_theme))
+        self._themed_icons.append((act_open, "folder-open.svg"))
         act_open.setShortcut(QKeySequence.StandardKey.Open)
         act_open.triggered.connect(self._open_dialog)
         tb.addAction(act_open)
 
         act_save = self._act_save = QAction("Guardar", self)
         act_save.setIcon(_load_ide_icon("save.svg", _ide_theme))
+        self._themed_icons.append((act_save, "save.svg"))
         act_save.setShortcut(QKeySequence.StandardKey.Save)
         act_save.triggered.connect(lambda: self._save_file(save_as=False))
         tb.addAction(act_save)
@@ -1088,6 +1174,7 @@ class QuantIdeWindow(QMainWindow):
         self.tpl_combo = QComboBox()
         self.tpl_combo.addItem("Plantillas economía…", "")
         self.tpl_combo.setItemIcon(0, _load_ide_icon("templates.svg", _ide_theme))
+        self._themed_combo_icons.append((self.tpl_combo, 0, "templates.svg"))
         for name in ECONOMICS_TEMPLATES:
             self.tpl_combo.addItem(name, name)
         self.tpl_combo.currentIndexChanged.connect(self._apply_template)
@@ -1097,11 +1184,13 @@ class QuantIdeWindow(QMainWindow):
 
         self.act_run = QAction("Ejecutar (F5)", self)
         self.act_run.setIcon(_load_ide_icon("play.svg", _ide_theme))
+        self._themed_icons.append((self.act_run, "play.svg"))
         self.act_run.triggered.connect(self.run_script)
         tb.addAction(self.act_run)
 
         self.act_stop = QAction("Detener", self)
         self.act_stop.setIcon(_load_ide_icon("square.svg", _ide_theme))
+        self._themed_icons.append((self.act_stop, "square.svg"))
         self.act_stop.setEnabled(False)
         self.act_stop.triggered.connect(self.stop_script)
         tb.addAction(self.act_stop)
@@ -1129,6 +1218,7 @@ class QuantIdeWindow(QMainWindow):
         self._btn_help.setToolButtonStyle(_IdeHelpQt.ToolButtonStyle.ToolButtonIconOnly)
         self._btn_help.setIconSize(_IdeHelpQSize(16, 16))
         self._btn_help.setIcon(_load_ide_help_icon("help-circle.svg", _ih_theme))
+        self._themed_icons.append((self._btn_help, "help-circle.svg"))
         _help_menu = _QMenu(self._btn_help)
         _help_menu.addAction(_act_ide_tour)
         _help_menu.addAction(self._act_guide)
@@ -1136,7 +1226,7 @@ class QuantIdeWindow(QMainWindow):
         tb.addSeparator()
         tb.addWidget(self._btn_help)
 
-        self.editor = CodeEditor(dark=self._dark)
+        self.editor = CodeEditor(dark=self._dark, theme=self._theme_name)
         self.editor.textChanged.connect(lambda: self._set_dirty(True))
         self.editor.runRequested.connect(self.run_script)
 
@@ -1159,6 +1249,7 @@ class QuantIdeWindow(QMainWindow):
         self.b_table_export = QPushButton("Tabla → proyecto…")
         self.b_table_export.setIconSize(_IdeQSize(15, 15))
         self.b_table_export.setIcon(_load_ide_icon("table-export.svg", _ide_theme))
+        self._themed_icons.append((self.b_table_export, "table-export.svg"))
         self.b_table_export.setToolTip(
             "Convierte la selección o salida (CSV/TSV/tabular) en tablas/<nombre>.tex"
         )
@@ -1172,6 +1263,7 @@ class QuantIdeWindow(QMainWindow):
         self.tabs.addTab(console_w, "Consola")
         self.tabs.setIconSize(_IdeQSize(15, 15))
         self.tabs.setTabIcon(self.tabs.indexOf(console_w), _load_ide_icon("console.svg", _ide_theme))
+        self._themed_tab_icons.append((console_w, "console.svg"))
 
         # 2. Simbólico (SymPy)
         sym_w = QWidget()
@@ -1220,6 +1312,7 @@ class QuantIdeWindow(QMainWindow):
         s_lay.addWidget(self.sym_out, 1)
         self.tabs.addTab(sym_w, "Simbólico")
         self.tabs.setTabIcon(self.tabs.indexOf(sym_w), _load_ide_icon("symbolic.svg", _ide_theme))
+        self._themed_tab_icons.append((sym_w, "symbolic.svg"))
 
         # 3. Gráficas
         plot_w = QWidget()
@@ -1232,6 +1325,7 @@ class QuantIdeWindow(QMainWindow):
         self.b_plot_save = QPushButton("Guardar PNG…")
         self.b_plot_save.setIconSize(_IdeQSize(15, 15))
         self.b_plot_save.setIcon(_load_ide_icon("save.svg", _ide_theme))
+        self._themed_icons.append((self.b_plot_save, "save.svg"))
         self.b_plot_export = QPushButton("Enviar al proyecto…")
         self.b_plot_export.setToolTip(
             r"Guarda la gráfica en <proyecto>/figuras/ (.pdf vectorial o .png) y genera \begin{figure}"
@@ -1257,6 +1351,7 @@ class QuantIdeWindow(QMainWindow):
         p_lay.addWidget(scroll, 1)
         self.tabs.addTab(plot_w, "Gráficas")
         self.tabs.setTabIcon(self.tabs.indexOf(plot_w), _load_ide_icon("chart.svg", _ide_theme))
+        self._themed_tab_icons.append((plot_w, "chart.svg"))
 
         # 4. LaTeX acumulado
         tex_w = QWidget()
@@ -1286,6 +1381,7 @@ class QuantIdeWindow(QMainWindow):
             self.tikz_panel.insert_requested.connect(self._on_insert_tikz)
             self.tabs.addTab(self.tikz_panel, "Macros TikZ")
             self.tabs.setTabIcon(self.tabs.indexOf(self.tikz_panel), _load_ide_icon("tikz.svg", _ide_theme))
+            self._themed_tab_icons.append((self.tikz_panel, "tikz.svg"))
             self._sync_tikz_theme()
             self._tikz_combo_seen = getattr(self.tikz_panel, "_lumen_theme_combo", None) is not None
             if hasattr(self.tikz_panel, "_macro_combo"):
@@ -1296,6 +1392,7 @@ class QuantIdeWindow(QMainWindow):
             _tikz_err.setWordWrap(True)
             self.tabs.addTab(_tikz_err, "Macros TikZ")
             self.tabs.setTabIcon(self.tabs.indexOf(_tikz_err), _load_ide_icon("tikz.svg", _ide_theme))
+            self._themed_tab_icons.append((_tikz_err, "tikz.svg"))
 
         split = QSplitter(Qt.Orientation.Horizontal)
         split.addWidget(self.editor)
@@ -1330,19 +1427,48 @@ class QuantIdeWindow(QMainWindow):
             self.sym_expr.setPlaceholderText("Ej. x^a * y^(1-a) o p*q - c*q^2")
             self.sym_vars.setPlaceholderText("Ej. x, y")
 
-    def set_theme(self, dark: bool):
-        self._dark = bool(dark)
+    def _refresh_icons(self, theme_name: str) -> None:
+        for target, icon_name in getattr(self, "_themed_icons", ()):
+            target.setIcon(_load_ide_icon(icon_name, theme_name))
+        for combo, idx, icon_name in getattr(self, "_themed_combo_icons", ()):
+            combo.setItemIcon(idx, _load_ide_icon(icon_name, theme_name))
+        for widget, icon_name in getattr(self, "_themed_tab_icons", ()):
+            idx = self.tabs.indexOf(widget)
+            if idx >= 0:
+                self.tabs.setTabIcon(idx, _load_ide_icon(icon_name, theme_name))
+
+    def set_theme(self, theme: bool | str):
+        theme_name, dark, pal = _resolve_ide_theme(theme)
+        self._theme_name = theme_name
+        self._theme = theme_name
+        self._dark = dark
         self._sync_tikz_theme()
-        self.editor.set_dark(self._dark)
-        pal = _LUMEN_THEMES.get("night" if self._dark else "day", _FALLBACK_THEMES["night"])
-        self.setStyleSheet(
-            f"QMainWindow, QWidget {{ background: {pal['bg']}; color: {pal['text']}; }}"
-            f"QPlainTextEdit, QLineEdit, QComboBox {{ background: {pal['surface']}; "
-            f"color: {pal['text']}; border: 1px solid {pal['border']}; border-radius: 4px; }}"
-            f"QPushButton {{ background: {pal['surface']}; color: {pal['text']}; "
-            f"border: 1px solid {pal['border']}; border-radius: 4px; padding: 5px 10px; }}"
-            f"QPushButton:hover {{ background: {pal['surface_hover']}; }}"
-        )
+        self.editor.set_theme(theme_name)
+        self._refresh_icons(theme_name)
+
+        app = QApplication.instance()
+        if app is not None and app.property("lumen_theme") == theme_name and app.styleSheet():
+            # Hereda la hoja QSS completa ya aplicada por theme.apply_palette en Lumen
+            self.setStyleSheet("")
+        elif _build_lumen_qss is not None:
+            self.setStyleSheet(_build_lumen_qss(theme_name))
+        else:
+            self.setStyleSheet(
+                f"QMainWindow, QWidget {{ background: {pal['bg']}; color: {pal['text']}; }}"
+                f"QPlainTextEdit, QLineEdit, QComboBox {{ background: {pal['surface']}; "
+                f"color: {pal['text']}; border: 1px solid {pal['border']}; border-radius: 4px; }}"
+                f"QPushButton {{ background: {pal['surface']}; color: {pal['text']}; "
+                f"border: 1px solid {pal['border']}; border-radius: 4px; padding: 5px 10px; }}"
+                f"QPushButton:hover {{ background: {pal['surface_hover']}; }}"
+            )
+
+        prev_lines = getattr(self, "_last_sym_preview_lines", None)
+        if prev_lines:
+            png = render_latex_to_png(prev_lines, dark=self._dark, theme=theme_name)
+            if png:
+                pm = QPixmap()
+                pm.loadFromData(png, "PNG")
+                self.sym_preview.setPixmap(pm)
 
     def _on_insert_tikz(self, code: str) -> None:
         if self._on_insert_tex is not None:
@@ -1569,6 +1695,7 @@ class QuantIdeWindow(QMainWindow):
             constraint_str=self.sym_cons.text(),
         )
         if not res["ok"]:
+            self._last_sym_preview_lines = []
             self.sym_out.setPlainText(f"Error: {res['error']}")
             self.sym_preview.clear()
             self.sym_preview.setText("No se pudo evaluar la expresión.")
@@ -1577,7 +1704,8 @@ class QuantIdeWindow(QMainWindow):
         self.sym_out.setPlainText(res["text"] + ("\n\nLaTeX:\n" + res["latex"] if res["latex"] else ""))
         if res["latex"]:
             self._append_tex_output(f"\\[\n{res['latex']}\n\\]")
-        png = render_latex_to_png(res.get("preview_lines", []), dark=self._dark)
+        self._last_sym_preview_lines = list(res.get("preview_lines", []))
+        png = render_latex_to_png(self._last_sym_preview_lines, dark=self._dark, theme=self._theme_name)
         if png:
             pm = QPixmap()
             pm.loadFromData(png, "PNG")
