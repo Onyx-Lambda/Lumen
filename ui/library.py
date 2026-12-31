@@ -307,6 +307,7 @@ class Library(QWidget):
     openTexRequested = Signal()
     openIdeRequested = Signal()
     compileTexRequested = Signal()
+    textToTexRequested = Signal()
     settingsRequested = Signal()
     studyReviewRequested = Signal()
     nevermoreRequested = Signal()
@@ -440,8 +441,16 @@ class Library(QWidget):
         self.tex_btn.setToolButtonStyle(Qt.ToolButtonIconOnly)
         self.tex_btn.setIconSize(QSize(16, 16))
         self.tex_btn.setFixedSize(30, 30)
-        self.tex_btn.setToolTip("Compilar un archivo .tex a PDF")
-        self.tex_btn.clicked.connect(self.compileTexRequested)
+        self.tex_btn.setPopupMode(QToolButton.InstantPopup)
+        self.tex_btn.setToolTip("Compilar .tex a PDF o convertir texto/PDF a .tex")
+        tex_menu = QMenu(self.tex_btn)
+        self.act_compile_tex = tex_menu.addAction(
+            "Compilar .tex a PDF…", self.compileTexRequested.emit
+        )
+        self.act_text_to_tex = tex_menu.addAction(
+            "Convertir texto/PDF a .tex…", self.textToTexRequested.emit
+        )
+        self.tex_btn.setMenu(tex_menu)
 
         self.settings_btn = QToolButton()
         self.settings_btn.setObjectName("sidebarIconBtn")
