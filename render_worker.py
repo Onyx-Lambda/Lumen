@@ -31,11 +31,16 @@ def _serve(conn):
                     doc.close()
                 doc, token = None, None
                 doc = pymupdf.open(path)
-                if doc.needs_pass and not doc.authenticate(password):
-                    raise ValueError("contraseña incorrecta")
-                if reflow:
-                    width, height, fontsize = reflow
-                    doc.layout(width=width, height=height, fontsize=fontsize)
+                try:
+                    if doc.needs_pass and not doc.authenticate(password):
+                        raise ValueError("contraseña incorrecta")
+                    if reflow:
+                        width, height, fontsize = reflow
+                        doc.layout(width=width, height=height, fontsize=fontsize)
+                except Exception:
+                    doc.close()
+                    doc = None
+                    raise
                 token = tok
             pix = doc.load_page(page).get_pixmap(
                 matrix=pymupdf.Matrix(scale, scale), alpha=False)
@@ -98,6 +103,8 @@ class Renderer:
             self._fail()
             return key, False   # False: murió el proceso, se puede reintentar
         self.pending = None
+        if isinstance(reply, tuple) and len(reply) == 2 and reply[1] is not None:
+            self.failures = 0
         return reply
 
     def close_document(self):
@@ -113,8 +120,14 @@ class Renderer:
 
     def stop(self):
         if self._conn is not None:
-            self._conn.close()
-        if self._proc is not None and self._proc.is_alive():
-            self._proc.terminate()
+            try:
+                self._conn.close()
+            except OSError:
+                pass
+        if self._proc is not None and self._proc.pid is not None:
+            self._proc.join(timeout=0.1)
+            if self._proc.is_alive():
+                self._proc.terminate()
+                self._proc.join(timeout=0.5)
         self._proc = self._conn = None
         self.pending = None

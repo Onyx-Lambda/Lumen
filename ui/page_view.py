@@ -150,6 +150,8 @@ class PageView(QAbstractScrollArea):
         self._poll.timeout.connect(self._collect)
         self._password = ""
         self._failed: set = set()
+        self._sync_failed: set = set()
+        self._crashes: dict[tuple, int] = {}
         self._direction = 1
         self._last_scroll = 0
         self.hits: dict[int, list] = {}
@@ -198,8 +200,11 @@ class PageView(QAbstractScrollArea):
         self.maxw = 0.0
         self.current_hit = None
         self._last_page = -1
+        self._poll.stop()
         self.cache.clear()
         self._failed.clear()
+        self._sync_failed.clear()
+        self._crashes.clear()
         self._renderer.close_document()
         self.hits.clear()
         self._words.clear()
@@ -243,6 +248,8 @@ class PageView(QAbstractScrollArea):
             self.layout_id += 1
             self.cache.clear()
             self._failed.clear()
+            self._sync_failed.clear()
+            self._crashes.clear()
             self.hits.clear()
             self.current_hit = None
             self._words.clear()
@@ -796,6 +803,8 @@ class PageView(QAbstractScrollArea):
         return (self.layout_id, d.name, self._password, reflow)
 
     def _store(self, key: tuple, samples, w: int, h: int, stride: int):
+        if w <= 0 or h <= 0:
+            return
         img = QImage(
             samples, w, h, stride, QImage.Format_RGB888
         ).convertToFormat(QImage.Format_RGB32)
@@ -814,10 +823,21 @@ class PageView(QAbstractScrollArea):
 
     def _render_now(self, i: int):
         """Respaldo síncrono si el proceso de render no está disponible."""
-        s = self.zoom * self.devicePixelRatioF()
-        pix = self.doc.load_page(i).get_pixmap(matrix=pymupdf.Matrix(s, s), alpha=False)
-        if pix.width > 0 and pix.height > 0:
-            self._store(self._key(i), pix.samples, pix.width, pix.height, pix.stride)
+        key = self._key(i)
+        try:
+            s = self.zoom * self.devicePixelRatioF()
+            pix = self.doc.load_page(i).get_pixmap(matrix=pymupdf.Matrix(s, s), alpha=False)
+            if pix.width > 0 and pix.height > 0:
+                self._store(key, pix.samples, pix.width, pix.height, pix.stride)
+                return
+        except Exception:
+            pass
+        self._sync_failed.add(key)
+
+    def shutdown(self):
+        """Detiene el timer de sondeo y el proceso hijo de render."""
+        self._poll.stop()
+        self._renderer.stop()
 
     def _placeholder(self, i: int) -> QPixmap | None:
         """Versión de la misma página a otro zoom, mientras llega la nítida."""
@@ -880,9 +900,16 @@ class PageView(QAbstractScrollArea):
         key, data = reply
         if self.doc is not None and key[3] == self.layout_id:
             if data:
+                self._crashes.pop(key, None)
                 self._store(key, *data)
             elif data is None:
                 self._failed.add(key)
+            elif data is False:
+                hits = self._crashes.get(key, 0) + 1
+                self._crashes[key] = hits
+                if hits >= 2:
+                    self._failed.add(key)
+                    self._sync_failed.add(key)
         self.viewport().update()
 
     def paintEvent(self, _):
@@ -918,7 +945,7 @@ class PageView(QAbstractScrollArea):
                         page_rect = QRectF(left, top, pw, ph)
                         visible.append(i)
                         key = self._key(i)
-                        if key not in self.cache and (
+                        if key not in self.cache and key not in self._sync_failed and (
                             not self._renderer.available or self._source() is None
                             or key in self._failed
                         ):
