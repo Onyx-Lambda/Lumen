@@ -88,7 +88,13 @@ if _PROJECT_ROOT not in sys.path:
 # Paletas de color (claro / oscuro) alineadas con theme.py y la landing web
 # ---------------------------------------------------------------------------
 try:
-    from theme import THEMES as _LUMEN_THEMES
+    from theme import (
+        THEMES as _LUMEN_THEMES,
+        THEME_NAMES as _LUMEN_THEME_NAMES,
+        get_theme_palette as _get_lumen_palette,
+        is_dark_theme as _is_lumen_dark,
+        next_theme_in_family as _next_lumen_theme,
+    )
 except Exception:
     _LUMEN_THEMES = {
         "night": {
@@ -118,6 +124,17 @@ except Exception:
             "on_accent": "#F4F1EA",
         },
     }
+    _LUMEN_THEME_NAMES = {"night": "Noche", "day": "Día"}
+
+    def _get_lumen_palette(theme: str = "night") -> dict[str, str]:
+        key = str(theme or "night").strip().lower()
+        return dict(_LUMEN_THEMES.get(key, _LUMEN_THEMES["night"]))
+
+    def _is_lumen_dark(theme: str) -> bool:
+        return str(theme or "night").strip().lower() != "day"
+
+    def _next_lumen_theme(theme: str) -> str:
+        return "day" if _is_lumen_dark(theme) else "night"
 
 try:
     from latex import compile_tex_file as _compile_tex_file
@@ -150,37 +167,68 @@ def _derive_editor_theme(pal: dict[str, str], syntax: dict[str, str]) -> dict[st
     }
 
 
+_DARK_SYNTAX: dict[str, str] = {
+    "heading": "#D06073",
+    "bold": "#E6C48C",
+    "italic": "#C9B3D6",
+    "code": "#9FC9A2",
+    "success": "#9FC9A2",
+    "comment": "#7D7872",
+    "link": "#D06073",
+    "command": "#E09AA6",
+    "math": "#E5B286",
+    "keyword": "#D06073",
+}
+
+_LIGHT_SYNTAX: dict[str, str] = {
+    "heading": "#6E1423",
+    "bold": "#6E4715",
+    "italic": "#5D3B6E",
+    "code": "#1F5E3B",
+    "success": "#1F5E3B",
+    "comment": "#6E6962",
+    "link": "#6E1423",
+    "command": "#84192B",
+    "math": "#8A4414",
+    "keyword": "#570F1B",
+}
+
+
+def _lumen_theme_label(theme: str) -> str:
+    return _LUMEN_THEME_NAMES.get(theme, theme.replace("_", " ").title())
+
+
+def _resolve_editor_theme(theme: bool | str) -> tuple[str, bool, dict[str, str]]:
+    if isinstance(theme, bool):
+        name = "night" if theme else "day"
+        dark = theme
+    else:
+        raw = str(theme or "night").strip().lower()
+        if raw == "dark":
+            name = "night"
+        elif raw == "light":
+            name = "day"
+        elif raw in _LUMEN_THEMES:
+            name = raw
+        else:
+            name = "night"
+        dark = _is_lumen_dark(name)
+
+    pal = _get_lumen_palette(name)
+    syntax = dict(_DARK_SYNTAX if dark else _LIGHT_SYNTAX)
+    if name not in ("night", "day", "sepia"):
+        accent_fg = pal.get("accent_fg", pal.get("accent", syntax["heading"]))
+        syntax["heading"] = accent_fg
+        syntax["link"] = accent_fg
+        syntax["keyword"] = accent_fg
+        syntax["command"] = accent_fg
+        syntax["comment"] = pal.get("text_muted", syntax["comment"])
+    return name, dark, _derive_editor_theme(pal, syntax)
+
+
 THEMES: dict[str, dict[str, str]] = {
-    "dark": _derive_editor_theme(
-        _LUMEN_THEMES["night"],
-        {
-            "heading": "#D06073",
-            "bold": "#E6C48C",
-            "italic": "#C9B3D6",
-            "code": "#9FC9A2",
-            "success": "#9FC9A2",
-            "comment": "#7D7872",
-            "link": "#D06073",
-            "command": "#E09AA6",
-            "math": "#E5B286",
-            "keyword": "#D06073",
-        },
-    ),
-    "light": _derive_editor_theme(
-        _LUMEN_THEMES["day"],
-        {
-            "heading": "#6E1423",
-            "bold": "#6E4715",
-            "italic": "#5D3B6E",
-            "code": "#1F5E3B",
-            "success": "#1F5E3B",
-            "comment": "#6E6962",
-            "link": "#6E1423",
-            "command": "#84192B",
-            "math": "#8A4414",
-            "keyword": "#570F1B",
-        },
-    ),
+    "dark": _derive_editor_theme(_LUMEN_THEMES["night"], _DARK_SYNTAX),
+    "light": _derive_editor_theme(_LUMEN_THEMES["day"], _LIGHT_SYNTAX),
 }
 
 # ---------------------------------------------------------------------------
@@ -1347,23 +1395,55 @@ class LightHighlighter(QSyntaxHighlighter):
 
     _MD_FENCE = re.compile(r"^\s*(```|~~~)")
 
-    def __init__(self, document: QTextDocument, lang: str = "plain", dark: bool = True):
+    def __init__(
+        self,
+        document: QTextDocument,
+        lang: str = "plain",
+        dark: bool = True,
+        *,
+        theme: str | None = None,
+    ):
         super().__init__(document)
         self._lang = lang
-        self._dark = dark
+        self._theme_name, self._dark, p = _resolve_editor_theme(
+            theme if theme is not None else dark
+        )
+        self._palette_sig: tuple[str, ...] = ()
         self._rules: list[tuple[re.Pattern[str], QTextCharFormat]] = []
         self._code_fmt = QTextCharFormat()
-        self._rebuild_rules()
+        self._rebuild_rules(p)
 
-    def set_config(self, lang: str, dark: bool) -> None:
-        if lang != self._lang or dark != self._dark:
+    def set_config(
+        self, lang: str, dark: bool | str, *, theme: str | None = None
+    ) -> None:
+        theme_name, is_dark, p = _resolve_editor_theme(
+            theme if theme is not None else dark
+        )
+        sig = (
+            p["bg"],
+            p["fg"],
+            p["accent"],
+            p["accent_bg"],
+            p["muted"],
+            p["current_line"],
+        )
+        if lang != self._lang or theme_name != self._theme_name or sig != self._palette_sig:
             self._lang = lang
-            self._dark = dark
-            self._rebuild_rules()
+            self._theme_name = theme_name
+            self._dark = is_dark
+            self._rebuild_rules(p)
             self.rehighlight()
 
-    def _rebuild_rules(self) -> None:
-        p = THEMES["dark" if self._dark else "light"]
+    def _rebuild_rules(self, palette: dict[str, str] | None = None) -> None:
+        p = palette if palette is not None else _resolve_editor_theme(self._theme_name)[2]
+        self._palette_sig = (
+            p["bg"],
+            p["fg"],
+            p["accent"],
+            p["accent_bg"],
+            p["muted"],
+            p["current_line"],
+        )
         self._rules = []
         self._code_fmt = _make_format(p["code"], bg=p["current_line"])
 
@@ -1690,9 +1770,18 @@ class CodeEditor(QPlainTextEdit):
     italicRequested = Signal()
     gotoLineRequested = Signal()
 
-    def __init__(self, parent: QWidget | None = None, *, dark: bool = True, tab_width: int = 4):
+    def __init__(
+        self,
+        parent: QWidget | None = None,
+        *,
+        dark: bool = True,
+        theme: str | None = None,
+        tab_width: int = 4,
+    ):
         super().__init__(parent)
-        self._dark = dark
+        self._theme_name, self._dark, self._theme_dict = _resolve_editor_theme(
+            theme if theme is not None else dark
+        )
         self._tab_width = tab_width
         self._base_point_size = 11
         self._language = "plain"
@@ -1728,9 +1817,9 @@ class CodeEditor(QPlainTextEdit):
             self.fontMetrics().horizontalAdvance(" ") * self._tab_width
         )
 
-    def set_theme(self, dark: bool) -> None:
-        self._dark = dark
-        p = THEMES["dark" if dark else "light"]
+    def set_theme(self, theme: bool | str) -> None:
+        self._theme_name, self._dark, p = _resolve_editor_theme(theme)
+        self._theme_dict = p
         self.setStyleSheet(
             f"QPlainTextEdit {{"
             f"  background-color: {p['bg']};"
@@ -1751,7 +1840,7 @@ class CodeEditor(QPlainTextEdit):
             f"  outline: 0;"
             f"}}"
         )
-        self.highlighter.set_config(self.highlighter._lang, dark)
+        self.highlighter.set_config(self.highlighter._lang, self._theme_name)
         self._highlight_current_line()
         self._gutter.update()
 
@@ -1778,7 +1867,7 @@ class CodeEditor(QPlainTextEdit):
         )
 
     def paint_line_numbers(self, event) -> None:
-        p = THEMES["dark" if self._dark else "light"]
+        p = self._theme_dict
         painter = QPainter(self._gutter)
         painter.fillRect(event.rect(), QColor(p["gutter_bg"]))
 
@@ -1814,7 +1903,7 @@ class CodeEditor(QPlainTextEdit):
             block_num += 1
 
     def _highlight_current_line(self) -> None:
-        p = THEMES["dark" if self._dark else "light"]
+        p = self._theme_dict
         sel = QTextEdit.ExtraSelection()
         sel.format.setBackground(QColor(p["current_line"]))
         sel.format.setProperty(QTextFormat.Property.FullWidthSelection, True)
@@ -2329,13 +2418,22 @@ class TextEditorWidget(QWidget):
     dirtyChanged = Signal(bool)
     saved = Signal(str)
     compiledPdf = Signal(str)
+    themeChanged = Signal(str)
 
-    def __init__(self, parent: QWidget | None = None, *, dark: bool = True):
+    def __init__(
+        self,
+        parent: QWidget | None = None,
+        *,
+        dark: bool = True,
+        theme: str | None = None,
+    ):
         super().__init__(parent)
         self.setObjectName("lumenEditorRoot")
         _load_lumen_fonts()
 
-        self._dark = dark
+        self._theme_name, self._dark, _ = _resolve_editor_theme(
+            theme if theme is not None else dark
+        )
         self._current_path: Path | None = None
         self._suggested_save_path: Path | None = None
         self._encoding = "utf-8"
@@ -2348,7 +2446,7 @@ class TextEditorWidget(QWidget):
         self._settings = QSettings("Lumen", "Editor")
 
         # Editor principal
-        self.editor = CodeEditor(self, dark=dark)
+        self.editor = CodeEditor(self, dark=self._dark, theme=self._theme_name)
 
         # Panel lateral conmutado (PDF / Markdown)
         self.side_panel = QWidget(self)
@@ -2415,7 +2513,7 @@ class TextEditorWidget(QWidget):
 
         self._bind_signals()
         self._bind_shortcuts()
-        self.set_theme(dark)
+        self.set_theme(self._theme_name)
         self._sync_language_ui()
         self._sync_side_buttons()
         self._update_status()
@@ -2458,10 +2556,9 @@ class TextEditorWidget(QWidget):
         self.act_preview.setToolTip("Mostrar/ocultar vista previa Markdown (Ctrl+Shift+M)")
         self.addAction(self.act_preview)
 
-        self.act_theme = QAction("Día" if self._dark else "Noche", self)
-        self.act_theme.setToolTip(
-            "Cambiar a tema Día" if self._dark else "Cambiar a tema Noche"
-        )
+        _nxt_label = _lumen_theme_label(_next_lumen_theme(self._theme_name))
+        self.act_theme = QAction(_nxt_label, self)
+        self.act_theme.setToolTip(f"Cambiar a tema {_nxt_label}")
 
         for act in (self.act_new, self.act_open, self.act_save, self.act_save_as):
             self.toolbar.addAction(act)
@@ -2553,7 +2650,7 @@ class TextEditorWidget(QWidget):
         self.act_find.triggered.connect(lambda: self.find_bar.open_bar(show_replace=False))
         self.act_wrap.toggled.connect(self._set_word_wrap)
         self.act_preview.toggled.connect(self._toggle_preview)
-        self.act_theme.triggered.connect(lambda: self.set_theme(not self._dark))
+        self.act_theme.triggered.connect(self._cycle_theme)
         self.btn_compile.clicked.connect(lambda _c=False: self.compile_tex())
         self.btn_autocompile.toggled.connect(self._on_autocompile_toggled)
         self.btn_mode_pdf.clicked.connect(lambda _c=False: self._on_side_mode_clicked("pdf"))
@@ -2680,9 +2777,15 @@ class TextEditorWidget(QWidget):
             )
             self._shortcuts.append(sc)
 
-    def set_theme(self, dark: bool) -> None:
-        self._dark = dark
-        p = THEMES["dark" if dark else "light"]
+    def _cycle_theme(self) -> None:
+        nxt = _next_lumen_theme(self._theme_name)
+        self.set_theme(nxt)
+        self.themeChanged.emit(self._theme_name)
+
+    def set_theme(self, theme: bool | str) -> None:
+        theme_name, _dark, p = _resolve_editor_theme(theme)
+        self._theme_name = theme_name
+        self._dark = _dark
         ui_font = _ui_font_family()
         display_font = _display_font_family()
         serif_font = _serif_font_family()
@@ -2690,7 +2793,7 @@ class TextEditorWidget(QWidget):
 
         self.setStyleSheet(_build_editor_qss(p, ui_font=ui_font, mono_font=mono_font))
         self.latex_menu.setStyleSheet(_build_menu_qss(p))
-        self.editor.set_theme(dark)
+        self.editor.set_theme(theme_name)
         self.pdf_preview.set_theme(p)
         self.log_panel.set_theme(p)
         self.preview.document().setDefaultStyleSheet(
@@ -2702,10 +2805,9 @@ class TextEditorWidget(QWidget):
             )
         )
 
-        self.act_theme.setText("Día" if dark else "Noche")
-        self.act_theme.setToolTip(
-            "Cambiar a tema Día" if dark else "Cambiar a tema Noche"
-        )
+        nxt_label = _lumen_theme_label(_next_lumen_theme(theme_name))
+        self.act_theme.setText(nxt_label)
+        self.act_theme.setToolTip(f"Cambiar a tema {nxt_label}")
         if self.side_panel.isVisible() and self._side_mode == "md":
             self._render_preview()
 
@@ -3026,7 +3128,7 @@ class TextEditorWidget(QWidget):
         if manual:
             self._manual_language = True
         self.editor.set_language(lang)
-        self.editor.highlighter.set_config(lang, self._dark)
+        self.editor.highlighter.set_config(lang, self._theme_name)
         self._sync_language_ui()
 
     def _sync_language_ui(self) -> None:
@@ -3238,11 +3340,12 @@ class EditorWindow(QMainWindow):
         path: str | Path | None = None,
         *,
         dark: bool = True,
+        theme: str | None = None,
         parent: QWidget | None = None,
     ):
         super().__init__(parent)
         self.resize(1120, 720)
-        self.editor = TextEditorWidget(self, dark=dark)
+        self.editor = TextEditorWidget(self, dark=dark, theme=theme)
         self.setCentralWidget(self.editor)
 
         self.editor.fileChanged.connect(lambda _p: self._sync_title())
@@ -3253,6 +3356,9 @@ class EditorWindow(QMainWindow):
         self._sync_title()
         self._setup_tour_help()
         self.editor.editor.setFocus()
+
+    def set_theme(self, theme: bool | str) -> None:
+        self.editor.set_theme(theme)
 
     def _sync_title(self) -> None:
         name = self.editor.current_path.name if self.editor.current_path else "Sin título"
