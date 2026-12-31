@@ -2245,6 +2245,7 @@ class MainWindow(QMainWindow):
             except RuntimeError:
                 pass
         self.close_book()
+        self.view.shutdown()
         super().closeEvent(e)
 
     # --- progreso ---
