@@ -391,87 +391,153 @@ def compile_tex_file(
             "diagnostics": diag_payload,
         }
 
+    import os as _os
+    import secrets as _secrets
+    import shutil as _shutil
+    import time as _t
+
     engine_name = Path(engine_path).name
     compile_env = _compile_env(engine_path)
     workdir = src.parent
     pdf_path = src.with_suffix(".pdf")
-    aux_path = src.with_suffix(".aux")
-    bcf_path = src.with_suffix(".bcf")
     log_path = src.with_suffix(".log")
+
+    def _needs_safe_tex_name(filename: str) -> bool:
+        stem = Path(filename).stem
+        return (
+            "  " in filename
+            or filename != filename.strip()
+            or stem != stem.strip()
+            or filename.startswith("-")
+            or any(ch in filename for ch in '\t\r\n#%&~^${}\\"\'')
+        )
+
+    staged = False
+    stage_stem = ""
+    run_tex = src
+    if _needs_safe_tex_name(src.name):
+        for _ in range(16):
+            cand = f"_lumen_tmp_{_secrets.token_hex(4)}"
+            if not any(workdir.glob(f"{cand}.*")):
+                stage_stem = cand
+                break
+        if stage_stem:
+            stage_tex = workdir / f"{stage_stem}.tex"
+            try:
+                _os.symlink(src, stage_tex)
+            except (OSError, NotImplementedError):
+                _shutil.copy2(src, stage_tex)
+            run_tex = stage_tex
+            staged = True
+
+    job_stem = run_tex.stem
+    job_pdf = run_tex.with_suffix(".pdf")
+    job_aux = run_tex.with_suffix(".aux")
+    job_bcf = run_tex.with_suffix(".bcf")
+    job_log = run_tex.with_suffix(".log")
+    started_at = _t.time()
+
+    def _pick_log() -> Path:
+        if job_log.is_file():
+            return job_log
+        texput = workdir / "texput.log"
+        try:
+            if texput.is_file() and texput.stat().st_mtime >= started_at - 1.0:
+                return texput
+        except OSError:
+            pass
+        return job_log
+
     cmd = [
         engine_path,
         "-interaction=nonstopmode",
         "-file-line-error",
         "-halt-on-error",
         "-no-shell-escape",
-        src.name,
+        run_tex.name,
     ]
 
-    if emit_cb:
-        emit_cb(1, 3, f"Compilando {src.name} con {engine_name} (pasada 1)…")
-    rc, out, cancelled = _run_tex_cmd(cmd, workdir, timeout, cancel_cb, env=compile_env)
-    if cancelled:
-        return {"ok": False, "cancelled": True, "pdf": "", "engine": engine_name, "log": out, "missing_packages": [], "diagnostics": []}
-    if rc != 0:
-        return _failure_result(engine_name, log_path, out)
-
-    warnings: list[str] = []
-    needs_rerun = False
-    aux_txt = aux_path.read_text(encoding="utf-8", errors="ignore") if aux_path.is_file() else ""
-    if bcf_path.is_file() and "\\abx@aux@" in aux_txt:
-        biber = env_manager.resolve_latex_bin("biber", cfg)
-        if biber:
-            if emit_cb:
-                emit_cb(2, 3, f"Ejecutando biber para {src.stem}…")
-            b_rc, b_out, cancelled = _run_tex_cmd([biber, src.stem], workdir, timeout, cancel_cb, env=compile_env)
-            if cancelled:
-                return {"ok": False, "cancelled": True, "pdf": "", "engine": engine_name, "log": b_out, "missing_packages": [], "diagnostics": []}
-            if b_rc != 0:
-                warnings.append("biber reportó avisos; revisa el archivo .blg si faltan citas.")
-            needs_rerun = True
-    elif "\\bibdata{" in aux_txt and "\\abx@aux@" not in aux_txt:
-        bibtex = env_manager.resolve_latex_bin("bibtex", cfg)
-        if bibtex:
-            if emit_cb:
-                emit_cb(2, 3, f"Ejecutando bibtex para {src.stem}…")
-            b_rc, b_out, cancelled = _run_tex_cmd([bibtex, src.stem], workdir, timeout, cancel_cb, env=compile_env)
-            if cancelled:
-                return {"ok": False, "cancelled": True, "pdf": "", "engine": engine_name, "log": b_out, "missing_packages": [], "diagnostics": []}
-            if b_rc != 0:
-                warnings.append("bibtex reportó avisos; revisa el archivo .blg si faltan citas.")
-            needs_rerun = True
-
-    if not needs_rerun and log_path.is_file():
-        log_txt = log_path.read_text(encoding="utf-8", errors="ignore").lower()
-        needs_rerun = ("rerun to get" in log_txt) or ("please rerun" in log_txt)
-
-    if needs_rerun:
+    try:
         if emit_cb:
-            emit_cb(3, 3, f"Actualizando referencias con {engine_name} (pasada 2)…")
-        rc2, out2, cancelled = _run_tex_cmd(cmd, workdir, timeout, cancel_cb, env=compile_env)
+            emit_cb(1, 3, f"Compilando {src.name} con {engine_name} (pasada 1)…")
+        rc, out, cancelled = _run_tex_cmd(cmd, workdir, timeout, cancel_cb, env=compile_env)
         if cancelled:
-            return {"ok": False, "cancelled": True, "pdf": "", "engine": engine_name, "log": out2, "missing_packages": [], "diagnostics": []}
-        if rc2 != 0:
-            return _failure_result(engine_name, log_path, out2)
-        out = out2
+            return {"ok": False, "cancelled": True, "pdf": "", "engine": engine_name, "log": out, "missing_packages": [], "diagnostics": []}
+        if rc != 0:
+            return _failure_result(engine_name, _pick_log(), out)
 
-    if not pdf_path.is_file():
-        return _failure_result(engine_name, log_path, out)
+        warnings: list[str] = []
+        needs_rerun = False
+        aux_txt = job_aux.read_text(encoding="utf-8", errors="ignore") if job_aux.is_file() else ""
+        if job_bcf.is_file() and "\\abx@aux@" in aux_txt:
+            biber = env_manager.resolve_latex_bin("biber", cfg)
+            if biber:
+                if emit_cb:
+                    emit_cb(2, 3, f"Ejecutando biber para {src.stem}…")
+                b_rc, b_out, cancelled = _run_tex_cmd([biber, job_stem], workdir, timeout, cancel_cb, env=compile_env)
+                if cancelled:
+                    return {"ok": False, "cancelled": True, "pdf": "", "engine": engine_name, "log": b_out, "missing_packages": [], "diagnostics": []}
+                if b_rc != 0:
+                    warnings.append("biber reportó avisos; revisa el archivo .blg si faltan citas.")
+                needs_rerun = True
+        elif "\\bibdata{" in aux_txt and "\\abx@aux@" not in aux_txt:
+            bibtex = env_manager.resolve_latex_bin("bibtex", cfg)
+            if bibtex:
+                if emit_cb:
+                    emit_cb(2, 3, f"Ejecutando bibtex para {src.stem}…")
+                b_rc, b_out, cancelled = _run_tex_cmd([bibtex, job_stem], workdir, timeout, cancel_cb, env=compile_env)
+                if cancelled:
+                    return {"ok": False, "cancelled": True, "pdf": "", "engine": engine_name, "log": b_out, "missing_packages": [], "diagnostics": []}
+                if b_rc != 0:
+                    warnings.append("bibtex reportó avisos; revisa el archivo .blg si faltan citas.")
+                needs_rerun = True
 
-    ok_diags: list[dict] = []
-    if log_path.is_file():
-        try:
-            ok_log = log_path.read_text(encoding="utf-8", errors="replace")
-            ok_diags = _extract_diagnostics(ok_log, include_warnings=True)
-        except OSError:
-            ok_diags = []
+        if not needs_rerun and job_log.is_file():
+            log_txt = job_log.read_text(encoding="utf-8", errors="ignore").lower()
+            needs_rerun = ("rerun to get" in log_txt) or ("please rerun" in log_txt)
 
-    return {
-        "ok": True,
-        "cancelled": False,
-        "pdf": str(pdf_path),
-        "engine": engine_name,
-        "log": "\n".join(warnings),
-        "missing_packages": [],
-        "diagnostics": ok_diags,
-    }
+        if needs_rerun:
+            if emit_cb:
+                emit_cb(3, 3, f"Actualizando referencias con {engine_name} (pasada 2)…")
+            rc2, out2, cancelled = _run_tex_cmd(cmd, workdir, timeout, cancel_cb, env=compile_env)
+            if cancelled:
+                return {"ok": False, "cancelled": True, "pdf": "", "engine": engine_name, "log": out2, "missing_packages": [], "diagnostics": []}
+            if rc2 != 0:
+                return _failure_result(engine_name, _pick_log(), out2)
+            out = out2
+
+        if not job_pdf.is_file():
+            return _failure_result(engine_name, _pick_log(), out)
+
+        ok_diags: list[dict] = []
+        if job_log.is_file():
+            try:
+                ok_log = job_log.read_text(encoding="utf-8", errors="replace")
+                ok_diags = _extract_diagnostics(ok_log, include_warnings=True)
+            except OSError:
+                ok_diags = []
+
+        if staged:
+            _os.replace(job_pdf, pdf_path)
+            if job_log.is_file():
+                try:
+                    _os.replace(job_log, log_path)
+                except OSError:
+                    pass
+
+        return {
+            "ok": True,
+            "cancelled": False,
+            "pdf": str(pdf_path),
+            "engine": engine_name,
+            "log": "\n".join(warnings),
+            "missing_packages": [],
+            "diagnostics": ok_diags,
+        }
+    finally:
+        if staged:
+            for tmp_file in workdir.glob(f"{stage_stem}.*"):
+                try:
+                    tmp_file.unlink()
+                except OSError:
+                    pass
