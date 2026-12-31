@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (
 )
 
 import text_to_tex as t2t
+import pdf_to_tex as p2t
 
 SUPPORTED_TEXT_EXTS = frozenset({".txt", ".md", ".markdown", ".rst", ".text"})
 SUPPORTED_EXTS = SUPPORTED_TEXT_EXTS | {".pdf"}
@@ -36,6 +37,11 @@ _QUOTE_STYLE_ITEMS: list[tuple[str, str]] = [
     (r"\enquote{…} (csquotes)", "enquote"),
     ("«…» (comillas latinas)", "guillemets"),
     ("``…'' (LaTeX clásico)", "latex"),
+]
+
+_PDF_MODE_ITEMS: list[tuple[str, str]] = [
+    ("Estructurado (columnas, títulos, estilos, tablas)", "structured"),
+    ("Texto plano (reflow rápido clásico)", "plain"),
 ]
 
 
@@ -108,61 +114,103 @@ def convert_source_to_tex(
     if src.suffix.lower() == ".pdf":
         page_from = int(options.get("page_from") or 1)
         page_to = int(options.get("page_to") or 0)
-        pages = extract_pdf_pages(
-            src,
-            password=password,
-            page_from=page_from,
-            page_to=page_to,
-            emit_cb=emit_cb,
-            cancel_cb=cancel_cb,
-        )
-        if pages is None:
-            return {"cancelled": True}
-        pages_processed = len(pages)
-        if cancel_cb and cancel_cb():
-            return {"cancelled": True}
-        if emit_cb:
-            emit_cb(pages_processed, max(1, pages_processed), "Limpiando y generando LaTeX…")
-
-        if not any(p.strip() for p in pages):
-            warning = (
-                "No se encontró texto extraíble en las páginas seleccionadas. "
-                "Si el PDF es escaneado, aplica OCR primero (Ctrl+Shift+O)."
+        pdf_mode = str(options.get("pdf_mode") or "structured").strip().lower()
+        if pdf_mode == "structured":
+            structured_pages = p2t.extract_pdf_structured(
+                src,
+                password=password,
+                page_from=page_from,
+                page_to=page_to,
+                detect_tables=bool(options.get("detect_tables", True)),
+                emit_cb=emit_cb,
+                cancel_cb=cancel_cb,
             )
-
-        if options.get("strip_repeated_edges", True):
-            cleaned_pages, borde_eliminados = t2t.strip_repeated_edge_lines(pages)
-        else:
-            cleaned_pages, borde_eliminados = pages, []
-
-        if reflow:
-            salida, reporte = t2t.procesar_paginas(
-                cleaned_pages,
+            if structured_pages is None:
+                return {"cancelled": True}
+            pages_processed = len(structured_pages)
+            if cancel_cb and cancel_cb():
+                return {"cancelled": True}
+            if emit_cb:
+                emit_cb(pages_processed, max(1, pages_processed), "Reconstruyendo estructura y LaTeX…")
+            salida, reporte = p2t.convert_pages_to_tex(
+                structured_pages,
                 patron_header=patron,
-                strip_repeated_edges=False,
+                strip_repeated_edges=bool(options.get("strip_repeated_edges", True)),
+                two_column=bool(options.get("two_column", True)),
+                detect_headings=bool(options.get("detect_headings", True)),
+                preserve_styles=bool(options.get("preserve_styles", True)),
+                flag_math=bool(options.get("flag_math", True)),
+                reflow=reflow,
                 preserve_hyphens=preserve_hyphens,
                 quote_style=quote_style,
-                split_paragraphs=split_paragraphs,
                 wrap_document=wrap_document,
                 title=title,
                 author=author,
                 lang=lang,
             )
+            q_warnings = list((reporte.get("quality") or {}).get("warnings") or [])
+            if not q_warnings and not any(p.text_blocks for p in structured_pages):
+                q_warnings.append(
+                    "No se encontró texto extraíble en las páginas seleccionadas. "
+                    "Si el PDF es escaneado, aplica OCR primero (Ctrl+Shift+O)."
+                )
+            warning = " ".join(q_warnings)
         else:
-            combinado = "\n\n".join(p.strip("\n") for p in cleaned_pages if p.strip())
-            salida, reporte = t2t.procesar(
-                combinado,
-                patron_header=patron,
-                fuente_pdf=False,
-                preserve_hyphens=preserve_hyphens,
-                quote_style=quote_style,
-                split_paragraphs=split_paragraphs,
-                wrap_document=wrap_document,
-                title=title,
-                author=author,
-                lang=lang,
+            pages = extract_pdf_pages(
+                src,
+                password=password,
+                page_from=page_from,
+                page_to=page_to,
+                emit_cb=emit_cb,
+                cancel_cb=cancel_cb,
             )
-        reporte["headers_borde_paginas"] = borde_eliminados
+            if pages is None:
+                return {"cancelled": True}
+            pages_processed = len(pages)
+            if cancel_cb and cancel_cb():
+                return {"cancelled": True}
+            if emit_cb:
+                emit_cb(pages_processed, max(1, pages_processed), "Limpiando y generando LaTeX…")
+
+            if not any(p.strip() for p in pages):
+                warning = (
+                    "No se encontró texto extraíble en las páginas seleccionadas. "
+                    "Si el PDF es escaneado, aplica OCR primero (Ctrl+Shift+O)."
+                )
+
+            if options.get("strip_repeated_edges", True):
+                cleaned_pages, borde_eliminados = t2t.strip_repeated_edge_lines(pages)
+            else:
+                cleaned_pages, borde_eliminados = pages, []
+
+            if reflow:
+                salida, reporte = t2t.procesar_paginas(
+                    cleaned_pages,
+                    patron_header=patron,
+                    strip_repeated_edges=False,
+                    preserve_hyphens=preserve_hyphens,
+                    quote_style=quote_style,
+                    split_paragraphs=split_paragraphs,
+                    wrap_document=wrap_document,
+                    title=title,
+                    author=author,
+                    lang=lang,
+                )
+            else:
+                combinado = "\n\n".join(p.strip("\n") for p in cleaned_pages if p.strip())
+                salida, reporte = t2t.procesar(
+                    combinado,
+                    patron_header=patron,
+                    fuente_pdf=False,
+                    preserve_hyphens=preserve_hyphens,
+                    quote_style=quote_style,
+                    split_paragraphs=split_paragraphs,
+                    wrap_document=wrap_document,
+                    title=title,
+                    author=author,
+                    lang=lang,
+                )
+            reporte["headers_borde_paginas"] = borde_eliminados
     else:
         if emit_cb:
             emit_cb(0, 0, "Leyendo archivo de texto…")
@@ -191,7 +239,12 @@ def convert_source_to_tex(
         header_lines.append(f"Codificación detectada: {encoding}")
     if warning:
         header_lines.append(f"\nAviso: {warning}")
-    report_text = "\n".join(header_lines) + "\n\n" + t2t.format_report(reporte)
+    body_report = (
+        p2t.format_pdf_report(reporte)
+        if reporte.get("modo_pdf") == "structured"
+        else t2t.format_report(reporte)
+    )
+    report_text = "\n".join(header_lines) + "\n\n" + body_report
 
     return {
         "cancelled": False,
@@ -219,7 +272,7 @@ class TextToTexDialog(QDialog):
     ):
         super().__init__(parent)
         self.setWindowTitle("Convertir texto / PDF a .tex")
-        self.resize(560, 490)
+        self.resize(580, 640)
         self._last_was_pdf: bool | None = None
 
         root = QVBoxLayout(self)
@@ -239,6 +292,11 @@ class TextToTexDialog(QDialog):
         # Opciones de limpieza
         opt_group = QGroupBox("Opciones de limpieza y formato", self)
         opt_form = QFormLayout(opt_group)
+
+        self.cmb_pdf_mode = QComboBox(self)
+        for label, value in _PDF_MODE_ITEMS:
+            self.cmb_pdf_mode.addItem(label, value)
+        opt_form.addRow("Modo PDF:", self.cmb_pdf_mode)
 
         self.cmb_quotes = QComboBox(self)
         for label, value in _QUOTE_STYLE_ITEMS:
@@ -285,6 +343,37 @@ class TextToTexDialog(QDialog):
         opt_form.addRow("", self.chk_split_paragraphs)
         root.addWidget(opt_group)
 
+        # Estructura PDF (solo modo estructurado)
+        self.pdf_struct_group = QGroupBox("Reconstrucción estructural PDF", self)
+        ps_lay = QVBoxLayout(self.pdf_struct_group)
+        self.chk_two_column = QCheckBox("Reordenar lectura en páginas de 2 columnas", self)
+        self.chk_two_column.setChecked(True)
+        self.chk_detect_headings = QCheckBox(
+            r"Detectar títulos (\section / \subsection) y listas (itemize / enumerate)", self
+        )
+        self.chk_detect_headings.setChecked(True)
+        self.chk_preserve_styles = QCheckBox(
+            "Conservar negritas, cursivas, monoespaciado y superíndices", self
+        )
+        self.chk_preserve_styles.setChecked(True)
+        self.chk_detect_tables = QCheckBox(
+            "Detectar tablas y convertirlas a tabular (booktabs)", self
+        )
+        self.chk_detect_tables.setChecked(True)
+        self.chk_flag_math = QCheckBox(
+            "Proteger y marcar bloques con fuentes matemáticas para revisión", self
+        )
+        self.chk_flag_math.setChecked(True)
+        for chk in (
+            self.chk_two_column,
+            self.chk_detect_headings,
+            self.chk_preserve_styles,
+            self.chk_detect_tables,
+            self.chk_flag_math,
+        ):
+            ps_lay.addWidget(chk)
+        root.addWidget(self.pdf_struct_group)
+
         # Documento LaTeX completo
         wrap_group = QGroupBox("Documento LaTeX", self)
         wrap_form = QFormLayout(wrap_group)
@@ -322,6 +411,7 @@ class TextToTexDialog(QDialog):
         root.addWidget(buttons)
 
         self.edit_path.textChanged.connect(self._sync_controls)
+        self.cmb_pdf_mode.currentIndexChanged.connect(self._sync_controls)
         self.chk_reflow.toggled.connect(self._sync_controls)
         self.chk_wrap.toggled.connect(self._sync_controls)
 
@@ -347,6 +437,10 @@ class TextToTexDialog(QDialog):
         if self._last_was_pdf != is_pdf:
             self.chk_reflow.setChecked(is_pdf)
             self._last_was_pdf = is_pdf
+        self.cmb_pdf_mode.setEnabled(is_pdf)
+        is_structured = is_pdf and self.cmb_pdf_mode.currentData() == "structured"
+        self.pdf_struct_group.setEnabled(is_structured)
+        self.chk_split_paragraphs.setEnabled(not is_structured)
         self.chk_strip_edges.setEnabled(is_pdf)
         self.spin_from.setEnabled(is_pdf)
         self.spin_to.setEnabled(is_pdf)
@@ -387,7 +481,13 @@ class TextToTexDialog(QDialog):
     def values(self) -> dict[str, Any]:
         return {
             "path": self.edit_path.text().strip(),
+            "pdf_mode": str(self.cmb_pdf_mode.currentData() or "structured"),
             "quote_style": str(self.cmb_quotes.currentData() or "comillas"),
+            "two_column": self.chk_two_column.isChecked(),
+            "detect_headings": self.chk_detect_headings.isChecked(),
+            "preserve_styles": self.chk_preserve_styles.isChecked(),
+            "detect_tables": self.chk_detect_tables.isChecked(),
+            "flag_math": self.chk_flag_math.isChecked(),
             "header_regex": self.edit_header_regex.text().strip() or None,
             "page_from": self.spin_from.value(),
             "page_to": self.spin_to.value(),
