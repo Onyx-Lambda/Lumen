@@ -5,6 +5,43 @@ Todos los cambios relevantes de **Lumen** se documentan en este archivo. El form
 ## [Unreleased]
 
 - Seguimiento de pendientes, problemas complejos y el hito `v0.3.0` (soporte para manga): ver [`ROADMAP.md`](ROADMAP.md).
+## [0.3.0-beta] - 2026-12-31
+
+### Agregado
+- feat(library): agrega menú .tex (compilar o convertir texto/PDF) (c298086)
+- feat(pdf-to-tex): extracción estructurada con columnas, estilos, tablas y auditoría de calidad (a6710b8)
+- feat(nevermore): añadir nevermore_cards.py y ajustes de UI/tema (eb3b1a2)
+- feat(text-to-tex): add pure text/PDF to LaTeX converter and integrate in UI (f326934)
+
+### Corregido
+- fix(theme): centralizar get_theme_palette en theme.py y soportar todos los temas en tour (f7cd4ed)
+- fix(reader): detener render_worker al cerrar MainWindow (d27a859)
+- fix(render): blindar worker, cache/fallos en visor y hidden-import (87157d1)
+- fix(proyectos): restaurar módulo sobrescrito en b169618 (0a82c8e)
+- fix(ui): ajustar tema y dock en ventana principal (6c07715)
+- fix(ui): eliminar marcadores de conflicto en ui/main_window.py tras merge (c43b24c)
+
+### Rendimiento
+- perf(reader): mover renderizado de páginas a hilo secundario (c13c3d9)
+
+### Cambiado / Refactor
+- refactor(editor): unificar vista previa PDF en pdf_engine y excluir QtPdf/QtNetwork (3875022)
+- build(ci): excluir módulos Qt sin uso y stack científico en PyInstaller (91c864b)
+- docs(changelog): actualización de los avances presentes del proyecto (5323883)
+- docs(roadmap): actualización del futuro del proyecto (335d2be)
+- docs(roadmap): agregar catálogo descargable de Nevermore como pendiente (d6c58dd)
+- docs: sincronizar documentación y requirements (315fb32)
+
+### Otros
+- Unificar barra contextual y promover controles de lectura en main_window (7ffcb62)
+- Sincronizar tema activo, iconos y vista previa LaTeX en el IDE (2c66c12)
+- Sincronizar tema activo de Lumen en el editor integrado (ed83026)
+- Aceptar contadores enteros en format_report y tolerar nombres con doble espacio al compilar LaTeX (b15c04b)
+- Aceptar contadores enteros en format_report (dd7ac63)
+- Desacoplar imports top-level de PySide6 y pymupdf; migrar fitz a pymupdf (e27418d)
+- Actualiza changelog, versionado y proyectos (b169618)
+- Integra tarjetas Nevermore en la cuadrícula de biblioteca (0c69863)
+
 ## [0.2.8-beta.1] - 2026-12-28
 
 ### Añadido
