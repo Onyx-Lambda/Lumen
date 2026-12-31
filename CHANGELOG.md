@@ -5,7 +5,7 @@ Todos los cambios relevantes de **Lumen** se documentan en este archivo. El form
 ## [Unreleased]
 
 - Seguimiento de pendientes, problemas complejos y el hito `v0.3.0` (soporte para manga): ver [`ROADMAP.md`](ROADMAP.md).
-## [0.3.0-beta] - 2026-12-31
+## [0.2.9] - 2026-12-31
 
 ### Agregado
 - feat(library): agrega menú .tex (compilar o convertir texto/PDF) (c298086)
