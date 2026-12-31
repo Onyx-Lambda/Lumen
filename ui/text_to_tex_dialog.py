@@ -49,9 +49,9 @@ def extract_pdf_pages(
     cancel_cb: Callable[[], bool] | None = None,
 ) -> list[str] | None:
     """Extrae texto página por página usando PyMuPDF; devuelve None si se cancela."""
-    import fitz  # noqa: PLC0415
+    import pymupdf  # noqa: PLC0415
 
-    doc = fitz.open(str(path))
+    doc = pymupdf.open(str(path))
     try:
         if doc.needs_pass and (not password or not doc.authenticate(password)):
             raise ValueError("El PDF está protegido con contraseña.")

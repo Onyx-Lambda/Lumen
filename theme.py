@@ -2,10 +2,11 @@
 from __future__ import annotations
 
 import os
-from PySide6.QtGui import QColor, QIcon, QPalette
-from PySide6.QtWidgets import QApplication
+from typing import TYPE_CHECKING
 
-import icon_loader
+if TYPE_CHECKING:
+    from PySide6.QtGui import QIcon
+    from PySide6.QtWidgets import QApplication
 
 
 def _parse_font_px(raw: str | None, default: int = 13, lo: int = 9, hi: int = 24) -> int:
@@ -343,6 +344,7 @@ def load_icon(name: str, theme: str = "day") -> QIcon:
     (ver icon_loader.py). Sigue aceptando los nombres semánticos históricos
     de Lumen (p. ej. "add_files.svg") vía _SEMANTIC_ICON_MAP."""
     stem = name.strip().removesuffix(".svg")
+    import icon_loader  # noqa: PLC0415
     mapped = _SEMANTIC_ICON_MAP.get(stem, stem.replace("_", "-"))
     return icon_loader.get_icon(mapped, theme)
 
@@ -1256,6 +1258,8 @@ def build_qss(theme: str) -> str:
 def apply_palette(app: QApplication | None, theme: str):
     if app is None:
         return
+    from PySide6.QtGui import QColor, QPalette  # noqa: PLC0415
+
     pal = THEMES.get(theme, THEMES["night"])
     qpal = QPalette()
     qpal.setColor(QPalette.Window, QColor(pal["bg"]))

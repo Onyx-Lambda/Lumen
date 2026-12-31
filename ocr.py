@@ -7,8 +7,6 @@ import sys
 import tempfile
 from pathlib import Path
 
-import pymupdf
-
 import env_manager  # [lumen-env-phase2]
 
 
@@ -107,6 +105,8 @@ def ocr_pdf_to_file(
     src = None
     out = None
     try:
+        import pymupdf  # noqa: PLC0415
+
         src = pymupdf.open(src_path)
         if src.needs_pass and not (password and src.authenticate(password)):
             raise ValueError("El PDF está protegido con contraseña.")
@@ -164,6 +164,8 @@ def find_tessdata() -> tuple[str | None, list[str]]:
         return None, []
     candidates = []
     try:
+        import pymupdf  # noqa: PLC0415
+
         td = pymupdf.get_tessdata()
         if td:
             candidates.append(td)

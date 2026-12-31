@@ -13,8 +13,6 @@ import threading
 from collections import OrderedDict
 from pathlib import Path
 
-import pymupdf
-
 import env_manager  # [lumen-env-phase2]
 from lumen_core import split_math
 from theme import THEMES
@@ -122,6 +120,8 @@ def _render_latex_via_engine(expr: str, display: bool, engine: str, fg_color: st
             pdf_path = workdir / "formula.pdf"
             if res.returncode != 0 or not pdf_path.exists():
                 return None
+            import pymupdf  # noqa: PLC0415
+
             doc = pymupdf.open(str(pdf_path))
             try:
                 pix = doc.load_page(0).get_pixmap(matrix=pymupdf.Matrix(3, 3), alpha=True)

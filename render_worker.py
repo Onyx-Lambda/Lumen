@@ -8,10 +8,10 @@ from __future__ import annotations
 
 import multiprocessing
 
-import pymupdf
-
 
 def _serve(conn):
+    import pymupdf  # noqa: PLC0415
+
     pymupdf.TOOLS.mupdf_display_errors(False)
     doc, token = None, None
     while True:

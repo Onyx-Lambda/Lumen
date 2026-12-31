@@ -5,9 +5,10 @@ import hashlib
 import urllib.request
 from pathlib import Path
 
-import pymupdf
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPixmap
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from PySide6.QtGui import QImage, QPixmap
 
 from lumen_core import USER_AGENT, find_identifier_in_text
 from paths import COVERS
@@ -16,6 +17,9 @@ from paths import COVERS
 MAX_COVER_BYTES = 5_000_000
 
 def make_text_cover(path: str, title: str) -> QPixmap:
+    from PySide6.QtCore import Qt  # noqa: PLC0415
+    from PySide6.QtGui import QColor, QFont, QPainter, QPixmap  # noqa: PLC0415
+
     ext = Path(path).suffix.lower()
     pm = QPixmap(300, 420)
     pm.fill(QColor("#1E2228"))
@@ -47,6 +51,9 @@ def make_text_cover(path: str, title: str) -> QPixmap:
 
 
 def make_fallback_cover(path: str, title: str) -> QPixmap:
+    from PySide6.QtCore import Qt  # noqa: PLC0415
+    from PySide6.QtGui import QColor, QFont, QPainter, QPixmap  # noqa: PLC0415
+
     pm = QPixmap(300, 420)
     hue = int(hashlib.md5(path.encode()).hexdigest()[:2], 16) * 360 // 255
     pm.fill(QColor.fromHsl(hue, 90, 70))
@@ -71,6 +78,8 @@ def _ensure_pdf_cover_file(path: str) -> Path:
         doc = None
         try:
             COVERS.mkdir(parents=True, exist_ok=True)
+            import pymupdf  # noqa: PLC0415
+
             doc = pymupdf.open(path)
             page = doc.load_page(0)
             s = 320 / max(page.rect.width, 1)
@@ -102,6 +111,9 @@ def load_cover_qimage(
     target_h: int = 210,
 ) -> tuple[str, QImage | None]:
     """Versión segura para hilos: devuelve ('image', QImage) o ('text'|'fallback', None)."""
+    from PySide6.QtCore import Qt  # noqa: PLC0415
+    from PySide6.QtGui import QImage  # noqa: PLC0415
+
     if custom_cover and Path(custom_cover).exists():
         img = QImage(custom_cover)
         if not img.isNull():
@@ -119,6 +131,8 @@ def load_cover_qimage(
 
 
 def make_cover(path: str, title: str, custom_cover: str = "") -> QPixmap:
+    from PySide6.QtGui import QPixmap  # noqa: PLC0415
+
     if custom_cover and Path(custom_cover).exists():
         pm = QPixmap(custom_cover)
         if not pm.isNull():
@@ -136,6 +150,8 @@ def make_cover(path: str, title: str, custom_cover: str = "") -> QPixmap:
 
 def detect_identifier_in_doc(path: str, max_pages: int = 4) -> str:
     """Busca el primer DOI, o ISBN con dígito de control válido, en las primeras páginas."""
+    import pymupdf  # noqa: PLC0415
+
     try:
         doc = pymupdf.open(path)
     except Exception:
@@ -158,6 +174,8 @@ def download_cover_online(book_path: str, url: str, timeout: float = 8.0) -> str
         data = resp.read(MAX_COVER_BYTES + 1)
     if len(data) > MAX_COVER_BYTES:
         return ""
+    from PySide6.QtGui import QImage  # noqa: PLC0415
+
     img = QImage()
     if not img.loadFromData(data) or img.isNull():
         return ""
@@ -169,6 +187,8 @@ def store_custom_cover(book_path: str, image_path: str) -> str:
     """Copia la imagen elegida por el usuario a la carpeta de portadas y devuelve su ruta."""
     ext = Path(image_path).suffix.lower() or ".png"
     dest = COVERS / (hashlib.md5((book_path + "custom").encode()).hexdigest() + ext)
+    from PySide6.QtGui import QPixmap  # noqa: PLC0415
+
     pm = QPixmap(image_path)
     if pm.isNull():
         raise ValueError("No se pudo leer la imagen seleccionada.")
