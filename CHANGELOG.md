@@ -5,22 +5,24 @@ Todos los cambios relevantes de **Lumen** se documentan en este archivo. El form
 ## [Unreleased]
 
 - Seguimiento de pendientes, problemas complejos y el hito `v0.3.0` (soporte para manga): ver [`ROADMAP.md`](ROADMAP.md).
-
-### Añadido
-- Conversor de texto plano y PDF a borrador LaTeX (`text_to_tex.py`, `ui/text_to_tex_dialog.py`, `test/test_text_to_tex.py`), integrado en `MainWindow` vía `Ctrl+K` (`lib:text_to_tex`), `EditorWindow.load_generated_text` y `--hidden-import` en `.github/workflows/release.yml`.
-- Documentación de comunidad (`CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`) y sección **Contribuir** en `README.md`.
-
-### Corregido
-- PR #2 (`2ccdcde`): unificación de BibTeX/esquema SQL, límite de workers según RAM y endurecimiento de instaladores.
-- Comandos `git clone` con sintaxis Markdown rota dentro de bloques `bash` en `manual_de_uso_de_lumen.md` y `CONTRIBUTING.md`, y alineación de `ROADMAP.md`/`README.md` con `0.2.8-beta.1`.
-
 ## [0.2.8-beta.1] - 2026-12-28
 
 ### Añadido
+- Modos de lectura **Lector casual** (orientado a mangas, novelas y literatura, con interfaz simplificada que reduce botones y opciones) y **Lector académico** (inserta todas las herramientas y opciones).
+- Temas **Catppuccin** (**Mocha**, **Macchiato**, **Frappé** y **Latte**) con acentos seleccionables: **Mauve**, **Maroon**, **Peach** y **Borgoña**.
+- Conversor de texto plano y PDF a borrador LaTeX (`text_to_tex.py`, `ui/text_to_tex_dialog.py`, `test/test_text_to_tex.py`), integrado en `MainWindow` vía `Ctrl+K` (`lib:text_to_tex`), `EditorWindow.load_generated_text` y `--hidden-import` en `.github/workflows/release.yml`.
+- Documentación de comunidad (`CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`) y sección **Contribuir** en `README.md`.
 - Detección automática de capa de texto (`text_status`: `text`, `image_only`, `empty`) con muestreo de páginas en `pdf_engine.py` e `index_worker.py`, columna e índice `idx_books_text_status` en `store.py` y comprobación al abrir en `ui/main_window.py`.
 - Insignia discreta **`IMG`** y estado `Sin texto` en las tarjetas (`ui/card_delegate.py`, `ui/library.py`), además de aviso en el tooltip.
 - Filtro **«Solo imagen»** auto-ocultable con icono `image.svg` y contador en la barra de chips de la biblioteca (`ui/library.py`).
 - Recuadro informativo `#pdfTextStatusBox` con botón **«Aplicar OCR…»** en `BookDetailDialog` (`ui/dialogs.py`), conectado a `run_ocr_path()` compartido con `run_ocr_current()` (`ui/main_window.py`).
+
+### Cambiado
+- Tema **Sepia** disponible nuevamente en la selección de temas junto con **Noche**, **Día** y la familia **Catppuccin**.
+
+### Corregido
+- PR #2 (`2ccdcde`): unificación de BibTeX/esquema SQL, límite de workers según RAM y endurecimiento de instaladores.
+- Comandos `git clone` con sintaxis Markdown rota dentro de bloques `bash` en `manual_de_uso_de_lumen.md` y `CONTRIBUTING.md`, y alineación de `ROADMAP.md`/`README.md` con `0.2.8-beta.1`.
 
 ### Corregido
 - Restaurada la actualización de `content_hash` en `_flush_index_batch()` (`workers.py`) al reindexar archivos modificados con `rehash_paths`.
