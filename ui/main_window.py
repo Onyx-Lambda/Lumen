@@ -186,6 +186,7 @@ class MainWindow(QMainWindow):
         self.library.themeRequested.connect(self.cycle_app_theme)
         self.library.settingsRequested.connect(self.open_settings_dialog)
         self.library.compileTexRequested.connect(self.compile_tex_dialog)
+        self.library.textToTexRequested.connect(lambda: self.text_to_tex_dialog())
         self.library.openTexRequested.connect(self.open_in_editor)
         self.library.importBibRequested.connect(self.import_library_bib)
         self.library.openIdeRequested.connect(self.open_quant_ide)
@@ -252,9 +253,7 @@ class MainWindow(QMainWindow):
         self._btn_sb_toggle.setObjectName("sidebarToggleBtn")
         self._btn_sb_toggle.setFixedSize(28, 28)
         self._btn_sb_toggle.setToolTip("Mostrar u ocultar barra lateral")
-        self._btn_sb_toggle.clicked.connect(
-            lambda: self.settings.setValue("library/sidebar_visible", self.library.toggle_sidebar())
-        )
+        self._btn_sb_toggle.clicked.connect(self._on_sidebar_toggle_clicked)
         self._bind_icon(self._btn_sb_toggle, "sidebar_panel.svg")
 
         brand = QLabel(f"{APP} — Estudio de lectura")
@@ -284,18 +283,71 @@ class MainWindow(QMainWindow):
         self._nav_projects = _tab("Proyectos", self.open_thesis_studio)
         self._nav_library = _tab("Biblioteca", self.show_library, checkable=True)
         self._nav_present = _tab("Presentación", self.present_current_pdf)
+        self._nav_present.setVisible(False)
         self._nav_library.setChecked(True)
         return bar
+
+    def _on_sidebar_toggle_clicked(self) -> None:
+        if self.stack.currentWidget() is self.view and getattr(self, "doc", None) is not None:
+            self.toggle_dock()
+        else:
+            self.settings.setValue("library/sidebar_visible", self.library.toggle_sidebar())
+
+    def _sync_mode_bars(self, *, fullscreen: bool | None = None) -> None:
+        """Muestra una sola barra superior contextual según la vista activa (Opción A)."""
+        in_reader = (
+            self.stack.currentWidget() is self.view
+            and getattr(self, "doc", None) is not None
+        )
+        fs = self.isFullScreen() if fullscreen is None else fullscreen
+        top_nav = getattr(self, "_top_nav", None)
+        if top_nav is not None:
+            top_nav.setVisible((not fs) and (not in_reader))
+        tb = getattr(self, "tb", None)
+        if tb is not None:
+            tb.setVisible((not fs) and in_reader)
+        sb_btn = getattr(self, "_btn_sb_toggle", None)
+        if sb_btn is not None:
+            sb_btn.setVisible(not in_reader)
+        if in_reader and getattr(self, "_nav_reader", None) is not None:
+            self._nav_reader.setChecked(True)
+        elif not in_reader and getattr(self, "_nav_library", None) is not None:
+            self._nav_library.setChecked(True)
+        self._sync_reader_toolbar_actions()
+
+    def _sync_reader_toolbar_actions(self) -> None:
+        """Ajusta visibilidad/estado de acciones contextuales según documento y modo."""
+        academic = getattr(self, "app_mode", "academic") != "casual"
+        doc = getattr(self, "doc", None)
+        is_reflow = bool(doc is not None and getattr(doc, "is_reflowable", False))
+        is_pdf = bool(doc is not None and getattr(doc, "is_pdf", False))
+
+        for attr in ("act_font_dec", "act_font_inc"):
+            act = getattr(self, attr, None)
+            if act is not None:
+                act.setVisible(is_reflow)
+                act.setEnabled(is_reflow)
+
+        act_ocr = getattr(self, "act_ocr", None)
+        if act_ocr is not None:
+            show_ocr = academic and is_pdf
+            act_ocr.setVisible(show_ocr)
+            act_ocr.setEnabled(show_ocr)
+
+        sep_mod = getattr(self, "_sep_modules", None)
+        if sep_mod is not None:
+            sep_mod.setVisible(academic)
+
+        act_cover = getattr(self, "act_cover_offset", None)
+        if act_cover is not None:
+            act_cover.setEnabled(bool(getattr(getattr(self, "view", None), "double_page", False)))
 
     def _open_reader_tab(self):
         if self.doc and self.path:
             self._last_book_path = self.path
-            self._nav_reader.setChecked(True)
-            self._btn_sb_toggle.setVisible(False)
             self.stack.setCurrentWidget(self.view)
-            self._nav_reader.setChecked(True)
+            self._sync_mode_bars()
             if not self.isFullScreen():
-                self.tb.show()
                 self.dock.setVisible(self._dock_pref)
             return
         target = self._last_book_path
@@ -586,36 +638,51 @@ class MainWindow(QMainWindow):
         self.act_cover_offset = QAction("Portada sola", self, checkable=True)
         self.act_cover_offset.setToolTip("En vista doble, mostrar la portada en una fila individual")
         self.act_cover_offset.toggled.connect(self.toggle_cover_offset)
+        self._bind_icon(self.act_cover_offset, "book-open.svg")
         self.addAction(self.act_cover_offset)
+        tb.addAction(self.act_cover_offset)
 
-        act_fit_w = add_hidden("Ajustar al ancho", self.view.fit_width, "Ctrl+0", "Ajustar al ancho", "fit_width.svg")
-        act_fit_p = add_hidden("Ajustar a página", self.fit_page_action, "Ctrl+9", "Ajustar a página completa", "fit_page.svg")
-        act_font_dec = add_hidden("Reducir texto", lambda: self.change_font(-1), "Ctrl+[", "Texto más pequeño (EPUB/MOBI/FB2/TXT)", "font_dec.svg")
-        act_font_inc = add_hidden("Aumentar texto", lambda: self.change_font(+1), "Ctrl+]", "Texto más grande (EPUB/MOBI/FB2/TXT)", "font_inc.svg")
+        self.act_fit_w = add_tb(
+            "Ajustar al ancho", self.view.fit_width, "Ctrl+0",
+            "Ajustar al ancho", "fit_width.svg",
+        )
+        self._view_btn = tb.widgetForAction(self.act_fit_w)
+        self.act_fit_p = add_tb(
+            "Ajustar a página", self.fit_page_action, "Ctrl+9",
+            "Ajustar a página completa", "fit_page.svg",
+        )
 
+        self.act_font_dec = add_hidden(
+            "Reducir texto", lambda: self.change_font(-1), "Ctrl+[",
+            "Texto más pequeño (EPUB/MOBI/FB2/TXT)",
+        )
+        self.act_font_dec.setIconText("A−")
+        tb.addAction(self.act_font_dec)
+        font_dec_w = tb.widgetForAction(self.act_font_dec)
+        if isinstance(font_dec_w, QToolButton):
+            font_dec_w.setObjectName("toolbarTextBtn")
+            font_dec_w.setToolButtonStyle(Qt.ToolButtonTextOnly)
+
+        self.act_font_inc = add_hidden(
+            "Aumentar texto", lambda: self.change_font(+1), "Ctrl+]",
+            "Texto más grande (EPUB/MOBI/FB2/TXT)",
+        )
+        self.act_font_inc.setIconText("A+")
+        tb.addAction(self.act_font_inc)
+        font_inc_w = tb.widgetForAction(self.act_font_inc)
+        if isinstance(font_inc_w, QToolButton):
+            font_inc_w.setObjectName("toolbarTextBtn")
+            font_inc_w.setToolButtonStyle(Qt.ToolButtonTextOnly)
+
+        self.act_font_dec.setVisible(False)
+        self.act_font_inc.setVisible(False)
+
+        tb.addSeparator()
         self.act_present = self._act(
             "Presentación…", self.present_current_pdf, "F5",
             "Iniciar modo presentación a pantalla completa",
         )
         self._bind_icon(self.act_present, "presentation.svg")
-
-        view_btn = QToolButton()
-        view_btn.setObjectName("toolbarMenuBtn")
-        view_btn.setText("Vista")
-        view_btn.setPopupMode(QToolButton.InstantPopup)
-        view_btn.setToolTip("Ajuste de página, portada y tamaño de texto")
-        view_menu = QMenu(view_btn)
-        view_menu.addAction(act_fit_w)
-        view_menu.addAction(act_fit_p)
-        view_menu.addSeparator()
-        view_menu.addAction(self.act_cover_offset)
-        view_menu.addSeparator()
-        view_menu.addAction(act_font_dec)
-        view_menu.addAction(act_font_inc)
-        view_menu.addSeparator()
-        view_menu.addAction(self.act_present)
-        view_btn.setMenu(view_menu)
-        tb.addWidget(view_btn)
         tb.addAction(self.act_present)
 
         # --- Espaciador flexible ---
@@ -640,12 +707,15 @@ class MainWindow(QMainWindow):
                "Subrayar selección (línea debajo del texto)", "underline.svg")
         add_tb("Marcador", self.add_bookmark, "Ctrl+D", "Añadir marcador", "bookmark.svg")
         add_tb("Anotaciones", self.show_annots, "Ctrl+Shift+A", "Ver todas las anotaciones", "annotations.svg")
-
-        act_meta = add_hidden("Metadatos…", self.edit_current_metadata, "Ctrl+E",
-                              "Editar materia, semestre, etiquetas y tareas de este libro", "metadata.svg")
-        act_ocr = add_hidden("Aplicar OCR…", self.run_ocr_current, "Ctrl+Shift+O",
-                             "Aplicar OCR con Tesseract a un PDF escaneado", "ocr.svg")
-        self.act_ocr = act_ocr
+        self.act_meta = add_tb(
+            "Metadatos…", self.edit_current_metadata, "Ctrl+E",
+            "Editar materia, semestre, etiquetas y tareas de este libro", "metadata.svg",
+        )
+        self.act_ocr = add_tb(
+            "Aplicar OCR…", self.run_ocr_current, "Ctrl+Shift+O",
+            "Aplicar OCR con Tesseract a un PDF escaneado", "ocr.svg",
+        )
+        self._sep_modules = tb.addSeparator()
         self.act_open_editor = add_hidden(
             "Abrir en editor integrado…", lambda: self.open_in_editor(), "Ctrl+Shift+E",
             "Abrir el editor de texto ligero de Lumen",
@@ -664,8 +734,10 @@ class MainWindow(QMainWindow):
             "Convertir texto/PDF a .tex…", self.text_to_tex_dialog, None,
             "Limpiar texto plano o extraer un PDF hacia un borrador LaTeX (.tex)",
         )
-        act_settings = add_hidden("Ajustes…", self.open_settings_dialog, None,
-                                  "Configurar editor externo y motor LaTeX")
+        self.act_settings = add_hidden(
+            "Ajustes…", self.open_settings_dialog, None,
+            "Configurar editor externo y motor LaTeX", "settings.svg",
+        )
 
         self.editor_btn = QToolButton()
         self.editor_btn.setObjectName("toolbarTextBtn")
@@ -687,28 +759,30 @@ class MainWindow(QMainWindow):
         self.ide_btn.clicked.connect(lambda: self.open_quant_ide())
         tb.addWidget(self.ide_btn)
 
+        self.projects_btn = QToolButton()
+        self.projects_btn.setObjectName("toolbarTextBtn")
+        self.projects_btn.setText("Proyectos")
+        self.projects_btn.setToolTip("Abrir el estudio de proyectos y tesis")
+        self.projects_btn.clicked.connect(self.open_thesis_studio)
+        tb.addWidget(self.projects_btn)
+
         self.act_open_tikz = add_hidden(
             "Macros TikZ de economía…", lambda: self.open_tikz_panel(), "Ctrl+Shift+K",
             "Abrir panel de macros TikZ (Edgeworth, FPP, 2D/3D)",
         )
+
+        tb.addAction(self.act_settings)
 
         more_btn = QToolButton()
         more_btn.setObjectName("toolbarMoreBtn")
         more_btn.setText("⋮")
         more_btn.setPopupMode(QToolButton.InstantPopup)
         self.more_btn = more_btn
-        more_btn.setToolTip("Metadatos, OCR, TeX y ajustes")
+        more_btn.setToolTip("Herramientas LaTeX y ayuda")
         more_menu = QMenu(more_btn)
-        more_menu.addAction(act_meta)
-        more_menu.addAction(act_ocr)
-        more_menu.addSeparator()
-        more_menu.addAction(self.act_open_editor)
-        more_menu.addAction(self.act_open_ide)
         more_menu.addAction(self.act_ext_editor)
         more_menu.addAction(act_tex)
         more_menu.addAction(act_export_tex)
-        more_menu.addSeparator()
-        more_menu.addAction(act_settings)
         more_btn.setMenu(more_menu)
         tb.addWidget(more_btn)
 
@@ -1580,14 +1654,10 @@ class MainWindow(QMainWindow):
         self.close_book()
         self.library.refresh()
         self.stack.setCurrentWidget(self.library)
-        self.tb.hide()
         self.dock.hide()
         self.status.setText("")
         self.setWindowTitle(APP)
-        self._nav_library.setChecked(True)
-        self._btn_sb_toggle.setVisible(True)
-        if not self.isFullScreen():
-            self._top_nav.show()
+        self._sync_mode_bars()
 
     def toggle_dock(self):
         if self.doc:
@@ -1601,12 +1671,14 @@ class MainWindow(QMainWindow):
             if self.doc:
                 self.tb.show()
                 self.dock.setVisible(self._dock_pref)
+            self._sync_mode_bars(fullscreen=False)
         else:
             if self.doc:
                 self._dock_pref = self.dock.isVisible()
             self.showFullScreen()
             self.tb.hide()
             self.dock.hide()
+            self._sync_mode_bars(fullscreen=True)
 
     def on_escape(self):
         if self.bar.isVisible() or self.view.has_selection():
@@ -2100,8 +2172,8 @@ class MainWindow(QMainWindow):
         self.view.fontsize = row["fontsize"]
         self.setWindowTitle(f"{row['title']} — {APP}")
         self.stack.setCurrentWidget(self.view)
+        self._sync_mode_bars()
         if not self.isFullScreen():
-            self.tb.show()
             self.dock.setVisible(self._dock_pref)
         self.results.clear()
         self.hit_list = []
@@ -2140,6 +2212,7 @@ class MainWindow(QMainWindow):
         self._reload_bookmarks()
         self._reload_annots()
         self._on_page(self.view.current_page())
+        self._sync_reader_toolbar_actions()
 
     def present_current_pdf(self):
         if not self.doc or not self.path:
@@ -2212,6 +2285,7 @@ class MainWindow(QMainWindow):
             self.bar.hide()
         self.view.hits.clear()
         self.view.clear()
+        self._sync_reader_toolbar_actions()
 
     def closeEvent(self, e):
         _ed = getattr(self, "_editor_win", None)
@@ -3069,14 +3143,13 @@ class MainWindow(QMainWindow):
         self._refresh_icons(theme)
         ed_win = getattr(self, "_editor_win", None)
         if ed_win is not None:
-            dark = is_dark_theme(theme)
             if hasattr(ed_win, "set_theme"):
-                ed_win.set_theme(dark)
+                ed_win.set_theme(theme)
             elif hasattr(ed_win, "editor") and hasattr(ed_win.editor, "set_theme"):
-                ed_win.editor.set_theme(dark)
+                ed_win.editor.set_theme(theme)
         ide_win = getattr(self, "_quant_ide_win", None)
         if ide_win is not None and hasattr(ide_win, "set_theme"):
-            ide_win.set_theme(is_dark_theme(theme))
+            ide_win.set_theme(theme)
 
     def cycle_app_theme(self):
         nxt = next_theme_in_family(self.app_theme)
@@ -3138,23 +3211,24 @@ class MainWindow(QMainWindow):
         chosen = mode if mode in APP_MODES else "academic"
         self.app_mode = chosen
         academic = chosen != "casual"
-        for attr in ("_nav_editor", "_nav_ide", "_nav_projects", "editor_btn", "ide_btn"):
+        for attr in ("_nav_editor", "_nav_ide", "_nav_projects", "editor_btn", "ide_btn", "projects_btn"):
             w = getattr(self, attr, None)
             if w is not None:
                 w.setVisible(academic)
         if getattr(self, "_nav_reader", None) is not None:
             self._nav_reader.setText("Lector y notas" if academic else "Lector")
         for attr in (
-            "act_ocr", "act_open_editor", "act_ext_editor",
+            "act_open_editor", "act_ext_editor",
             "act_tex", "act_export_tex", "act_open_ide", "act_open_tikz",
         ):
             act = getattr(self, attr, None)
             if act is not None:
                 act.setVisible(academic)
                 act.setEnabled(academic)
+        self._sync_reader_toolbar_actions()
         if getattr(self, "more_btn", None) is not None:
             self.more_btn.setToolTip(
-                "Metadatos, OCR, TeX y ajustes" if academic else "Metadatos y ajustes"
+                "Herramientas LaTeX y ayuda" if academic else "Tutorial y guía de botones"
             )
         lib = getattr(self, "library", None)
         if lib is not None and hasattr(lib, "set_app_mode"):
@@ -3457,15 +3531,28 @@ class MainWindow(QMainWindow):
             popup.close()
 
         win = getattr(self, "_editor_win", None)
+        cur_theme = getattr(self, "app_theme", "night")
         if win is None:
             win = EditorWindow(
                 path=path,
                 dark=self._editor_is_dark(),
+                theme=cur_theme,
                 parent=None,
             )
+            if hasattr(win, "editor") and hasattr(win.editor, "themeChanged"):
+                win.editor.themeChanged.connect(
+                    lambda t: self.set_app_theme(t)
+                    if t != getattr(self, "app_theme", None)
+                    else None
+                )
             self._editor_win = win
-        elif path:
-            win.editor.load_path(path)
+        else:
+            if hasattr(win, "set_theme"):
+                win.set_theme(cur_theme)
+            elif hasattr(win, "editor") and hasattr(win.editor, "set_theme"):
+                win.editor.set_theme(cur_theme)
+            if path:
+                win.editor.load_path(path)
 
         def _present():
             if win.isMinimized():
@@ -3657,10 +3744,12 @@ class MainWindow(QMainWindow):
             popup.close()
 
         win = getattr(self, "_quant_ide_win", None)
+        cur_theme = getattr(self, "app_theme", "night")
         if win is None:
             win = QuantIdeWindow(
                 path=path,
                 dark=self._editor_is_dark(),
+                theme=cur_theme,
                 parent=None,
                 on_insert_tex=self._insert_tex_from_ide,
                 project_dir=getattr(self, "_active_project_dir", None),
@@ -3668,6 +3757,8 @@ class MainWindow(QMainWindow):
             )
             self._quant_ide_win = win
         else:
+            if hasattr(win, "set_theme"):
+                win.set_theme(cur_theme)
             if path:
                 win.load_path(path)
             if hasattr(win, "set_project_dir"):
@@ -4042,11 +4133,15 @@ class MainWindow(QMainWindow):
                 self._btn_sb_toggle.setVisible(True)
             if hasattr(self, "tb"):
                 self.tb.hide()
+            if hasattr(self, "_top_nav") and not self.isFullScreen():
+                self._top_nav.show()
             if hasattr(self, "dock"):
                 self.dock.hide()
 
     def _tour_show_reader_chrome(self) -> None:
-        if hasattr(self, "tb"):
+        if hasattr(self, "_top_nav"):
+            self._top_nav.hide()
+        if hasattr(self, "tb") and not self.isFullScreen():
             self.tb.show()
 
     def _tour_show_annot_tab(self) -> None:
@@ -4066,6 +4161,10 @@ class MainWindow(QMainWindow):
                 self._nav_library.setChecked(True)
             if hasattr(self, "_btn_sb_toggle"):
                 self._btn_sb_toggle.setVisible(saved["sb_vis"])
+            if hasattr(self, "_top_nav"):
+                self._top_nav.setVisible(
+                    (not saved.get("tb_vis", False)) and (not self.isFullScreen())
+                )
         if hasattr(self, "tb"):
             self.tb.setVisible(saved["tb_vis"])
         if hasattr(self, "dock"):

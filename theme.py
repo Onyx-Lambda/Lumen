@@ -1114,6 +1114,10 @@ QToolButton#navTabBtn:checked {{
     font-weight: 600;
     border-bottom: 2px solid {accent_fg};
 }}
+QToolButton#navTabBtn::menu-indicator {{
+    image: none;
+    width: 0;
+}}
 
 /* Subtítulo y toggle Tarjetas / Portadas */
 #librarySubtitle {{
