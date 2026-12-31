@@ -12,16 +12,15 @@ Uso integrado en Lumen:
 from __future__ import annotations
 
 import argparse
+from bisect import bisect_right
+from collections import OrderedDict
 import re
 import shutil
 import sys
 from pathlib import Path
 
 from PySide6.QtCore import (
-    QBuffer,
-    QByteArray,
     QEvent,
-    QIODevice,
     QModelIndex,
     QRect,
     QSettings,
@@ -39,8 +38,10 @@ from PySide6.QtGui import (
     QDesktopServices,
     QFont,
     QFontDatabase,
+    QImage,
     QKeySequence,
     QPainter,
+    QPixmap,
     QShortcut,
     QSyntaxHighlighter,
     QTextCharFormat,
@@ -50,6 +51,7 @@ from PySide6.QtGui import (
     QTextOption,
 )
 from PySide6.QtWidgets import (
+    QAbstractScrollArea,
     QApplication,
     QCheckBox,
     QComboBox,
@@ -429,14 +431,13 @@ _ARTICLE_TEMPLATE = (
 )
 
 try:
-    from PySide6.QtPdf import QPdfDocument
-    from PySide6.QtPdfWidgets import QPdfView
+    from pdf_engine import open_document_bytes, render_page_pixmap
 
-    HAS_QT_PDF = True
+    HAS_PDF_PREVIEW = True
 except ImportError:
-    QPdfDocument = None
-    QPdfView = None
-    HAS_QT_PDF = False
+    open_document_bytes = None
+    render_page_pixmap = None
+    HAS_PDF_PREVIEW = False
 
 
 # ---------------------------------------------------------------------------
@@ -795,8 +796,235 @@ def _build_menu_qss(p: dict[str, str]) -> str:
 
 
 # ---------------------------------------------------------------------------
-# Panel de vista previa PDF integrado (PySide6.QtPdfWidgets)
+# Panel de vista previa PDF integrado (pdf_engine / PyMuPDF)
 # ---------------------------------------------------------------------------
+
+class _PdfCanvasView(QAbstractScrollArea):
+    """Visor vertical continuo respaldado por pdf_engine con renderizado bajo demanda."""
+
+    _MARGIN_X = 12
+    _MARGIN_Y = 12
+    _PAGE_GAP = 10
+    _MAX_CACHE_BYTES = 48 * 1024 * 1024
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        self._doc = None
+        self._pdf_bytes: bytes = b""
+        self._page_sizes: list[tuple[float, float]] = []
+        self._page_tops: list[int] = []
+        self._page_dims: list[tuple[int, int]] = []
+        self._total_h = 0
+        self._max_w = 0
+        self._fit_width = True
+        self._zoom = 1.0
+        self._bg_color = QColor("#111214")
+        self._border_color = QColor("#2E3238")
+        self._cache: OrderedDict[tuple[int, int, int], tuple[QPixmap, int]] = OrderedDict()
+        self._cache_bytes = 0
+        self._last_dpr = float(self.devicePixelRatioF() or 1.0)
+        self.setFrameShape(QAbstractScrollArea.Shape.NoFrame)
+        self.verticalScrollBar().setSingleStep(48)
+        self.horizontalScrollBar().setSingleStep(48)
+
+    def has_document(self) -> bool:
+        return self._doc is not None
+
+    def page_count(self) -> int:
+        return len(self._page_sizes)
+
+    def zoom_factor(self) -> float:
+        return self._zoom
+
+    def set_theme(self, p: dict[str, str]) -> None:
+        self._bg_color = QColor(p["bg"])
+        self._border_color = QColor(p.get("border", "#2E3238"))
+        self.setStyleSheet(
+            f"QAbstractScrollArea {{ background-color: {p['bg']}; border: none; }}"
+        )
+        self.viewport().update()
+
+    def set_document(self, doc, raw_bytes: bytes, *, keep_scroll: bool = True) -> None:
+        vsb = self.verticalScrollBar()
+        target_scroll = vsb.value() if keep_scroll else 0
+        old_doc = self._doc
+        self._doc = doc
+        self._pdf_bytes = raw_bytes
+        self._page_sizes = [
+            (max(1.0, float(doc[i].rect.width)), max(1.0, float(doc[i].rect.height)))
+            for i in range(doc.page_count)
+        ]
+        self._clear_cache()
+        if old_doc is not None:
+            try:
+                old_doc.close()
+            except Exception:
+                pass
+        self._relayout()
+        vsb.setValue(max(0, min(target_scroll, vsb.maximum())))
+        if not keep_scroll:
+            self.horizontalScrollBar().setValue(0)
+        self.viewport().update()
+
+    def close_document(self) -> None:
+        old_doc = self._doc
+        self._doc = None
+        self._pdf_bytes = b""
+        self._page_sizes.clear()
+        self._page_tops.clear()
+        self._page_dims.clear()
+        self._total_h = 0
+        self._max_w = 0
+        self._clear_cache()
+        if old_doc is not None:
+            try:
+                old_doc.close()
+            except Exception:
+                pass
+        self._update_scrollbars()
+        self.viewport().update()
+
+    def set_fit_width(self) -> None:
+        self._fit_width = True
+        self._relayout()
+        self.horizontalScrollBar().setValue(0)
+        self.viewport().update()
+
+    def set_custom_zoom(self, zoom: float) -> None:
+        vsb = self.verticalScrollBar()
+        frac = vsb.value() / vsb.maximum() if vsb.maximum() > 0 else 0.0
+        self._fit_width = False
+        self._zoom = max(0.25, min(5.0, zoom))
+        self._relayout()
+        vsb.setValue(round(frac * vsb.maximum()))
+        self.viewport().update()
+
+    def _clear_cache(self) -> None:
+        self._cache.clear()
+        self._cache_bytes = 0
+
+    def _relayout(self) -> None:
+        if not self._page_sizes:
+            self._page_tops.clear()
+            self._page_dims.clear()
+            self._total_h = 0
+            self._max_w = 0
+            self._update_scrollbars()
+            return
+        max_pt_w = max(w for w, _ in self._page_sizes)
+        if self._fit_width:
+            avail_w = max(80, self.viewport().width() - 2 * self._MARGIN_X)
+            self._zoom = max(0.1, avail_w / max_pt_w)
+        scale = self._zoom
+        tops: list[int] = []
+        dims: list[tuple[int, int]] = []
+        y = self._MARGIN_Y
+        max_w = 0
+        for pw, ph in self._page_sizes:
+            w_log = max(1, round(pw * scale))
+            h_log = max(1, round(ph * scale))
+            tops.append(y)
+            dims.append((w_log, h_log))
+            if w_log > max_w:
+                max_w = w_log
+            y += h_log + self._PAGE_GAP
+        self._page_tops = tops
+        self._page_dims = dims
+        self._max_w = max_w + 2 * self._MARGIN_X
+        self._total_h = y - self._PAGE_GAP + self._MARGIN_Y
+        self._update_scrollbars()
+
+    def _update_scrollbars(self) -> None:
+        vp = self.viewport()
+        vw, vh = max(1, vp.width()), max(1, vp.height())
+        vsb = self.verticalScrollBar()
+        hsb = self.horizontalScrollBar()
+        vsb.setPageStep(vh)
+        vsb.setRange(0, max(0, self._total_h - vh))
+        hsb.setPageStep(vw)
+        hsb.setRange(0, max(0, self._max_w - vw))
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        if self._doc is None:
+            self._update_scrollbars()
+            return
+        if self._fit_width:
+            vsb = self.verticalScrollBar()
+            frac = vsb.value() / vsb.maximum() if vsb.maximum() > 0 else 0.0
+            self._relayout()
+            vsb.setValue(round(frac * vsb.maximum()))
+        else:
+            self._update_scrollbars()
+
+    def _get_page_pixmap(self, idx: int, w_log: int, h_log: int, dpr: float) -> QPixmap | None:
+        if self._doc is None or render_page_pixmap is None:
+            return None
+        px_w = max(1, round(w_log * dpr))
+        px_h = max(1, round(h_log * dpr))
+        key = (idx, px_w, px_h)
+        cached = self._cache.get(key)
+        if cached is not None:
+            self._cache.move_to_end(key)
+            return cached[0]
+        try:
+            page = self._doc[idx]
+            zoom = max(0.05, self._zoom * dpr)
+            pix = render_page_pixmap(page, zoom=zoom, alpha=False, annots=True)
+            img = QImage(
+                pix.samples,
+                pix.width,
+                pix.height,
+                pix.stride,
+                QImage.Format.Format_RGB888,
+            ).copy()
+            pm = QPixmap.fromImage(img)
+            pm.setDevicePixelRatio(dpr)
+        except Exception:
+            return None
+        nbytes = pix.width * pix.height * 4
+        self._cache[key] = (pm, nbytes)
+        self._cache_bytes += nbytes
+        while len(self._cache) > 1 and self._cache_bytes > self._MAX_CACHE_BYTES:
+            _, (_, evicted) = self._cache.popitem(last=False)
+            self._cache_bytes -= evicted
+        return pm
+
+    def paintEvent(self, event) -> None:
+        vp = self.viewport()
+        painter = QPainter(vp)
+        painter.fillRect(vp.rect(), self._bg_color)
+        if self._doc is None or not self._page_tops:
+            return
+        dpr = float(self.devicePixelRatioF() or 1.0)
+        if abs(dpr - self._last_dpr) > 0.01:
+            self._last_dpr = dpr
+            self._clear_cache()
+        vw = vp.width()
+        vh = vp.height()
+        x_off = self.horizontalScrollBar().value()
+        y_off = self.verticalScrollBar().value()
+        y_end = y_off + vh
+
+        first = max(0, bisect_right(self._page_tops, y_off) - 1)
+        for i in range(first, len(self._page_tops)):
+            top = self._page_tops[i]
+            if top > y_end:
+                break
+            w_log, h_log = self._page_dims[i]
+            if top + h_log < y_off:
+                continue
+            draw_x = max(self._MARGIN_X, (vw - w_log) // 2) - x_off
+            draw_y = top - y_off
+            pm = self._get_page_pixmap(i, w_log, h_log, dpr)
+            target_rect = QRect(draw_x, draw_y, w_log, h_log)
+            if pm is not None:
+                painter.drawPixmap(target_rect, pm)
+            else:
+                painter.fillRect(target_rect, QColor("#FFFFFF"))
+            painter.setPen(self._border_color)
+            painter.drawRect(target_rect.adjusted(0, 0, -1, -1))
+
 
 class PdfPreviewPane(QWidget):
     openExternalRequested = Signal(str)
@@ -804,9 +1032,6 @@ class PdfPreviewPane(QWidget):
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
         self._pdf_path = ""
-        self._pending_scroll: int | None = None
-        self._pdf_bytes = QByteArray()
-        self._buffer: QBuffer | None = None
         self._custom_zoom_pct: int | None = None
 
         lay = QVBoxLayout(self)
@@ -848,22 +1073,16 @@ class PdfPreviewPane(QWidget):
         head.addWidget(self.btn_ext)
         lay.addWidget(self._header)
 
-        if HAS_QT_PDF:
-            self.doc = QPdfDocument(self)
-            self.view = QPdfView(self)
-            self.view.setDocument(self.doc)
-            self.view.setPageMode(QPdfView.PageMode.MultiPage)
-            self.view.setZoomMode(QPdfView.ZoomMode.FitToWidth)
-            self.doc.statusChanged.connect(self._on_status_changed)
+        if HAS_PDF_PREVIEW:
+            self.view = _PdfCanvasView(self)
             lay.addWidget(self.view, 1)
             self.btn_out.clicked.connect(lambda: self._scale_zoom(1 / 1.15))
             self.btn_in.clicked.connect(lambda: self._scale_zoom(1.15))
             self.btn_fit.clicked.connect(self._fit_width)
         else:
-            self.doc = None
             self.view = None
             self._fallback_lbl = QLabel(
-                "PySide6.QtPdfWidgets no está disponible en este entorno.", self
+                "PyMuPDF (pdf_engine) no está disponible en este entorno.", self
             )
             self._fallback_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
             self._fallback_lbl.setWordWrap(True)
@@ -877,16 +1096,14 @@ class PdfPreviewPane(QWidget):
 
     def set_theme(self, p: dict[str, str]) -> None:
         if self.view is not None:
-            self.view.setStyleSheet(
-                f"QPdfView {{ background-color: {p['bg']}; border: none; }}"
-            )
+            self.view.set_theme(p)
         else:
             self._fallback_lbl.setStyleSheet(
                 f"QLabel {{ background-color: {p['bg']}; color: {p['muted']}; padding: 16px; }}"
             )
 
     def load_pdf(self, path: str | Path, *, keep_scroll: bool = True) -> None:
-        if not HAS_QT_PDF or self.doc is None or self.view is None:
+        if not HAS_PDF_PREVIEW or self.view is None or open_document_bytes is None:
             return
         target = Path(path)
         if not target.is_file():
@@ -896,70 +1113,57 @@ class PdfPreviewPane(QWidget):
         except OSError:
             self.lbl_info.setText("Error al leer PDF")
             return
+        try:
+            new_doc = open_document_bytes(raw, filetype="pdf")
+            if getattr(new_doc, "is_encrypted", False):
+                new_doc.close()
+                self.lbl_info.setText("PDF protegido con contraseña")
+                return
+            if new_doc.page_count == 0:
+                new_doc.close()
+                self.lbl_info.setText("Error al cargar PDF")
+                return
+        except Exception:
+            self.lbl_info.setText("Error al cargar PDF")
+            return
 
         self._pdf_path = str(target)
         self.btn_ext.setEnabled(True)
-        self._pending_scroll = self.view.verticalScrollBar().value() if keep_scroll else 0
-
-        new_bytes = QByteArray(raw)
-        new_buf = QBuffer(self)
-        new_buf.setData(new_bytes)
-        new_buf.open(QIODevice.OpenModeFlag.ReadOnly)
-        old_buf = self._buffer
-        self._pdf_bytes = new_bytes
-        self._buffer = new_buf
-        self.doc.load(self._buffer)
-        if old_buf is not None:
-            old_buf.close()
+        self.view.set_document(new_doc, raw, keep_scroll=keep_scroll)
+        self._update_info_label()
 
     def _update_info_label(self) -> None:
-        if not self._pdf_path or self.doc is None:
+        if not self._pdf_path or self.view is None or not self.view.has_document():
             self.lbl_info.setText("Vista previa PDF")
             return
-        base = f"{Path(self._pdf_path).name} · {self.doc.pageCount()} pág."
+        base = f"{Path(self._pdf_path).name} · {self.view.page_count()} pág."
         if self._custom_zoom_pct is not None:
             self.lbl_info.setText(f"{base} · {self._custom_zoom_pct} %")
         else:
             self.lbl_info.setText(base)
 
-    def _on_status_changed(self, status) -> None:
-        if status == QPdfDocument.Status.Ready:
-            self._update_info_label()
-            if self._pending_scroll is not None:
-                val = self._pending_scroll
-                self._pending_scroll = None
-                QTimer.singleShot(0, lambda v=val: self.view.verticalScrollBar().setValue(v))
-        elif status == QPdfDocument.Status.Error:
-            self.lbl_info.setText("Error al cargar PDF")
-
     def _fit_width(self) -> None:
-        if self.view is None:
+        if self.view is None or not self.view.has_document():
             return
         self._custom_zoom_pct = None
-        self.view.setZoomMode(QPdfView.ZoomMode.FitToWidth)
+        self.view.set_fit_width()
         self._update_info_label()
 
     def _scale_zoom(self, factor: float) -> None:
-        if self.view is None:
+        if self.view is None or not self.view.has_document():
             return
-        cur = self.view.zoomFactor()
+        cur = self.view.zoom_factor()
         new_zoom = max(0.25, min(5.0, cur * factor))
         self._custom_zoom_pct = round(new_zoom * 100)
-        self.view.setZoomMode(QPdfView.ZoomMode.Custom)
-        self.view.setZoomFactor(new_zoom)
+        self.view.set_custom_zoom(new_zoom)
         self._update_info_label()
 
     def close_document(self) -> None:
         self._pdf_path = ""
         self._custom_zoom_pct = None
-        self._pending_scroll = None
         self.btn_ext.setEnabled(False)
-        if self.doc is not None:
-            self.doc.close()
-        if self._buffer is not None:
-            self._buffer.close()
-            self._buffer = None
-        self._pdf_bytes = QByteArray()
+        if self.view is not None:
+            self.view.close_document()
         self.lbl_info.setText("Vista previa PDF")
 
 

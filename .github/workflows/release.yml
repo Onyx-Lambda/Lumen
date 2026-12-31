@@ -118,6 +118,9 @@ jobs:
             --exclude-module pandas \
             --exclude-module sympy \
             --exclude-module statsmodels \
+            --exclude-module PySide6.QtPdf \
+            --exclude-module PySide6.QtPdfWidgets \
+            --exclude-module PySide6.QtNetwork \
             Lumen.py
           find dist/Lumen -type f \( -iname '*.ttf' -o -iname '*.otf' -o -iname '*.ttc' \) | grep -q . \
             || { echo "ERROR: Las fuentes no quedaron dentro de dist/Lumen"; exit 1; }
@@ -204,6 +207,9 @@ jobs:
             "--exclude-module", "pandas",
             "--exclude-module", "sympy",
             "--exclude-module", "statsmodels",
+            "--exclude-module", "PySide6.QtPdf",
+            "--exclude-module", "PySide6.QtPdfWidgets",
+            "--exclude-module", "PySide6.QtNetwork",
             "Lumen.py"
           )
           pyinstaller @pyiArgs

@@ -61,6 +61,16 @@ def open_document(
     return pymupdf.open(str(file_path), filetype=filetype)
 
 
+def open_document_bytes(
+    data: bytes,
+    *,
+    filetype: str = "pdf",
+) -> pymupdf.Document:
+    """Abre un documento desde memoria (evita bloquear el archivo en disco)."""
+    silence_mupdf_console()
+    return pymupdf.open(stream=data, filetype=filetype)
+
+
 def render_page_pixmap(
     page: pymupdf.Page,
     *,
