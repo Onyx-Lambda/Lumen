@@ -2124,7 +2124,7 @@ class MainWindow(QMainWindow):
     def _finish_open(self, progress: float, expected_doc=None):
         if not self.doc or (expected_doc is not None and self.doc is not expected_doc):
             return
-        self.view.set_document(self.doc)
+        self.view.set_document(self.doc, self._pw)
         n = self.view.n
         self.spin.setMaximum(n)
         self.total_lbl.setText(f"/ {n}")

@@ -6,7 +6,7 @@ from bisect import bisect_right
 from collections import OrderedDict
 
 import pymupdf
-from PySide6.QtCore import QPoint, QPointF, QRectF, QSize, Qt, Signal
+from PySide6.QtCore import QPoint, QPointF, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QImage, QKeySequence, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
     QAbstractScrollArea, QApplication, QFrame, QHBoxLayout, QToolButton,
@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
 )
 
 from annotations import COLORS, COLOR_NAMES, join_words, union_rect
+from render_worker import Renderer
 from theme import BACKGROUNDS, THEMES, load_icon
 
 
@@ -123,7 +124,9 @@ class PageView(QAbstractScrollArea):
     GAP = 14
     SPREAD_GAP = 16
     REFLOW_W, REFLOW_H = 540, 780  # tamaño de página para EPUB/MOBI/FB2/TXT
-    MAX_CACHE = 36
+    MAX_CACHE_BYTES = 192 * 1024 * 1024
+    PREFETCH_AHEAD = 3
+    PREFETCH_BEHIND = 1
 
     def __init__(self):
         super().__init__()
@@ -141,6 +144,14 @@ class PageView(QAbstractScrollArea):
         self.theme = "night"
         self.fontsize = 12.0
         self.cache: OrderedDict = OrderedDict()
+        self._renderer = Renderer()
+        self._poll = QTimer(self)
+        self._poll.setInterval(8)
+        self._poll.timeout.connect(self._collect)
+        self._password = ""
+        self._failed: set = set()
+        self._direction = 1
+        self._last_scroll = 0
         self.hits: dict[int, list] = {}
         self.current_hit: tuple[int, int] | None = None
         self.layout_id = 0
@@ -173,8 +184,10 @@ class PageView(QAbstractScrollArea):
         QToolTip.hideText()
         self.viewport().setCursor(Qt.ArrowCursor)
 
-    def set_document(self, doc):
+    def set_document(self, doc, password: str = ""):
         self.doc = doc
+        self._password = password
+        self._renderer.failures = 0
         self.relayout()
 
     def clear(self):
@@ -186,6 +199,8 @@ class PageView(QAbstractScrollArea):
         self.current_hit = None
         self._last_page = -1
         self.cache.clear()
+        self._failed.clear()
+        self._renderer.close_document()
         self.hits.clear()
         self._words.clear()
         self._links.clear()
@@ -227,6 +242,7 @@ class PageView(QAbstractScrollArea):
                     self.base.append((max(1.0, float(r.width)), max(1.0, float(r.height))))
             self.layout_id += 1
             self.cache.clear()
+            self._failed.clear()
             self.hits.clear()
             self.current_hit = None
             self._words.clear()
@@ -381,7 +397,10 @@ class PageView(QAbstractScrollArea):
         self.verticalScrollBar().setValue(max(0, y))
         self.viewport().update()
 
-    def _on_scroll(self, _):
+    def _on_scroll(self, value):
+        if value != self._last_scroll:
+            self._direction = 1 if value > self._last_scroll else -1
+            self._last_scroll = value
         self.viewport().update()
         if self._quiet:
             return
@@ -764,26 +783,26 @@ class PageView(QAbstractScrollArea):
             p.restore()
 
     # --- dibujo ---
-    def _pixmap(self, i: int) -> QPixmap:
-        if not self.doc or not (0 <= i < self.n):
-            return QPixmap()
-        dpr = self.devicePixelRatioF()
-        key = (i, round(self.zoom, 3), self.theme, self.layout_id, round(dpr, 2))
-        pm = self.cache.get(key)
-        if pm is not None:
-            self.cache.move_to_end(key)
-            return pm
-        s = self.zoom * dpr
-        pix = self.doc.load_page(i).get_pixmap(matrix=pymupdf.Matrix(s, s), alpha=False)
-        if pix.width <= 0 or pix.height <= 0:
-            return QPixmap()
-        samples = pix.samples
+    def _key(self, i: int) -> tuple:
+        return (i, round(self.zoom, 3), self.theme, self.layout_id,
+                round(self.devicePixelRatioF(), 2))
+
+    def _source(self) -> tuple | None:
+        """Datos para que el proceso de render abra el mismo documento."""
+        d = self.doc
+        if d is None or not d.name:
+            return None
+        reflow = (self.REFLOW_W, self.REFLOW_H, self.fontsize) if d.is_reflowable else None
+        return (self.layout_id, d.name, self._password, reflow)
+
+    def _store(self, key: tuple, samples, w: int, h: int, stride: int):
         img = QImage(
-            samples, pix.width, pix.height, pix.stride, QImage.Format_RGB888
+            samples, w, h, stride, QImage.Format_RGB888
         ).convertToFormat(QImage.Format_RGB32)
-        if self.theme == "night":
+        theme = key[2]
+        if theme == "night":
             img.invertPixels()
-        elif self.theme == "sepia":
+        elif theme == "sepia":
             q = QPainter(img)
             if q.isActive():
                 try:
@@ -791,11 +810,80 @@ class PageView(QAbstractScrollArea):
                     q.fillRect(img.rect(), QColor(246, 230, 196))
                 finally:
                     q.end()
-        pm = QPixmap.fromImage(img)
-        self.cache[key] = pm
-        while len(self.cache) > self.MAX_CACHE:
-            self.cache.popitem(last=False)
-        return pm
+        self.cache[key] = QPixmap.fromImage(img)
+
+    def _render_now(self, i: int):
+        """Respaldo síncrono si el proceso de render no está disponible."""
+        s = self.zoom * self.devicePixelRatioF()
+        pix = self.doc.load_page(i).get_pixmap(matrix=pymupdf.Matrix(s, s), alpha=False)
+        if pix.width > 0 and pix.height > 0:
+            self._store(self._key(i), pix.samples, pix.width, pix.height, pix.stride)
+
+    def _placeholder(self, i: int) -> QPixmap | None:
+        """Versión de la misma página a otro zoom, mientras llega la nítida."""
+        key = self._key(i)
+        for k in reversed(self.cache):
+            if k[0] == i and k[2:4] == key[2:4]:
+                return self.cache[k]
+        return None
+
+    def _schedule(self, visible: list[int]):
+        """Pide la siguiente página útil: primero lo visible, luego lo adelantado."""
+        if not visible:
+            return
+        first, last = min(visible), max(visible)
+        ahead = [last + k for k in range(1, self.PREFETCH_AHEAD + 1)]
+        behind = [first - k for k in range(1, self.PREFETCH_BEHIND + 1)]
+        if self._direction < 0:
+            ahead = [first - k for k in range(1, self.PREFETCH_AHEAD + 1)]
+            behind = [last + k for k in range(1, self.PREFETCH_BEHIND + 1)]
+
+        scale = self.zoom * self.devicePixelRatioF()
+        wanted, used = [], 0
+        for i in visible + ahead + behind:
+            if not 0 <= i < self.n:
+                continue
+            w, h = self.base[i]
+            used += int(w * scale) * int(h * scale) * 4
+            # No adelantar más de lo que cabe: se expulsaría y se volvería a pedir.
+            if used > self.MAX_CACHE_BYTES and i not in visible:
+                break
+            wanted.append(i)
+
+        keys = {self._key(i) for i in wanted}
+        total = sum(pm.width() * pm.height() * 4 for pm in self.cache.values())
+        for k in list(self.cache):
+            if total <= self.MAX_CACHE_BYTES:
+                break
+            if k not in keys:
+                pm = self.cache.pop(k)
+                total -= pm.width() * pm.height() * 4
+
+        source = self._source()
+        if source is None:
+            return
+        for i in wanted:
+            key = self._key(i)
+            if key in self.cache or key in self._failed:
+                continue
+            if self._renderer.request(key, source, i, scale):
+                self._poll.start()
+            break
+
+    def _collect(self):
+        reply = self._renderer.poll()
+        if reply is None:
+            if self._renderer.pending is None:
+                self._poll.stop()
+            return
+        self._poll.stop()
+        key, data = reply
+        if self.doc is not None and key[3] == self.layout_id:
+            if data:
+                self._store(key, *data)
+            elif data is None:
+                self._failed.add(key)
+        self.viewport().update()
 
     def paintEvent(self, _):
         p = QPainter(self.viewport())
@@ -813,6 +901,7 @@ class PageView(QAbstractScrollArea):
             z = self.zoom
             pal = THEMES.get(self.theme, THEMES["night"])
             edge = QColor("#6E5F47") if self.theme == "sepia" else QColor(pal["border"])
+            visible: list[int] = []
             row = max(0, bisect_right(self.row_offsets, sy) - 1)
             rc = len(self.row_offsets)
             while row < rc:
@@ -827,9 +916,23 @@ class PageView(QAbstractScrollArea):
                         pw, ph = w * z, h * z
                         left = self._page_left(i, vw, sx)
                         page_rect = QRectF(left, top, pw, ph)
-                        pm = self._pixmap(i)
-                        if not pm.isNull():
+                        visible.append(i)
+                        key = self._key(i)
+                        if key not in self.cache and (
+                            not self._renderer.available or self._source() is None
+                            or key in self._failed
+                        ):
+                            self._render_now(i)
+                        pm = self.cache.get(key)
+                        if pm is not None:
+                            self.cache.move_to_end(key)
+                        else:
+                            pm = self._placeholder(i)
+                        if pm is not None:
                             p.drawPixmap(page_rect, pm, QRectF(pm.rect()))
+                        else:
+                            blank = {"night": "#000000", "sepia": "#F6E6C4"}
+                            p.fillRect(page_rect, QColor(blank.get(self.theme, "#FFFFFF")))
                         p.setPen(QPen(edge, 1))
                         p.setBrush(Qt.NoBrush)
                         p.drawRect(page_rect)
@@ -846,5 +949,6 @@ class PageView(QAbstractScrollArea):
                                 QColor(70, 130, 255, 95),
                             )
                 row += 1
+            self._schedule(visible)
         finally:
             p.end()
