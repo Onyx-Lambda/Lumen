@@ -106,6 +106,18 @@ jobs:
             --hidden-import pdf_health \
             --hidden-import text_to_tex \
             --hidden-import ui.text_to_tex_dialog \
+            --exclude-module PySide6.QtWebEngineCore \
+            --exclude-module PySide6.QtWebEngineWidgets \
+            --exclude-module PySide6.QtWebEngineQuick \
+            --exclude-module PySide6.QtQml \
+            --exclude-module PySide6.QtQuick \
+            --exclude-module PySide6.QtQuickWidgets \
+            --exclude-module matplotlib \
+            --exclude-module numpy \
+            --exclude-module scipy \
+            --exclude-module pandas \
+            --exclude-module sympy \
+            --exclude-module statsmodels \
             Lumen.py
           find dist/Lumen -type f \( -iname '*.ttf' -o -iname '*.otf' -o -iname '*.ttc' \) | grep -q . \
             || { echo "ERROR: Las fuentes no quedaron dentro de dist/Lumen"; exit 1; }
@@ -180,6 +192,18 @@ jobs:
             "--hidden-import", "pdf_health",
             "--hidden-import", "text_to_tex",
             "--hidden-import", "ui.text_to_tex_dialog",
+            "--exclude-module", "PySide6.QtWebEngineCore",
+            "--exclude-module", "PySide6.QtWebEngineWidgets",
+            "--exclude-module", "PySide6.QtWebEngineQuick",
+            "--exclude-module", "PySide6.QtQml",
+            "--exclude-module", "PySide6.QtQuick",
+            "--exclude-module", "PySide6.QtQuickWidgets",
+            "--exclude-module", "matplotlib",
+            "--exclude-module", "numpy",
+            "--exclude-module", "scipy",
+            "--exclude-module", "pandas",
+            "--exclude-module", "sympy",
+            "--exclude-module", "statsmodels",
             "Lumen.py"
           )
           pyinstaller @pyiArgs
