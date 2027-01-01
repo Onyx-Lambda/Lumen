@@ -5,7 +5,7 @@
 Estudio personal de escritorio para Linux y Windows: biblioteca local, lector con notas y fórmulas, proyectos LaTeX/BibTeX, IDE cuantitativo en Python y macros TikZ para economía.
 
 - **Sitio web:** <https://onyx-lambda.github.io/ArfeX/>
-- **Última versión:** [v0.2.9 en GitHub Releases](https://github.com/Onyx-Lambda/ArfeX/releases/latest) (Linux `.tar.gz` y Windows `.zip`, con su archivo `.sha256`)
+- **Última versión:** [v0.2.10 en GitHub Releases](https://github.com/Onyx-Lambda/ArfeX/releases/latest) (Linux `.tar.gz` y Windows `.zip`, con su archivo `.sha256`)
 - **Contacto:** [onyxlambda@proton.me](mailto:onyxlambda@proton.me)
 - **Licencia:** [GNU AGPL-3.0](LICENSE) · Copyright © 2026 Onyx Lambda
 
@@ -78,7 +78,7 @@ ArfeX es una aplicación de escritorio de código abierto (Python, PySide6, PyMu
 
 ### Descarga
 
-1. Abre la [última release](https://github.com/Onyx-Lambda/ArfeX/releases/latest) (v0.2.9).
+1. Abre la [última release](https://github.com/Onyx-Lambda/ArfeX/releases/latest) (v0.2.10).
 2. Descarga el paquete de tu sistema **y su archivo `.sha256`**:
    - **Linux:** `ArfeX-<versión>-linux-x86_64.tar.gz`
    - **Windows:** `ArfeX-<versión>-windows-x86_64.zip`
