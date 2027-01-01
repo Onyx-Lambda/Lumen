@@ -1,10 +1,14 @@
 # Changelog
 
-Todos los cambios relevantes de **Lumen** se documentan en este archivo. El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto sigue [Semantic Versioning 2.0.0](VERSIONING.md).
+Todos los cambios relevantes de **ArfeX** (antes *Lumen*) se documentan en este archivo. El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto sigue [Semantic Versioning 2.0.0](VERSIONING.md).
 
 ## [Unreleased]
 
 - Seguimiento de pendientes, problemas complejos y el hito `v0.3.0` (soporte para manga): ver [`ROADMAP.md`](ROADMAP.md).
+
+### Cambiado
+- El proyecto pasa a llamarse **ArfeX** (antes *Lumen*): punto de entrada (`ArfeX.py`), módulos internos, empaquetado, entradas de escritorio, documentación, activos de marca y repositorio actualizados, conservando la identidad visual y los temas existentes.
+
 ## [0.2.9] - 2026-12-31
 
 ### Agregado

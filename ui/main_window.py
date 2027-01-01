@@ -1,4 +1,4 @@
-"""Ventana principal de Lumen: coordina biblioteca, lector, paneles y acciones."""
+"""Ventana principal de ArfeX: coordina biblioteca, lector, paneles y acciones."""
 from __future__ import annotations
 
 import csv
@@ -36,7 +36,7 @@ from config import (
     APP, EXTS, TEXT_EXTS,
 )
 from latex import compile_tex_file, resolve_tex_engine
-from lumen_core import (
+from arfex_core import (
     build_annotations_latex, format_annotation_latex,
     format_bibtex, normalize_doi, normalize_isbn, parse_bibtex_entries,
 )
@@ -69,7 +69,7 @@ from workers import TaskWorker, export_library_bg, hash_and_dedupe_bg, index_boo
 _VALID_ANN_KINDS = ("highlight", "underline", "strike")
 
 
-_ACTIVE_BG_WORKERS: set = set()  # [lumen-hardening-4c]
+_ACTIVE_BG_WORKERS: set = set()  # [arfex-hardening-4c]
 _BG_QUIT_HOOK_INSTALLED = False
 
 
@@ -119,7 +119,7 @@ class MainWindow(QMainWindow):
         self.resize(1180, 800)
         self.setAcceptDrops(True)
         self.store = Store()
-        self.settings = QSettings("lumen", "lumen")
+        self.settings = QSettings("arfex", "arfex")
         self.doc = None
         self.path: str | None = None
         self.hit_list: list = []
@@ -718,7 +718,7 @@ class MainWindow(QMainWindow):
         self._sep_modules = tb.addSeparator()
         self.act_open_editor = add_hidden(
             "Abrir en editor integrado…", lambda: self.open_in_editor(), "Ctrl+Shift+E",
-            "Abrir el editor de texto ligero de Lumen",
+            "Abrir el editor de texto ligero de ArfeX",
         )
         self.act_ext_editor = add_hidden(
             "Abrir .tex en editor externo…", lambda: self.open_in_external_editor(), None,
@@ -742,14 +742,14 @@ class MainWindow(QMainWindow):
         self.editor_btn = QToolButton()
         self.editor_btn.setObjectName("toolbarTextBtn")
         self.editor_btn.setText("Editor")
-        self.editor_btn.setToolTip("Abrir el editor de texto integrado de Lumen (Ctrl+Shift+E)")
+        self.editor_btn.setToolTip("Abrir el editor de texto integrado de ArfeX (Ctrl+Shift+E)")
         self.editor_btn.clicked.connect(lambda: self.open_in_editor())
         tb.addWidget(self.editor_btn)
         self._refresh_editor_tooltips()
 
         self.act_open_ide = add_hidden(
             "IDE cuantitativo…", lambda: self.open_quant_ide(), "Ctrl+Shift+I",
-            "Abrir IDE Python / SymPy / Gráficas de Lumen",
+            "Abrir IDE Python / SymPy / Gráficas de ArfeX",
         )
 
         self.ide_btn = QToolButton()
@@ -800,7 +800,7 @@ class MainWindow(QMainWindow):
     def _refresh_editor_tooltips(self):
         label = self._editor_display_name()
         ext_tip = f"Abrir archivo .tex en {label}"
-        int_tip = "Abrir el editor de texto integrado de Lumen (Ctrl+Shift+E)"
+        int_tip = "Abrir el editor de texto integrado de ArfeX (Ctrl+Shift+E)"
         if hasattr(self, "act_ext_editor"):
             self.act_ext_editor.setToolTip(ext_tip)
         if hasattr(self, "editor_btn"):
@@ -1005,7 +1005,7 @@ class MainWindow(QMainWindow):
             box.setText(f"Se generó «{Path(pdf_out).name}» con {res['engine']}.")
             if res.get("log"):
                 box.setInformativeText(res["log"])
-            btn_open = box.addButton("Abrir PDF en Lumen", QMessageBox.AcceptRole)
+            btn_open = box.addButton("Abrir PDF en ArfeX", QMessageBox.AcceptRole)
             btn_ed = box.addButton("Abrir .tex en editor…", QMessageBox.ActionRole)
             box.addButton("Cerrar", QMessageBox.RejectRole)
             box.exec()
@@ -1182,7 +1182,7 @@ class MainWindow(QMainWindow):
         if idx >= 0:
             tex_combo.setCurrentIndex(idx)
 
-        def _compute_tex_info() -> str:  # [lumen-env-phase3]
+        def _compute_tex_info() -> str:  # [arfex-env-phase3]
             try:
                 import env_manager as _em  # noqa: PLC0415
                 from ui.env_dialog import format_latex_info_line  # noqa: PLC0415
@@ -1278,14 +1278,14 @@ class MainWindow(QMainWindow):
 
         pkg_row = QHBoxLayout()
         export_pkg_btn = QPushButton("Exportar…")
-        export_pkg_btn.setToolTip("Exportar colección, selección, bibliografía o biblioteca a .lumenpkg")
+        export_pkg_btn.setToolTip("Exportar colección, selección, bibliografía o biblioteca a .arfexpkg")
         export_pkg_btn.clicked.connect(lambda: (dlg.accept(), self.export_package_dialog()))
         import_pkg_btn = QPushButton("Importar…")
-        import_pkg_btn.setToolTip("Inspeccionar e importar un paquete .lumenpkg con fusión segura")
+        import_pkg_btn.setToolTip("Inspeccionar e importar un paquete .arfexpkg con fusión segura")
         import_pkg_btn.clicked.connect(lambda: (dlg.accept(), self.import_package_dialog()))
         pkg_row.addWidget(export_pkg_btn)
         pkg_row.addWidget(import_pkg_btn)
-        form.addRow("Paquetes (.lumenpkg)", pkg_row)
+        form.addRow("Paquetes (.arfexpkg)", pkg_row)
 
         btns = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
         save_btn = btns.button(QDialogButtonBox.Save)
@@ -1312,7 +1312,7 @@ class MainWindow(QMainWindow):
         _btn_donate = _QPushButton("Donar", dlg)
         _btn_donate.setObjectName("btn_donate")
         _btn_donate.setCursor(_QtDonate.PointingHandCursor)
-        _btn_donate.setToolTip("Apoyar el desarrollo de Lumen (BTC / SOL)")
+        _btn_donate.setToolTip("Apoyar el desarrollo de ArfeX (BTC / SOL)")
         _btn_donate.setAutoDefault(False)
         _btn_donate.setDefault(False)
         _btn_donate.setSizePolicy(_QSizePolicy.Fixed, _QSizePolicy.Fixed)
@@ -1358,7 +1358,7 @@ class MainWindow(QMainWindow):
                 _latex.reset_latex_engine_cache()
             except Exception:
                 import logging as _logging
-                _logging.getLogger("lumen.main_window").debug("No se pudo limpiar caché LaTeX", exc_info=True)
+                _logging.getLogger("arfex.main_window").debug("No se pudo limpiar caché LaTeX", exc_info=True)
             self._refresh_editor_tooltips()
             self.statusBar().showMessage("Ajustes guardados.", 3000)
 
@@ -3137,7 +3137,7 @@ class MainWindow(QMainWindow):
         self.app_theme = theme
         app = QApplication.instance()
         if app is not None:
-            app.setProperty("lumen_theme", theme)
+            app.setProperty("arfex_theme", theme)
         apply_palette(app, theme)
         self.settings.setValue("theme", theme)
         self._refresh_icons(theme)
@@ -3260,12 +3260,12 @@ class MainWindow(QMainWindow):
         )
         self.addAction(self.act_export_library)
         self.act_export_library.setIcon(load_icon("export-library.svg", getattr(getattr(self, "library", None), "_theme", None) or "night"))
-        self.act_export_package = _QAction("Exportar paquete (.lumenpkg)…", self)
+        self.act_export_package = _QAction("Exportar paquete (.arfexpkg)…", self)
         self.act_export_package.triggered.connect(
             lambda _checked=False: self.export_package_dialog()
         )
         self.addAction(self.act_export_package)
-        self.act_import_package = _QAction("Importar paquete (.lumenpkg)…", self)
+        self.act_import_package = _QAction("Importar paquete (.arfexpkg)…", self)
         self.act_import_package.triggered.connect(
             lambda _checked=False: self.import_package_dialog()
         )
@@ -3324,7 +3324,7 @@ class MainWindow(QMainWindow):
         return Path(db_path)
 
     def export_package_dialog(self, *, collection_id: int | None = None, book_paths=None):
-        """Abre el diálogo para exportar un paquete portable .lumenpkg."""
+        """Abre el diálogo para exportar un paquete portable .arfexpkg."""
         db_path = self._package_db_path()
         if db_path is None:
             return
@@ -3343,7 +3343,7 @@ class MainWindow(QMainWindow):
             )
 
     def import_package_dialog(self, package_path: str | Path | None = None):
-        """Abre el diálogo para inspeccionar e importar un paquete .lumenpkg."""
+        """Abre el diálogo para inspeccionar e importar un paquete .arfexpkg."""
         db_path = self._package_db_path()
         if db_path is None:
             return
@@ -3445,7 +3445,7 @@ class MainWindow(QMainWindow):
             dest, _ = QFileDialog.getSaveFileName(
                 self,
                 "Guardar respaldo completo de la biblioteca",
-                f"lumen_backup_{stamp}.zip",
+                f"arfex_backup_{stamp}.zip",
                 "Archivo ZIP (*.zip)",
             )
             if not dest:
@@ -3459,7 +3459,7 @@ class MainWindow(QMainWindow):
             )
             if not parent_dir:
                 return
-            dest = str(Path(parent_dir) / f"lumen_export_{stamp}")
+            dest = str(Path(parent_dir) / f"arfex_export_{stamp}")
 
         try:
             self.store.db.commit()
@@ -3521,7 +3521,7 @@ class MainWindow(QMainWindow):
             from ui.editor import EditorWindow
         except Exception as ex:
             QMessageBox.warning(
-                self, "Lumen", f"No se pudo cargar ui/editor.py:\n{ex}"
+                self, "ArfeX", f"No se pudo cargar ui/editor.py:\n{ex}"
             )
             return
 
@@ -3879,7 +3879,7 @@ class MainWindow(QMainWindow):
             PaletteAction("bib:export", "Exportar vista actual a .bib…", "Bibliografía",
                           keywords="bibtex citas overleaf", priority=34,
                           payload=self.export_library_bib),
-            PaletteAction("pkg:export", "Exportar paquete portable (.lumenpkg)…", "Exportar",
+            PaletteAction("pkg:export", "Exportar paquete portable (.arfexpkg)…", "Exportar",
                           keywords="compartir coleccion seleccion paquete", priority=36,
                           payload=lambda: self.export_package_dialog()),
             PaletteAction("lib:export", "Exportar / respaldar biblioteca…", "Exportar",
@@ -4061,7 +4061,7 @@ class MainWindow(QMainWindow):
             "Guía de botones…", self.open_button_guide, "F1",
             "Abrir la guía buscable de botones, controles y atajos",
         )
-        self._act_start_tour = _QAction("Tutorial guiado de Lumen", self)
+        self._act_start_tour = _QAction("Tutorial guiado de ArfeX", self)
         self._act_start_tour.triggered.connect(self.start_guided_tour)
 
         self._btn_help = _QToolButton()

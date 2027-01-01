@@ -1,4 +1,4 @@
-"""Exportador local de la biblioteca de Lumen (carpeta ligera o respaldo .zip).
+"""Exportador local de la biblioteca de ArfeX (carpeta ligera o respaldo .zip).
 
 Adaptado al esquema SQLite de ``store.py``:
 - ``books`` (PK ``path`` + columnas migradas ``_NEW_COLUMNS``)
@@ -27,10 +27,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
-from lumen_core import bibtex_escape as _escape_bib, make_bibkey, render_bibtex
+from arfex_core import bibtex_escape as _escape_bib, make_bibkey, render_bibtex
 
 SCHEMA_VERSION = "1.0.0"
-APP_NAME = "Lumen"
+APP_NAME = "ArfeX"
 
 BOOK_COLUMNS = (
     "path",
@@ -511,10 +511,10 @@ def export_library(
 
             if opts.include_sqlite_copy:
                 with tempfile.TemporaryDirectory() as tmp_dir:
-                    snap_path = Path(tmp_dir) / "lumen_backup.sqlite"
+                    snap_path = Path(tmp_dir) / "arfex_backup.sqlite"
                     with contextlib.closing(sqlite3.connect(snap_path)) as dst_conn:
                         conn.backup(dst_conn)
-                    zf.write(snap_path, arcname="data/lumen_backup.sqlite")
+                    zf.write(snap_path, arcname="data/arfex_backup.sqlite")
 
             for idx, book in enumerate(books, start=1):
                 raw_path = book.get("path") or ""

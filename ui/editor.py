@@ -1,11 +1,11 @@
-"""Editor de texto y LaTeX ligero para Lumen (PySide6).
+"""Editor de texto y LaTeX ligero para ArfeX (PySide6).
 
 Uso independiente:
     python ui/editor.py
     python ui/editor.py "notas.md"
     python ui/editor.py "articulo.tex"
 
-Uso integrado en Lumen:
+Uso integrado en ArfeX:
     from ui.editor import TextEditorWidget, EditorWindow
 """
 
@@ -89,14 +89,14 @@ if _PROJECT_ROOT not in sys.path:
 # ---------------------------------------------------------------------------
 try:
     from theme import (
-        THEMES as _LUMEN_THEMES,
-        THEME_NAMES as _LUMEN_THEME_NAMES,
-        get_theme_palette as _get_lumen_palette,
-        is_dark_theme as _is_lumen_dark,
-        next_theme_in_family as _next_lumen_theme,
+        THEMES as _ARFEX_THEMES,
+        THEME_NAMES as _ARFEX_THEME_NAMES,
+        get_theme_palette as _get_arfex_palette,
+        is_dark_theme as _is_arfex_dark,
+        next_theme_in_family as _next_arfex_theme,
     )
 except Exception:
-    _LUMEN_THEMES = {
+    _ARFEX_THEMES = {
         "night": {
             "bg": "#111214",
             "surface": "#181A1D",
@@ -124,17 +124,17 @@ except Exception:
             "on_accent": "#F4F1EA",
         },
     }
-    _LUMEN_THEME_NAMES = {"night": "Noche", "day": "Día"}
+    _ARFEX_THEME_NAMES = {"night": "Noche", "day": "Día"}
 
-    def _get_lumen_palette(theme: str = "night") -> dict[str, str]:
+    def _get_arfex_palette(theme: str = "night") -> dict[str, str]:
         key = str(theme or "night").strip().lower()
-        return dict(_LUMEN_THEMES.get(key, _LUMEN_THEMES["night"]))
+        return dict(_ARFEX_THEMES.get(key, _ARFEX_THEMES["night"]))
 
-    def _is_lumen_dark(theme: str) -> bool:
+    def _is_arfex_dark(theme: str) -> bool:
         return str(theme or "night").strip().lower() != "day"
 
-    def _next_lumen_theme(theme: str) -> str:
-        return "day" if _is_lumen_dark(theme) else "night"
+    def _next_arfex_theme(theme: str) -> str:
+        return "day" if _is_arfex_dark(theme) else "night"
 
 try:
     from latex import compile_tex_file as _compile_tex_file
@@ -194,8 +194,8 @@ _LIGHT_SYNTAX: dict[str, str] = {
 }
 
 
-def _lumen_theme_label(theme: str) -> str:
-    return _LUMEN_THEME_NAMES.get(theme, theme.replace("_", " ").title())
+def _arfex_theme_label(theme: str) -> str:
+    return _ARFEX_THEME_NAMES.get(theme, theme.replace("_", " ").title())
 
 
 def _resolve_editor_theme(theme: bool | str) -> tuple[str, bool, dict[str, str]]:
@@ -208,13 +208,13 @@ def _resolve_editor_theme(theme: bool | str) -> tuple[str, bool, dict[str, str]]
             name = "night"
         elif raw == "light":
             name = "day"
-        elif raw in _LUMEN_THEMES:
+        elif raw in _ARFEX_THEMES:
             name = raw
         else:
             name = "night"
-        dark = _is_lumen_dark(name)
+        dark = _is_arfex_dark(name)
 
-    pal = _get_lumen_palette(name)
+    pal = _get_arfex_palette(name)
     syntax = dict(_DARK_SYNTAX if dark else _LIGHT_SYNTAX)
     if name not in ("night", "day", "sepia"):
         accent_fg = pal.get("accent_fg", pal.get("accent", syntax["heading"]))
@@ -227,18 +227,18 @@ def _resolve_editor_theme(theme: bool | str) -> tuple[str, bool, dict[str, str]]
 
 
 THEMES: dict[str, dict[str, str]] = {
-    "dark": _derive_editor_theme(_LUMEN_THEMES["night"], _DARK_SYNTAX),
-    "light": _derive_editor_theme(_LUMEN_THEMES["day"], _LIGHT_SYNTAX),
+    "dark": _derive_editor_theme(_ARFEX_THEMES["night"], _DARK_SYNTAX),
+    "light": _derive_editor_theme(_ARFEX_THEMES["day"], _LIGHT_SYNTAX),
 }
 
 # ---------------------------------------------------------------------------
-# Tipografías oficiales de Lumen (carga opcional desde assets/fonts o fonts/)
+# Tipografías oficiales de ArfeX (carga opcional desde assets/fonts o fonts/)
 # ---------------------------------------------------------------------------
 
 _FONTS_LOADED = False
 
 
-def _load_lumen_fonts() -> None:
+def _load_arfex_fonts() -> None:
     global _FONTS_LOADED
     if _FONTS_LOADED:
         return
@@ -253,10 +253,10 @@ def _load_lumen_fonts() -> None:
                     QFontDatabase.addApplicationFont(str(font_path))
                 except Exception:
                     import logging as _logging
-                    _logging.getLogger("lumen.editor").debug("No se pudo cargar fuente %s", font_path, exc_info=True)
+                    _logging.getLogger("arfex.editor").debug("No se pudo cargar fuente %s", font_path, exc_info=True)
 
 
-_ACTIVE_TEX_WORKERS: set = set()  # [lumen-hardening-4c]
+_ACTIVE_TEX_WORKERS: set = set()  # [arfex-hardening-4c]
 _TEX_QUIT_HOOK_INSTALLED = False
 
 
@@ -489,7 +489,7 @@ except ImportError:
 
 
 # ---------------------------------------------------------------------------
-# Estilos QSS unificados (estética plana editorial de Lumen)
+# Estilos QSS unificados (estética plana editorial de ArfeX)
 # ---------------------------------------------------------------------------
 
 def _build_editor_qss(
@@ -499,7 +499,7 @@ def _build_editor_qss(
     mono_font: str,
 ) -> str:
     return f"""
-        QWidget#lumenEditorRoot {{
+        QWidget#arfexEditorRoot {{
             background-color: {p['bg']};
             color: {p['fg']};
             font-family: "{ui_font}", sans-serif;
@@ -2410,7 +2410,7 @@ class FindReplaceBar(QWidget):
 
 
 # ---------------------------------------------------------------------------
-# Widget reutilizable para incrustar en Lumen (pestaña, panel o ventana)
+# Widget reutilizable para incrustar en ArfeX (pestaña, panel o ventana)
 # ---------------------------------------------------------------------------
 
 class TextEditorWidget(QWidget):
@@ -2428,8 +2428,8 @@ class TextEditorWidget(QWidget):
         theme: str | None = None,
     ):
         super().__init__(parent)
-        self.setObjectName("lumenEditorRoot")
-        _load_lumen_fonts()
+        self.setObjectName("arfexEditorRoot")
+        _load_arfex_fonts()
 
         self._theme_name, self._dark, _ = _resolve_editor_theme(
             theme if theme is not None else dark
@@ -2443,7 +2443,7 @@ class TextEditorWidget(QWidget):
         self._side_mode = "pdf"
         self._last_compile_engine = "auto"
         self._compile_worker: _TexCompileWorker | None = None
-        self._settings = QSettings("Lumen", "Editor")
+        self._settings = QSettings("ArfeX", "Editor")
 
         # Editor principal
         self.editor = CodeEditor(self, dark=self._dark, theme=self._theme_name)
@@ -2556,7 +2556,7 @@ class TextEditorWidget(QWidget):
         self.act_preview.setToolTip("Mostrar/ocultar vista previa Markdown (Ctrl+Shift+M)")
         self.addAction(self.act_preview)
 
-        _nxt_label = _lumen_theme_label(_next_lumen_theme(self._theme_name))
+        _nxt_label = _arfex_theme_label(_next_arfex_theme(self._theme_name))
         self.act_theme = QAction(_nxt_label, self)
         self.act_theme.setToolTip(f"Cambiar a tema {_nxt_label}")
 
@@ -2773,12 +2773,12 @@ class TextEditorWidget(QWidget):
             sc.setContext(ctx)
             sc.activated.connect(slot)
             sc.activatedAmbiguously.connect(
-                lambda s=sc: print(f"[Lumen Editor] Atajo ambiguo: {s.key().toString()}")
+                lambda s=sc: print(f"[ArfeX Editor] Atajo ambiguo: {s.key().toString()}")
             )
             self._shortcuts.append(sc)
 
     def _cycle_theme(self) -> None:
-        nxt = _next_lumen_theme(self._theme_name)
+        nxt = _next_arfex_theme(self._theme_name)
         self.set_theme(nxt)
         self.themeChanged.emit(self._theme_name)
 
@@ -2805,7 +2805,7 @@ class TextEditorWidget(QWidget):
             )
         )
 
-        nxt_label = _lumen_theme_label(_next_lumen_theme(theme_name))
+        nxt_label = _arfex_theme_label(_next_arfex_theme(theme_name))
         self.act_theme.setText(nxt_label)
         self.act_theme.setToolTip(f"Cambiar a tema {nxt_label}")
         if self.side_panel.isVisible() and self._side_mode == "md":
@@ -3158,7 +3158,7 @@ class TextEditorWidget(QWidget):
         name = self._current_path.name if self._current_path else "Sin título"
         resp = QMessageBox.warning(
             self,
-            "Lumen — Editor",
+            "ArfeX — Editor",
             f"Hay cambios sin guardar en «{name}».\n¿Deseas guardarlos?",
             QMessageBox.StandardButton.Save
             | QMessageBox.StandardButton.Discard
@@ -3201,12 +3201,12 @@ class TextEditorWidget(QWidget):
         if not self.maybe_save():
             return False
         if not target.is_file():
-            QMessageBox.warning(self, "Lumen — Editor", f"No se encontró el archivo:\n{target}")
+            QMessageBox.warning(self, "ArfeX — Editor", f"No se encontró el archivo:\n{target}")
             return False
         try:
             text, encoding, newline = read_text_file(target)
         except Exception as ex:
-            QMessageBox.warning(self, "Lumen — Editor", f"No se pudo leer el archivo:\n{ex}")
+            QMessageBox.warning(self, "ArfeX — Editor", f"No se pudo leer el archivo:\n{ex}")
             return False
 
         self._auto_compile_timer.stop()
@@ -3248,7 +3248,7 @@ class TextEditorWidget(QWidget):
                 newline=self._newline,
             )
         except Exception as ex:
-            QMessageBox.warning(self, "Lumen — Editor", f"No se pudo guardar:\n{ex}")
+            QMessageBox.warning(self, "ArfeX — Editor", f"No se pudo guardar:\n{ex}")
             return False
         self.editor.document().setModified(False)
         self._update_status()
@@ -3278,7 +3278,7 @@ class TextEditorWidget(QWidget):
                 newline=self._newline,
             )
         except Exception as ex:
-            QMessageBox.warning(self, "Lumen — Editor", f"No se pudo guardar:\n{ex}")
+            QMessageBox.warning(self, "ArfeX — Editor", f"No se pudo guardar:\n{ex}")
             return False
         self._current_path = target
         self._suggested_save_path = None
@@ -3363,7 +3363,7 @@ class EditorWindow(QMainWindow):
     def _sync_title(self) -> None:
         name = self.editor.current_path.name if self.editor.current_path else "Sin título"
         mark = "• " if self.editor.is_dirty else ""
-        self.setWindowTitle(f"{mark}{name} — Lumen Editor")
+        self.setWindowTitle(f"{mark}{name} — ArfeX Editor")
 
     def _setup_tour_help(self) -> None:
         from PySide6.QtCore import Qt as _Qt  # noqa: PLC0415
@@ -3441,7 +3441,7 @@ class EditorWindow(QMainWindow):
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Editor de texto ligero para Lumen")
+    parser = argparse.ArgumentParser(description="Editor de texto ligero para ArfeX")
     parser.add_argument("file", nargs="?", help="Archivo inicial a abrir")
     parser.add_argument("--light", action="store_true", help="Iniciar en tema claro")
     args = parser.parse_args(argv)

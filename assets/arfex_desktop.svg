@@ -3,10 +3,10 @@
      viewBox="0 0 1024 1024"
      width="1024" height="1024"
      role="img"
-     aria-labelledby="lumen-title"
-     aria-describedby="lumen-desc">
-  <title id="lumen-title">Lumen — Isotipo del cuervo</title>
-  <desc id="lumen-desc">Isotipo estilizado de un cuervo en tonos vino y crema.</desc>
+     aria-labelledby="arfex-title"
+     aria-describedby="arfex-desc">
+  <title id="arfex-title">ArfeX — Isotipo del cuervo</title>
+  <desc id="arfex-desc">Isotipo estilizado de un cuervo en tonos vino y crema.</desc>
 
   <!-- Sombra vino -->
   <g id="capa-sombra-vino" fill="#570F1B" stroke="#570F1B" stroke-width="2" stroke-linejoin="round">

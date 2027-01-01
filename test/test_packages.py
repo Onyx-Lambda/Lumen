@@ -71,7 +71,7 @@ def _create_sample_db(db_path: Path, pdf_a: Path, pdf_b: Path, pdf_c: Path) -> N
              "macro", "Resumir modelo", 0, "10.2307/1907242", "hicks1937", "1937", "Econometrica", ""),
             (str(pdf_c), "Novela Personal", "Autor X", 0.90, 13, 1700001000, 1699990200,
              "ocio", "", 0, "", "", "2020", "", ""),
-            ("lumen-ref://doi:10.1000/xyz", "Ref Virtual", "Autor V", 0, 12, 0, 1699990300,
+            ("arfex-ref://doi:10.1000/xyz", "Ref Virtual", "Autor V", 0, 12, 0, 1699990300,
              "macro", "", 0, "doi:10.1000/xyz", "autorv2025", "2025", "Journal", ""),
         ],
     )
@@ -81,7 +81,7 @@ def _create_sample_db(db_path: Path, pdf_a: Path, pdf_b: Path, pdf_c: Path) -> N
             (str(pdf_a), 2),
             (str(pdf_b), 3),
             (str(pdf_b), 4),
-            ("lumen-ref://doi:10.1000/xyz", 2),
+            ("arfex-ref://doi:10.1000/xyz", 2),
             (str(pdf_c), 4),
         ],
     )
@@ -119,7 +119,7 @@ class TestPackagesPhase1(unittest.TestCase):
             self.db_path, out,
             PackageExportOptions(package_type="collection", collection_id=2),
         )
-        self.assertEqual(report.output_path.suffix, ".lumenpkg")
+        self.assertEqual(report.output_path.suffix, ".arfexpkg")
         self.assertEqual(report.mode, "metadata-only")
         self.assertEqual(report.books_count, 3)
         self.assertEqual(report.collections_count, 2)
@@ -157,7 +157,7 @@ class TestPackagesPhase1(unittest.TestCase):
                 self.assertNotIn("Leer cap. 12", txt)
 
     def test_collection_with_files_skips_virtual_from_missing(self):
-        out = self.root / "semana3_full.lumenpkg"
+        out = self.root / "semana3_full.arfexpkg"
         report = export_package(
             self.db_path, out,
             PackageExportOptions(
@@ -170,7 +170,7 @@ class TestPackagesPhase1(unittest.TestCase):
         self.assertEqual(report.missing_files, [])
 
     def test_bibliography_forces_clean_metadata_only(self):
-        out = self.root / "bib_curso.lumenpkg"
+        out = self.root / "bib_curso.arfexpkg"
         report = export_package(
             self.db_path, out,
             PackageExportOptions(
@@ -221,7 +221,7 @@ class TestPackagesPhase2(unittest.TestCase):
 
     def test_inspect_and_import_metadata_into_empty_db_is_idempotent(self):
         pkg = export_package(
-            self.src_db, self.root / "semana3_meta.lumenpkg",
+            self.src_db, self.root / "semana3_meta.arfexpkg",
             PackageExportOptions(package_type="collection", collection_id=2),
         ).output_path
 
@@ -296,7 +296,7 @@ class TestPackagesPhase2(unittest.TestCase):
         conn.close()
 
         pkg_meta = export_package(
-            self.src_db, self.root / "semana3_v1.lumenpkg",
+            self.src_db, self.root / "semana3_v1.arfexpkg",
             PackageExportOptions(package_type="collection", collection_id=2),
         ).output_path
         import_package(pkg_meta, self.dst_db, PackageImportOptions(files_dir=self.files_dir))
@@ -315,7 +315,7 @@ class TestPackagesPhase2(unittest.TestCase):
         conn.close()
 
         pkg_full = export_package(
-            self.src_db, self.root / "semana3_v2.lumenpkg",
+            self.src_db, self.root / "semana3_v2.arfexpkg",
             PackageExportOptions(package_type="collection", collection_id=2, include_files=True),
         ).output_path
         prev = inspect_package(pkg_full, self.dst_db)
@@ -335,7 +335,7 @@ class TestPackagesPhase2(unittest.TestCase):
         conn.close()
 
     def test_rejects_zip_slip_and_bad_sha256(self):
-        slip_pkg = self.root / "slip.lumenpkg"
+        slip_pkg = self.root / "slip.arfexpkg"
         with zipfile.ZipFile(slip_pkg, "w") as zf:
             zf.writestr("manifest.json", json.dumps({
                 "format": PACKAGE_FORMAT, "format_version": PACKAGE_SCHEMA_VERSION,
@@ -351,7 +351,7 @@ class TestPackagesPhase2(unittest.TestCase):
         with self.assertRaises(PackageError):
             import_package(slip_pkg, self.dst_db, PackageImportOptions(files_dir=self.files_dir))
 
-        tampered_pkg = self.root / "tampered.lumenpkg"
+        tampered_pkg = self.root / "tampered.arfexpkg"
         with zipfile.ZipFile(tampered_pkg, "w") as zf:
             zf.writestr("manifest.json", json.dumps({
                 "format": PACKAGE_FORMAT, "format_version": PACKAGE_SCHEMA_VERSION,

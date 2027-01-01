@@ -1,13 +1,13 @@
 [Desktop Entry]
 Type=Application
-Name=Lumen
+Name=ArfeX
 GenericName=Lector de libros y documentos
 Comment=Lector de PDF, EPUB, MOBI, FB2, XPS, CBZ y TXT con anotaciones y OCR
-Exec=lumen %F
-Icon=lumen
+Exec=arfex %F
+Icon=arfex
 Terminal=false
 Categories=Office;Viewer;
 Keywords=pdf;epub;mobi;lector;libros;notas;ocr;latex;
-StartupWMClass=lumen
+StartupWMClass=arfex
 StartupNotify=true
 MimeType=application/pdf;application/epub+zip;application/x-mobipocket-ebook;application/x-fictionbook+xml;application/oxps;application/vnd.ms-xpsdocument;application/vnd.comicbook+zip;text/plain;

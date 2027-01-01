@@ -1,4 +1,4 @@
-"""Diálogo flotante para la paleta rápida de acciones (Ctrl+K) de Lumen."""
+"""Diálogo flotante para la paleta rápida de acciones (Ctrl+K) de ArfeX."""
 from __future__ import annotations
 
 from typing import Sequence

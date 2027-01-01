@@ -86,7 +86,7 @@ CAPABILITY_META: dict[str, dict[str, str]] = {
 
 MODE_LABELS: dict[str, str] = {
     "system": "Sistema / automático",
-    "managed": "Gestionado por Lumen",
+    "managed": "Gestionado por ArfeX",
     "disabled": "Deshabilitado",
 }
 
@@ -262,7 +262,7 @@ def should_show_first_run_wizard(
     if opened_cli_file:
         return False
     env_map = environ if environ is not None else os.environ
-    if env_map.get("LUMEN_SKIP_SETUP") == "1":
+    if env_map.get("ARFEX_SKIP_SETUP") == "1":
         return False
     return not env_manager.config_exists(config_path, data_dir=data_dir)
 
@@ -273,14 +273,14 @@ def _reset_latex_cache() -> None:
         _latex.reset_latex_engine_cache()
     except Exception:
         import logging as _logging
-        _logging.getLogger("lumen.env_dialog").debug("No se pudo limpiar caché LaTeX", exc_info=True)
+        _logging.getLogger("arfex.env_dialog").debug("No se pudo limpiar caché LaTeX", exc_info=True)
 
 
 def _clone_config(cfg: env_manager.EnvConfig) -> env_manager.EnvConfig:
     return env_manager.EnvConfig.from_dict(cfg.to_dict())
 
 
-_ACTIVE_PROBE_WORKERS: set = set()  # [lumen-hardening-4c]
+_ACTIVE_PROBE_WORKERS: set = set()  # [arfex-hardening-4c]
 _PROBE_QUIT_HOOK_INSTALLED = False
 
 
@@ -390,7 +390,7 @@ def _load_qt_classes() -> dict[str, Any]:
             root.setSpacing(10)
 
             notice = QLabel(
-                "Lumen no ejecuta comandos con sudo ni instaladores de sistema automáticamente. "
+                "ArfeX no ejecuta comandos con sudo ni instaladores de sistema automáticamente. "
                 "Revisa y copia los comandos que necesites en tu terminal."
             )
             notice.setWordWrap(True)
@@ -507,7 +507,7 @@ def _load_qt_classes() -> dict[str, Any]:
             self._worker: _EnvProbeWorker | None = None
             self.saved_config: env_manager.EnvConfig | None = None
 
-            self.setWindowTitle("Entorno y motores — Lumen")
+            self.setWindowTitle("Entorno y motores — ArfeX")
             self.resize(720, 560)
             self._build_ui()
             self._load_config_into_widgets(self._config)
@@ -841,7 +841,7 @@ def _load_qt_classes() -> dict[str, Any]:
             self._worker: _EnvProbeWorker | None = None
             self.saved_config: env_manager.EnvConfig | None = None
 
-            self.setWindowTitle("Configuración inicial — Lumen")
+            self.setWindowTitle("Configuración inicial — ArfeX")
             self.setMinimumWidth(520)
             self._build_ui()
             self._start_probe()
@@ -852,7 +852,7 @@ def _load_qt_classes() -> dict[str, Any]:
             root.setContentsMargins(18, 18, 18, 18)
             root.setSpacing(12)
 
-            title = QLabel("<b>Elige cómo usarás Lumen</b>")
+            title = QLabel("<b>Elige cómo usarás ArfeX</b>")
             title.setStyleSheet(f"color: {pal['text']};")
             root.addWidget(title)
 

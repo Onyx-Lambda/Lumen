@@ -1,4 +1,4 @@
-"""Sistema de tutorial guiado y guía buscable de botones para Lumen.
+"""Sistema de tutorial guiado y guía buscable de botones para ArfeX.
 
 - Módulo importable sin PySide6: toda la lógica de pasos, filtrado,
   estado persistente y geometría de posicionamiento es Python puro y
@@ -28,7 +28,7 @@ import tempfile
 from typing import Any, Callable, Iterable, Sequence
 import weakref
 
-_LOG = logging.getLogger("lumen.tour")
+_LOG = logging.getLogger("arfex.tour")
 _STATE_VERSION = 1
 
 __all__ = (
@@ -190,7 +190,7 @@ def save_tour_state(path: Path | str, state: TourState) -> None:
     p = Path(path)
     p.parent.mkdir(parents=True, exist_ok=True)
     payload = json.dumps(state.to_dict(), ensure_ascii=False, indent=2) + "\n"
-    fd, tmp_name = tempfile.mkstemp(prefix=".lumen_tour_", suffix=".json", dir=str(p.parent))
+    fd, tmp_name = tempfile.mkstemp(prefix=".arfex_tour_", suffix=".json", dir=str(p.parent))
     tmp_p = Path(tmp_name)
     try:
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
@@ -401,52 +401,52 @@ def _build_qt_overlay(
             self._target_rect: QRect | None = None
             self._target_missing = False
 
-            self.setObjectName("LumenTourOverlay")
+            self.setObjectName("ArfeXTourOverlay")
             self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, False)
             self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
             self.setGeometry(host.rect())
 
             self._card = QFrame(self)
-            self._card.setObjectName("LumenTourCard")
+            self._card.setObjectName("ArfeXTourCard")
             self._card.setFixedWidth(360)
             self._card.setStyleSheet(
-                f"#LumenTourCard {{"
+                f"#ArfeXTourCard {{"
                 f"  background-color: {pal['surface']};"
                 f"  color: {pal['text']};"
                 f"  border: 1px solid {pal['border']};"
                 f"  border-radius: 12px;"
                 f"  font-family: 'Plus Jakarta Sans', sans-serif;"
                 f"}}"
-                f"#LumenTourCard QLabel {{ color: {pal['text']}; background: transparent; }}"
-                f"#LumenTourCard QLabel#TourMeta {{ color: {pal['accent_fg']}; font-size: 11px; font-weight: 600; }}"
-                f"#LumenTourCard QLabel#TourTitle {{"
+                f"#ArfeXTourCard QLabel {{ color: {pal['text']}; background: transparent; }}"
+                f"#ArfeXTourCard QLabel#TourMeta {{ color: {pal['accent_fg']}; font-size: 11px; font-weight: 600; }}"
+                f"#ArfeXTourCard QLabel#TourTitle {{"
                 f"  color: {pal['text']}; font-family: 'Space Grotesk', 'Plus Jakarta Sans', sans-serif;"
                 f"  font-size: 15px; font-weight: 700;"
                 f"}}"
-                f"#LumenTourCard QLabel#TourShortcut {{ color: {pal['text_muted']}; font-size: 11px; }}"
-                f"#LumenTourCard QLabel#TourMissing {{ color: {pal['accent_fg']}; font-size: 11px; font-style: italic; }}"
-                f"#LumenTourCard QPushButton {{"
+                f"#ArfeXTourCard QLabel#TourShortcut {{ color: {pal['text_muted']}; font-size: 11px; }}"
+                f"#ArfeXTourCard QLabel#TourMissing {{ color: {pal['accent_fg']}; font-size: 11px; font-style: italic; }}"
+                f"#ArfeXTourCard QPushButton {{"
                 f"  background-color: {pal['bg']}; color: {pal['text']};"
                 f"  border: 1px solid {pal['border']}; border-radius: 6px;"
                 f"  padding: 5px 10px; font-size: 12px;"
                 f"  font-family: 'Plus Jakarta Sans', sans-serif;"
                 f"}}"
-                f"#LumenTourCard QPushButton:hover {{ background-color: {pal['surface_hover']}; }}"
-                f"#LumenTourCard QPushButton:disabled {{ color: {pal['text_muted']}; border-color: {pal['border']}; }}"
-                f"#LumenTourCard QPushButton#TourPrimary {{"
+                f"#ArfeXTourCard QPushButton:hover {{ background-color: {pal['surface_hover']}; }}"
+                f"#ArfeXTourCard QPushButton:disabled {{ color: {pal['text_muted']}; border-color: {pal['border']}; }}"
+                f"#ArfeXTourCard QPushButton#TourPrimary {{"
                 f"  background-color: {pal['accent']}; color: {pal['on_accent']};"
                 f"  border-color: {pal['accent']}; font-weight: 600;"
                 f"}}"
-                f"#LumenTourCard QPushButton#TourPrimary:hover {{"
+                f"#ArfeXTourCard QPushButton#TourPrimary:hover {{"
                 f"  background-color: {pal['accent_hover']}; border-color: {pal['accent_hover']};"
                 f"}}"
-                f"#LumenTourCard QPushButton#TourPrimary:pressed {{"
+                f"#ArfeXTourCard QPushButton#TourPrimary:pressed {{"
                 f"  background-color: {pal['accent_pressed']}; border-color: {pal['accent_pressed']};"
                 f"}}"
-                f"#LumenTourCard QPushButton#TourLink {{"
+                f"#ArfeXTourCard QPushButton#TourLink {{"
                 f"  background: transparent; border: none; color: {pal['text_muted']}; padding: 4px 6px;"
                 f"}}"
-                f"#LumenTourCard QPushButton#TourLink:hover {{ color: {pal['text']}; }}"
+                f"#ArfeXTourCard QPushButton#TourLink:hover {{ color: {pal['text']}; }}"
             )
 
             root = QVBoxLayout(self._card)
@@ -725,7 +725,7 @@ def show_button_guide(
     sections = ["Todas"] + sorted({s.section for s in all_steps})
 
     dlg = QDialog(parent)
-    dlg.setWindowTitle("Guía de botones — Lumen")
+    dlg.setWindowTitle("Guía de botones — ArfeX")
     dlg.resize(740, 480)
 
     layout = QVBoxLayout(dlg)

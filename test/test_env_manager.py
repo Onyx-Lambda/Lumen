@@ -255,7 +255,7 @@ class TestResolutionPriority(unittest.TestCase):
                     cfg,
                     data_dir=data_dir,
                     sys_platform="linux",
-                    current_python="/opt/Lumen/Lumen",
+                    current_python="/opt/ArfeX/ArfeX",
                     which=lambda c: "/usr/bin/python3" if c == "python3" else None,
                 ),
                 "/usr/bin/python3",

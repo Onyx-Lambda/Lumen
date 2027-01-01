@@ -1,4 +1,4 @@
-"""Diálogos y helper de extracción para convertir texto/PDF a LaTeX en Lumen."""
+"""Diálogos y helper de extracción para convertir texto/PDF a LaTeX en ArfeX."""
 from __future__ import annotations
 
 from collections.abc import Callable

@@ -13,8 +13,8 @@ import threading
 from collections import OrderedDict
 from pathlib import Path
 
-import env_manager  # [lumen-env-phase2]
-from lumen_core import split_math
+import env_manager  # [arfex-env-phase2]
+from arfex_core import split_math
 from theme import THEMES
 
 
@@ -99,7 +99,7 @@ def _render_latex_via_engine(expr: str, display: bool, engine: str, fg_color: st
         "\\end{document}\n"
     )
     try:
-        with tempfile.TemporaryDirectory(prefix="lumen_tex_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="arfex_tex_") as tmp:
             workdir = Path(tmp)
             texfile = workdir / "formula.tex"
             texfile.write_text(tex_src, encoding="utf-8")
@@ -237,7 +237,7 @@ def _run_tex_cmd(
         if sys.platform == "win32" else {}
     )
     deadline = _time.monotonic() + timeout
-    with tempfile.TemporaryFile(mode="w+b") as out_f:  # [lumen-hardening-4b]
+    with tempfile.TemporaryFile(mode="w+b") as out_f:  # [arfex-hardening-4b]
         try:
             proc = subprocess.Popen(
                 cmd,
@@ -319,7 +319,7 @@ def compile_tex_file(
     engine_path = resolve_tex_engine(preferred_engine)
     if not engine_path:
         if cfg.latex.mode == "disabled":
-            msg = "LaTeX está deshabilitado en la configuración de Lumen (env_config.json)."
+            msg = "LaTeX está deshabilitado en la configuración de ArfeX (env_config.json)."
         elif preferred_engine and preferred_engine != "auto":
             msg = f"No se encontró el motor LaTeX «{preferred_engine}» en la ruta configurada ni en PATH."
         else:
@@ -417,7 +417,7 @@ def compile_tex_file(
     run_tex = src
     if _needs_safe_tex_name(src.name):
         for _ in range(16):
-            cand = f"_lumen_tmp_{_secrets.token_hex(4)}"
+            cand = f"_arfex_tmp_{_secrets.token_hex(4)}"
             if not any(workdir.glob(f"{cand}.*")):
                 stage_stem = cand
                 break

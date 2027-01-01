@@ -1,33 +1,33 @@
-# Lumen
+# ArfeX
 
 **Menos pestañas abiertas, más foco.**
 
 Estudio personal de escritorio para Linux y Windows: biblioteca local, lector con notas y fórmulas, proyectos LaTeX/BibTeX, IDE cuantitativo en Python y macros TikZ para economía.
 
-- **Sitio web:** <https://onyx-lambda.github.io/Lumen/>
-- **Última versión:** [v0.2.7 en GitHub Releases](https://github.com/Onyx-Lambda/Lumen/releases/latest) (Linux `.tar.gz` y Windows `.zip`, con su archivo `.sha256`)
+- **Sitio web:** <https://onyx-lambda.github.io/ArfeX/>
+- **Última versión:** [v0.2.9 en GitHub Releases](https://github.com/Onyx-Lambda/ArfeX/releases/latest) (Linux `.tar.gz` y Windows `.zip`, con su archivo `.sha256`)
 - **Contacto:** [onyxlambda@proton.me](mailto:onyxlambda@proton.me)
 - **Licencia:** [GNU AGPL-3.0](LICENSE) · Copyright © 2026 Onyx Lambda
 
 <p align="center">
-  <img src="ss/menu_principal.png" alt="Ventana principal de Lumen con la biblioteca de documentos" width="900">
+  <img src="ss/menu_principal.png" alt="Ventana principal de ArfeX con la biblioteca de documentos" width="900">
 </p>
 
 ---
 
 ## Qué es
 
-Lumen es una aplicación de escritorio de código abierto (Python, PySide6, PyMuPDF, SymPy y Matplotlib) para **leer, organizar y estudiar libros y documentos académicos en tu propio equipo**. Todo permanece en local: sin cuentas, sin nube obligatoria, sin anuncios y sin funciones bloqueadas. Funciona en **Linux y Windows**; los binarios se compilan automáticamente con GitHub Actions.
+ArfeX es una aplicación de escritorio de código abierto (Python, PySide6, PyMuPDF, SymPy y Matplotlib) para **leer, organizar y estudiar libros y documentos académicos en tu propio equipo**. Todo permanece en local: sin cuentas, sin nube obligatoria, sin anuncios y sin funciones bloqueadas. Funciona en **Linux y Windows**; los binarios se compilan automáticamente con GitHub Actions.
 
 ## Galería
 
 | Lector | Editor |
 |---|---|
-| ![Lector de documentos de Lumen](ss/lector.png) | ![Editor LaTeX y Markdown de Lumen](ss/editor.png) |
+| ![Lector de documentos de ArfeX](ss/lector.png) | ![Editor LaTeX y Markdown de ArfeX](ss/editor.png) |
 
 | Modo presentación | Menú de la barra lateral |
 |---|---|
-| ![Modo presentación de Lumen](ss/presentacion.png) | ![Menú de la barra lateral de Lumen](ss/menu_barra_lateral.png) |
+| ![Modo presentación de ArfeX](ss/presentacion.png) | ![Menú de la barra lateral de ArfeX](ss/menu_barra_lateral.png) |
 
 <details>
 <summary>Más capturas</summary>
@@ -52,8 +52,8 @@ Lumen es una aplicación de escritorio de código abierto (Python, PySide6, PyMu
 **Biblioteca local (SQLite)**
 - Categorías y subcarpetas, materias, semestres, etiquetas, tareas y **pendientes proactivos** con fecha límite (vista dedicada, orden por vencimiento y banner descartable), arrastrar y soltar y detección de duplicados.
 - **Paleta rápida (`Ctrl+K`)** para buscar libros y lanzar acciones, navegación, filtros, temas y exportaciones (insensible a acentos).
-- Búsqueda global indexada con **FTS5** en paralelo (configurable con `LUMEN_INDEX_WORKERS`, rango `1–16`), **sincronización incremental** de carpetas vigiladas, **diagnóstico de salud de PDFs** y **OCR** con Tesseract para PDFs escaneados.
-- **Respaldo local y paquetes portables `.lumenpkg`** en segundo plano (colecciones o biblioteca completa, deduplicación por `SHA-256` y exportación opcional a `.bib`/`.csv`).
+- Búsqueda global indexada con **FTS5** en paralelo (configurable con `ARFEX_INDEX_WORKERS`, rango `1–16`), **sincronización incremental** de carpetas vigiladas, **diagnóstico de salud de PDFs** y **OCR** con Tesseract para PDFs escaneados.
+- **Respaldo local y paquetes portables `.arfexpkg`** en segundo plano (colecciones o biblioteca completa, deduplicación por `SHA-256` y exportación opcional a `.bib`/`.csv`).
 
 **Metadatos y citas**
 - Detección de ISBN/DOI, consulta en CrossRef, Google Books y OpenLibrary, portadas manuales y generación/exportación **BibTeX (`.bib`)**.
@@ -70,7 +70,7 @@ Lumen es una aplicación de escritorio de código abierto (Python, PySide6, PyMu
 
 **Cómputo cuantitativo**
 - **IDE cuantitativo en Python** con SymPy y Matplotlib.
-- **11 macros TikZ / PGFPlots para economía**: 2D, 3D y **Caja de Edgeworth + FPP**, con vista previa en Matplotlib y código TikZ autocontenido alineado con la paleta oficial de Lumen.
+- **11 macros TikZ / PGFPlots para economía**: 2D, 3D y **Caja de Edgeworth + FPP**, con vista previa en Matplotlib y código TikZ autocontenido alineado con la paleta oficial de ArfeX.
 
 ---
 
@@ -78,22 +78,22 @@ Lumen es una aplicación de escritorio de código abierto (Python, PySide6, PyMu
 
 ### Descarga
 
-1. Abre la [última release](https://github.com/Onyx-Lambda/Lumen/releases/latest) (v0.2.7).
+1. Abre la [última release](https://github.com/Onyx-Lambda/ArfeX/releases/latest) (v0.2.9).
 2. Descarga el paquete de tu sistema **y su archivo `.sha256`**:
-   - **Linux:** `Lumen-<versión>-linux-x86_64.tar.gz`
-   - **Windows:** `Lumen-<versión>-windows-x86_64.zip`
+   - **Linux:** `ArfeX-<versión>-linux-x86_64.tar.gz`
+   - **Windows:** `ArfeX-<versión>-windows-x86_64.zip`
 3. Verifica la integridad antes de ejecutarlo:
 
    ```bash
    # Linux
-   sha256sum -c Lumen-<versión>-linux-x86_64.tar.gz.sha256
+   sha256sum -c ArfeX-<versión>-linux-x86_64.tar.gz.sha256
    ```
    ```powershell
    # Windows (PowerShell): compara el resultado con el contenido del archivo .sha256
-   Get-FileHash .\Lumen-<versión>-windows-x86_64.zip -Algorithm SHA256
+   Get-FileHash .\ArfeX-<versión>-windows-x86_64.zip -Algorithm SHA256
    ```
 4. **Linux:** descomprime el `.tar.gz` y ejecuta el binario incluido.
-   **Windows:** descomprime el **`.zip` completo** y abre `Lumen.exe` desde esa carpeta. Si lo compartes con alguien, comparte el `.zip` completo, **no solo el `.exe` suelto**.
+   **Windows:** descomprime el **`.zip` completo** y abre `ArfeX.exe` desde esa carpeta. Si lo compartes con alguien, comparte el `.zip` completo, **no solo el `.exe` suelto**.
 
 Tus datos (biblioteca SQLite, anotaciones y ajustes) se quedan en tu equipo.
 
@@ -113,7 +113,7 @@ La ventana incluye casillas de selección, avisos de red y UAC, barra de progres
 **Notas de Windows**
 - Sin `winget` (*Instalador de aplicación* de Microsoft Store), TinyTeX y `uv` se instalan igualmente; **R y Tesseract requieren** ese instalador o una instalación manual.
 - R y Tesseract pueden pedir confirmación de administrador (UAC). Si Tesseract está en `C:\Program Files\Tesseract-OCR`, escribir idiomas (`.traineddata`) en `tessdata` también puede requerir permisos de administrador; el asistente avisa.
-- Tras instalar R puede ser necesario **reiniciar Lumen** para que tome el `PATH` actualizado.
+- Tras instalar R puede ser necesario **reiniciar ArfeX** para que tome el `PATH` actualizado.
 
 ### Dependencias opcionales
 
@@ -124,8 +124,8 @@ La lectura, la biblioteca, las anotaciones y la presentación funcionan sin nada
 ## Para desarrolladores: ejecutar desde el código fuente
 
 ```bash
-git clone https://github.com/Onyx-Lambda/Lumen.git
-cd Lumen
+git clone https://github.com/Onyx-Lambda/ArfeX.git
+cd ArfeX
 ```
 
 ```bash
@@ -167,7 +167,7 @@ python3 -m pytest -q test/test_econ_tikz.py   # 16 pruebas (macros TikZ)
 
 ## Contribuir
 
-- **Reportar un fallo o proponer una mejora:** abre un [Issue](https://github.com/Onyx-Lambda/Lumen/issues) indicando tu sistema (Linux o Windows), la versión y cómo reproducirlo.
+- **Reportar un fallo o proponer una mejora:** abre un [Issue](https://github.com/Onyx-Lambda/ArfeX/issues) indicando tu sistema (Linux o Windows), la versión y cómo reproducirlo.
 - **Enviar un Pull Request:** crea una rama descriptiva (`feat/mi-mejora`, `fix/visor-pdf`), ejecuta las pruebas y explica qué resuelve y cómo probarlo.
 - **Versiones y cambios:** el proyecto sigue [SemVer 2.0.0](VERSIONING.md) y registra los cambios en [`CHANGELOG.md`](CHANGELOG.md) (formato *Keep a Changelog*).
 - **Importante:** no modifiques las direcciones de donación de este archivo ni de la web en un PR sin avisar; se revisan manualmente.
@@ -177,7 +177,7 @@ python3 -m pytest -q test/test_econ_tikz.py   # 16 pruebas (macros TikZ)
 
 ## Apoyar el proyecto (opcional)
 
-Lumen es **gratuito, de código abierto, sin anuncios y sin funciones bloqueadas**; no necesitas donar para usarlo. Hoy se mantiene de forma individual y seguirá mejorando aunque no haya ingresos. Donar es voluntario y **no garantiza soporte inmediato ni plazos fijos**. Si en el futuro se suman colaboradores constantes, acordaremos de forma transparente cómo administrar o repartir cualquier apoyo recibido.
+ArfeX es **gratuito, de código abierto, sin anuncios y sin funciones bloqueadas**; no necesitas donar para usarlo. Hoy se mantiene de forma individual y seguirá mejorando aunque no haya ingresos. Donar es voluntario y **no garantiza soporte inmediato ni plazos fijos**. Si en el futuro se suman colaboradores constantes, acordaremos de forma transparente cómo administrar o repartir cualquier apoyo recibido.
 
 | Moneda | Red | Dirección |
 |---|---|---|
@@ -187,13 +187,13 @@ Lumen es **gratuito, de código abierto, sin anuncios y sin funciones bloqueadas
 
 > **Verifica la red antes de enviar.** SOL y USDT comparten la misma dirección de Solana. **No envíes USDT por Tron ni por Ethereum** a esa dirección: los fondos se perderían.
 
-Compara siempre la dirección con la del [sitio web](https://onyx-lambda.github.io/Lumen/#donaciones). Lumen nunca te pedirá frases semilla ni llaves privadas.
+Compara siempre la dirección con la del [sitio web](https://onyx-lambda.github.io/ArfeX/#donaciones). ArfeX nunca te pedirá frases semilla ni llaves privadas.
 
 ---
 
 ## Licencia y terceros
 
-Lumen se distribuye bajo la **[GNU Affero General Public License v3.0](LICENSE)** (AGPL-3.0), elegida por compatibilidad con **PyMuPDF** (doble licencia AGPL-3.0 / comercial). Si distribuyes binarios, debes poner a disposición de sus destinatarios el código fuente correspondiente.
+ArfeX se distribuye bajo la **[GNU Affero General Public License v3.0](LICENSE)** (AGPL-3.0), elegida por compatibilidad con **PyMuPDF** (doble licencia AGPL-3.0 / comercial). Si distribuyes binarios, debes poner a disposición de sus destinatarios el código fuente correspondiente.
 
 - **PyMuPDF:** AGPL-3.0 o licencia comercial.
 - **PySide6:** LGPLv3, enlazado dinámicamente.
@@ -206,9 +206,9 @@ El resto de dependencias conservan sus licencias originales.
 
 ## Aviso de migración
 
-Este repositorio se trasladó desde `Arturo-Trejo/Lumen` a `Onyx-Lambda/Lumen` **con el historial reescrito**. Si tienes un clon anterior, lo más seguro es volver a clonar. Si prefieres conservarlo, actualiza el remoto y revisa que no queden ramas antiguas:
+Este repositorio se trasladó desde `Arturo-Trejo/Lumen` a `Onyx-Lambda/Lumen` **con el historial reescrito** y posteriormente pasó a llamarse **`Onyx-Lambda/ArfeX`**. Si tienes un clon anterior, lo más seguro es volver a clonar. Si prefieres conservarlo, actualiza el remoto y revisa que no queden ramas antiguas:
 
 ```bash
-git remote set-url origin https://github.com/Onyx-Lambda/Lumen.git
+git remote set-url origin https://github.com/Onyx-Lambda/ArfeX.git
 git fetch origin
 ```

@@ -83,7 +83,7 @@ class _TexCompileWorker(QThread):
                 return
 
             doc = etm.wrap_standalone(self._source, engine=self._engine)
-            with tempfile.TemporaryDirectory(prefix="lumen_tikz_") as tmp:
+            with tempfile.TemporaryDirectory(prefix="arfex_tikz_") as tmp:
                 tex_path = Path(tmp) / "preview.tex"
                 tex_path.write_text(doc, encoding="utf-8")
                 cmd = etm.build_tex_command(self._engine, str(tex_path), tmp, to_xdv=use_svg)
@@ -166,13 +166,13 @@ _EDGEWORTH_FPP_IDS = frozenset({
     "edgeworth_fpp_2d",
 })
 
-_LUMEN_THEME_LABELS: tuple[tuple[str, str], ...] = (
+_ARFEX_THEME_LABELS: tuple[tuple[str, str], ...] = (
     ("claro", "Claro (papel blanco)"),
     ("sepia", "Sepia (papel cálido)"),
     ("noche", "Noche (fondo oscuro)"),
 )
 
-_LUMEN_TOKEN_LABELS: tuple[tuple[str, str], ...] = (
+_ARFEX_TOKEN_LABELS: tuple[tuple[str, str], ...] = (
     ("sector_x", "Sector X"),
     ("sector_y", "Sector Y"),
     ("contract", "Curva contrato"),
@@ -218,11 +218,11 @@ def _contrast_fg(hex_color: str) -> str:
     return "#111214" if luma >= 145 else "#F4F1EA"
 
 
-def _detect_lumen_theme_from_app() -> str:
+def _detect_arfex_theme_from_app() -> str:
     app = QApplication.instance()
     if app is None:
         return "claro"
-    raw = app.property("lumen_theme")
+    raw = app.property("arfex_theme")
     if isinstance(raw, str):
         key = raw.strip().lower()
         if key in ("night", "noche"):
@@ -257,8 +257,8 @@ class TikzEconomyPanel(QWidget):
 
     def __init__(self, parent: QWidget | None = None, *, cache_dir: Path | None = None) -> None:
         super().__init__(parent)
-        self.setWindowTitle("Lumen — Macros TikZ de Economía")
-        self._cache_dir = cache_dir or (Path(tempfile.gettempdir()) / "lumen_tikz_cache")
+        self.setWindowTitle("ArfeX — Macros TikZ de Economía")
+        self._cache_dir = cache_dir or (Path(tempfile.gettempdir()) / "arfex_tikz_cache")
         self._param_widgets: dict[str, QWidget] = {}
         self._param_labels: dict[str, QLabel] = {}
         self._extra_var_rows: list[_ExtraVarRow] = []
@@ -267,10 +267,10 @@ class TikzEconomyPanel(QWidget):
         self._last_code: str = ""
         self._loading_preset = False
         self._ask_suppression = False
-        self._lumen_color_overrides: dict[str, str] = {}
-        self._lumen_swatch_btns: dict[str, QPushButton] = {}
-        self._lumen_theme_combo: QComboBox | None = None
-        self._lumen_box: QGroupBox | None = None
+        self._arfex_color_overrides: dict[str, str] = {}
+        self._arfex_swatch_btns: dict[str, QPushButton] = {}
+        self._arfex_theme_combo: QComboBox | None = None
+        self._arfex_box: QGroupBox | None = None
         self._extra_box: QGroupBox | None = None
 
         self._refresh_timer = QTimer(self)
@@ -422,35 +422,35 @@ class TikzEconomyPanel(QWidget):
         self._params_form.setSpacing(6)
         left_layout.addWidget(self._params_box)
 
-        self._lumen_box = QGroupBox("Paleta Lumen (editable)")
-        l_vbox = QVBoxLayout(self._lumen_box)
+        self._arfex_box = QGroupBox("Paleta ArfeX (editable)")
+        l_vbox = QVBoxLayout(self._arfex_box)
         l_vbox.setContentsMargins(8, 8, 8, 8)
         l_vbox.setSpacing(6)
 
         l_grid = QGridLayout()
         l_grid.setSpacing(4)
-        for idx, (tok, tok_label) in enumerate(_LUMEN_TOKEN_LABELS):
+        for idx, (tok, tok_label) in enumerate(_ARFEX_TOKEN_LABELS):
             btn = QPushButton(tok_label)
             btn.setCursor(Qt.CursorShape.PointingHandCursor)
             btn.setToolTip(f"Cambiar color «{tok_label}» ({tok})")
-            btn.clicked.connect(lambda _checked=False, t=tok: self._pick_lumen_color(t))
-            self._lumen_swatch_btns[tok] = btn
+            btn.clicked.connect(lambda _checked=False, t=tok: self._pick_arfex_color(t))
+            self._arfex_swatch_btns[tok] = btn
             l_grid.addWidget(btn, idx // 2, idx % 2)
         l_vbox.addLayout(l_grid)
 
         l_actions = QHBoxLayout()
         l_actions.setSpacing(4)
-        btn_sync = QPushButton("Usar tema de Lumen")
+        btn_sync = QPushButton("Usar tema de ArfeX")
         btn_sync.setToolTip("Sincroniza con el tema claro/sepia/noche actual de la app.")
-        btn_sync.clicked.connect(self._sync_lumen_theme_from_app)
+        btn_sync.clicked.connect(self._sync_arfex_theme_from_app)
         btn_reset = QPushButton("Restablecer")
         btn_reset.setToolTip("Vuelve a los colores por defecto del tema elegido.")
-        btn_reset.clicked.connect(self._reset_lumen_colors)
+        btn_reset.clicked.connect(self._reset_arfex_colors)
         l_actions.addWidget(btn_sync, 1)
         l_actions.addWidget(btn_reset)
         l_vbox.addLayout(l_actions)
-        self._lumen_box.setVisible(False)
-        left_layout.addWidget(self._lumen_box)
+        self._arfex_box.setVisible(False)
+        left_layout.addWidget(self._arfex_box)
 
         self._extra_box = QGroupBox("+ Término extra (no homogéneo) y variables adicionales")
         ex_layout = QVBoxLayout(self._extra_box)
@@ -659,58 +659,58 @@ class TikzEconomyPanel(QWidget):
     def _is_edgeworth_macro(self, macro_id: str | None) -> bool:
         return bool(macro_id in _EDGEWORTH_FPP_IDS)
 
-    def _current_lumen_theme(self) -> str:
-        if self._lumen_theme_combo is not None:
-            val = self._lumen_theme_combo.currentData()
-            if isinstance(val, str) and val in etm.LUMEN_THEMES:
+    def _current_arfex_theme(self) -> str:
+        if self._arfex_theme_combo is not None:
+            val = self._arfex_theme_combo.currentData()
+            if isinstance(val, str) and val in etm.ARFEX_THEMES:
                 return val
         return "claro"
 
-    def _on_lumen_theme_changed(self) -> None:
-        self._refresh_lumen_swatches()
+    def _on_arfex_theme_changed(self) -> None:
+        self._refresh_arfex_swatches()
         self._schedule_refresh()
 
-    def _sync_lumen_theme_from_app(self) -> None:
-        target = _detect_lumen_theme_from_app()
-        self._lumen_color_overrides.clear()
-        if self._lumen_theme_combo is not None:
-            idx = self._lumen_theme_combo.findData(target)
+    def _sync_arfex_theme_from_app(self) -> None:
+        target = _detect_arfex_theme_from_app()
+        self._arfex_color_overrides.clear()
+        if self._arfex_theme_combo is not None:
+            idx = self._arfex_theme_combo.findData(target)
             if idx >= 0:
-                if self._lumen_theme_combo.currentIndex() == idx:
-                    self._refresh_lumen_swatches()
+                if self._arfex_theme_combo.currentIndex() == idx:
+                    self._refresh_arfex_swatches()
                     self._schedule_refresh()
                 else:
-                    self._lumen_theme_combo.setCurrentIndex(idx)
+                    self._arfex_theme_combo.setCurrentIndex(idx)
                 return
-        self._refresh_lumen_swatches()
+        self._refresh_arfex_swatches()
         self._schedule_refresh()
 
-    def _pick_lumen_color(self, token: str) -> None:
-        pal = etm.get_lumen_palette(self._current_lumen_theme(), self._lumen_color_overrides)
+    def _pick_arfex_color(self, token: str) -> None:
+        pal = etm.get_arfex_palette(self._current_arfex_theme(), self._arfex_color_overrides)
         initial = QColor(pal.get(token, "#6E1423"))
-        chosen = QColorDialog.getColor(initial, self, f"Color Lumen: {token}")
+        chosen = QColorDialog.getColor(initial, self, f"Color ArfeX: {token}")
         if not chosen.isValid():
             return
-        self._lumen_color_overrides[token] = chosen.name().upper()
-        self._refresh_lumen_swatches()
+        self._arfex_color_overrides[token] = chosen.name().upper()
+        self._refresh_arfex_swatches()
         self._schedule_refresh()
 
-    def _reset_lumen_colors(self) -> None:
-        self._lumen_color_overrides.clear()
-        self._refresh_lumen_swatches()
+    def _reset_arfex_colors(self) -> None:
+        self._arfex_color_overrides.clear()
+        self._refresh_arfex_swatches()
         self._schedule_refresh()
 
-    def _refresh_lumen_swatches(self) -> None:
-        if not self._lumen_swatch_btns:
+    def _refresh_arfex_swatches(self) -> None:
+        if not self._arfex_swatch_btns:
             return
-        pal = etm.get_lumen_palette(self._current_lumen_theme(), self._lumen_color_overrides)
-        for tok, tok_label in _LUMEN_TOKEN_LABELS:
-            btn = self._lumen_swatch_btns.get(tok)
+        pal = etm.get_arfex_palette(self._current_arfex_theme(), self._arfex_color_overrides)
+        for tok, tok_label in _ARFEX_TOKEN_LABELS:
+            btn = self._arfex_swatch_btns.get(tok)
             if btn is None:
                 continue
             hex_c = pal.get(tok, "#888888")
             fg = _contrast_fg(hex_c)
-            mark = " *" if tok in self._lumen_color_overrides else ""
+            mark = " *" if tok in self._arfex_color_overrides else ""
             btn.setText(f"{tok_label}{mark}")
             btn.setToolTip(f"{tok_label} ({tok}): {hex_c}")
             btn.setStyleSheet(
@@ -720,13 +720,13 @@ class TikzEconomyPanel(QWidget):
             )
 
     def _rebuild_macro_form(self) -> None:
-        prev_theme = self._current_lumen_theme() if self._lumen_theme_combo is not None else None
+        prev_theme = self._current_arfex_theme() if self._arfex_theme_combo is not None else None
 
         while self._params_form.rowCount() > 0:
             self._params_form.removeRow(0)
         self._param_widgets.clear()
         self._param_labels.clear()
-        self._lumen_theme_combo = None
+        self._arfex_theme_combo = None
 
         macro = etm.MACROS_BY_ID[self._macro_combo.currentData()]
         is_ef = self._is_edgeworth_macro(macro.macro_id)
@@ -736,14 +736,14 @@ class TikzEconomyPanel(QWidget):
             lbl = QLabel(etm.format_param_label(pr.label, notation) + ":")
             if is_ef and pr.key == "theme":
                 combo = QComboBox()
-                for t_key, t_label in _LUMEN_THEME_LABELS:
-                    if t_key in etm.LUMEN_THEMES:
+                for t_key, t_label in _ARFEX_THEME_LABELS:
+                    if t_key in etm.ARFEX_THEMES:
                         combo.addItem(t_label, t_key)
                 wanted = prev_theme or str(pr.default)
                 idx = combo.findData(wanted)
                 combo.setCurrentIndex(idx if idx >= 0 else 0)
-                combo.currentIndexChanged.connect(self._on_lumen_theme_changed)
-                self._lumen_theme_combo = combo
+                combo.currentIndexChanged.connect(self._on_arfex_theme_changed)
+                self._arfex_theme_combo = combo
                 w: QWidget = combo
             elif pr.kind == "float":
                 w = QDoubleSpinBox()
@@ -769,13 +769,13 @@ class TikzEconomyPanel(QWidget):
             self._param_labels[pr.key] = lbl
             self._params_form.addRow(lbl, w)
 
-        if self._lumen_box is not None:
-            self._lumen_box.setVisible(is_ef)
+        if self._arfex_box is not None:
+            self._arfex_box.setVisible(is_ef)
         if self._extra_box is not None:
             self._extra_box.setVisible(not is_ef)
         self._chk_derivs_in_plot.setVisible(not is_ef)
         if is_ef:
-            self._refresh_lumen_swatches()
+            self._refresh_arfex_swatches()
 
         self._update_dynamic_labels()
 
@@ -857,8 +857,8 @@ class TikzEconomyPanel(QWidget):
                 params[key] = str(w.currentData())
             elif isinstance(w, QLineEdit):
                 params[key] = w.text().strip()
-        if is_ef and self._lumen_color_overrides:
-            params["lumen_colors"] = dict(self._lumen_color_overrides)
+        if is_ef and self._arfex_color_overrides:
+            params["arfex_colors"] = dict(self._arfex_color_overrides)
         return params
 
     def _schedule_refresh(self) -> None:
@@ -896,7 +896,7 @@ class TikzEconomyPanel(QWidget):
                 )
                 eff_pct = 100.0 * ed["efficiency"]
                 _win = self.window()
-                _is_dark = bool(_win._dark) if (_win is not None and hasattr(_win, "_dark")) else (_detect_lumen_theme_from_app() == "noche")
+                _is_dark = bool(_win._dark) if (_win is not None and hasattr(_win, "_dark")) else (_detect_arfex_theme_from_app() == "noche")
                 if ed["is_efficient"]:
                     self._homog_badge.setText(f"Pareto-eficiente · {eff_pct:.1f}%")
                     self._homog_badge.setStyleSheet(_tikz_badge_style(_is_dark, True))
@@ -925,7 +925,7 @@ class TikzEconomyPanel(QWidget):
             self._homog_badge.setText(info["homogeneity_label"])
             self._homog_badge.setToolTip("")
             _win = self.window()
-            _is_dark = bool(_win._dark) if (_win is not None and hasattr(_win, "_dark")) else (_detect_lumen_theme_from_app() == "noche")
+            _is_dark = bool(_win._dark) if (_win is not None and hasattr(_win, "_dark")) else (_detect_arfex_theme_from_app() == "noche")
             self._homog_badge.setStyleSheet(_tikz_badge_style(_is_dark, bool(info["is_homogeneous"])))
 
             if self._chk_include_derivs.isChecked():
@@ -1151,9 +1151,9 @@ class TikzEconomyPanel(QWidget):
         _tname = (
             ("noche" if _win._dark else "claro")
             if (_win is not None and hasattr(_win, "_dark"))
-            else _detect_lumen_theme_from_app()
+            else _detect_arfex_theme_from_app()
         )
-        _pal = etm.get_lumen_palette(_tname)
+        _pal = etm.get_arfex_palette(_tname)
         _is_dark = _tname == "noche"
         from matplotlib.colors import LinearSegmentedColormap
         self._mpl_fig.set_facecolor(_pal["bg"])
@@ -1162,7 +1162,7 @@ class TikzEconomyPanel(QWidget):
             import numpy as np
             X, Y = np.meshgrid(data["xs"], data["ys"])
             _surf_cmap = LinearSegmentedColormap.from_list(
-                "lumen_surface",
+                "arfex_surface",
                 ["#181A1D", "#6E1423", "#D06073", "#F4F1EA"]
                 if _is_dark
                 else ["#2E3238", "#6E1423", "#A65E46", "#D9A441"],
@@ -1180,7 +1180,7 @@ class TikzEconomyPanel(QWidget):
             ax = self._mpl_fig.add_subplot(111)
             ax.set_facecolor(_pal["surface"])
             _cont_cmap = LinearSegmentedColormap.from_list(
-                "lumen_contour",
+                "arfex_contour",
                 [_pal["sector_x"], _pal["contract"], _pal["lens"]],
             )
             cs = ax.contour(data["xs"], data["ys"], data["Z"], levels=8, cmap=_cont_cmap)

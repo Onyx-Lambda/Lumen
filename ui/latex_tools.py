@@ -9,10 +9,10 @@ import re
 try:
     from paths import DATA
 except Exception:
-    DATA = Path.home() / ".local" / "share" / "lumen"
+    DATA = Path.home() / ".local" / "share" / "arfex"
 
 try:
-    from lumen_core import parse_bibtex_entries
+    from arfex_core import parse_bibtex_entries
 except Exception:
     parse_bibtex_entries = None
 
@@ -39,7 +39,7 @@ class MacroItem:
 
 
 # ---------------------------------------------------------------------------
-# Snippets por defecto (~/.local/share/lumen/snippets.json)
+# Snippets por defecto (~/.local/share/arfex/snippets.json)
 # ---------------------------------------------------------------------------
 
 DEFAULT_SNIPPETS: list[dict[str, str]] = [
@@ -514,7 +514,7 @@ def load_bib_items(
             continue
 
     for ent in extra_entries or []:
-        _add(ent, "Lumen")
+        _add(ent, "ArfeX")
     return items
 
 

@@ -1,8 +1,8 @@
-"""IDE cuantitativo ligero de Lumen (Python, SymPy, gráficas y salida LaTeX).
+"""IDE cuantitativo ligero de ArfeX (Python, SymPy, gráficas y salida LaTeX).
 
 Pensado para economía aplicada, optimización y ciencias cuantitativas.
 Todas las dependencias científicas (sympy, numpy, matplotlib, pandas,
-statsmodels) se importan bajo demanda para no penalizar el arranque de Lumen.
+statsmodels) se importan bajo demanda para no penalizar el arranque de ArfeX.
 """
 from __future__ import annotations
 
@@ -83,21 +83,21 @@ _FALLBACK_THEMES = {
 
 try:
     from theme import (
-        THEMES as _LUMEN_THEMES,
-        build_qss as _build_lumen_qss,
-        get_theme_palette as _get_lumen_palette,
-        is_dark_theme as _is_lumen_dark,
+        THEMES as _ARFEX_THEMES,
+        build_qss as _build_arfex_qss,
+        get_theme_palette as _get_arfex_palette,
+        is_dark_theme as _is_arfex_dark,
         load_icon as _load_ide_icon,
     )
 except Exception:
-    _LUMEN_THEMES = _FALLBACK_THEMES
-    _build_lumen_qss = None
+    _ARFEX_THEMES = _FALLBACK_THEMES
+    _build_arfex_qss = None
 
-    def _get_lumen_palette(theme: str = "night") -> dict[str, str]:
+    def _get_arfex_palette(theme: str = "night") -> dict[str, str]:
         key = str(theme or "night").strip().lower()
-        return dict(_LUMEN_THEMES.get(key, _LUMEN_THEMES["night"]))
+        return dict(_ARFEX_THEMES.get(key, _ARFEX_THEMES["night"]))
 
-    def _is_lumen_dark(theme: str) -> bool:
+    def _is_arfex_dark(theme: str) -> bool:
         return str(theme or "night").strip().lower() != "day"
 
     def _load_ide_icon(name: str, theme: str = "day"):
@@ -115,30 +115,30 @@ def _resolve_ide_theme(theme: bool | str) -> tuple[str, bool, dict[str, str]]:
             name = "night"
         elif raw == "light":
             name = "day"
-        elif raw in _LUMEN_THEMES:
+        elif raw in _ARFEX_THEMES:
             name = raw
         else:
             name = "night"
-        dark = _is_lumen_dark(name)
-    return name, dark, _get_lumen_palette(name)
+        dark = _is_arfex_dark(name)
+    return name, dark, _get_arfex_palette(name)
 
 OPTIONAL_PACKAGES = ("sympy", "numpy", "matplotlib", "scipy", "pandas", "statsmodels")
 
-_PLOT_TAG_RE = re.compile(r"^\[\[LUMEN_PLOT:(.+)\]\]$")
-_LATEX_TAG_RE = re.compile(r"^\[\[LUMEN_LATEX:(.+)\]\]$")
+_PLOT_TAG_RE = re.compile(r"^\[\[ARFEX_PLOT:(.+)\]\]$")
+_LATEX_TAG_RE = re.compile(r"^\[\[ARFEX_LATEX:(.+)\]\]$")
 
 _RUNNER_PREAMBLE = r'''
-import atexit as _lumen_atexit
-import os as _lumen_os
-import sys as _lumen_sys
-from pathlib import Path as _LumenPath
+import atexit as _arfex_atexit
+import os as _arfex_os
+import sys as _arfex_sys
+from pathlib import Path as _ArfeXPath
 
-_LUMEN_PLOT_DIR = _LumenPath(_lumen_os.environ.get("LUMEN_PLOT_DIR", "."))
-_LUMEN_PLOT_DIR.mkdir(parents=True, exist_ok=True)
-_lumen_plot_idx = 0
-_lumen_saved_figs = set()
+_ARFEX_PLOT_DIR = _ArfeXPath(_arfex_os.environ.get("ARFEX_PLOT_DIR", "."))
+_ARFEX_PLOT_DIR.mkdir(parents=True, exist_ok=True)
+_arfex_plot_idx = 0
+_arfex_saved_figs = set()
 
-def lumen_latex(expr):
+def arfex_latex(expr):
     """Emite una expresión SymPy o cadena LaTeX hacia el panel de resultados."""
     try:
         import sympy as _sp
@@ -149,31 +149,31 @@ def lumen_latex(expr):
     except Exception:
         s = str(expr)
     s_one_line = s.replace("\n", " ").strip()
-    print(f"[[LUMEN_LATEX:{s_one_line}]]", flush=True)
+    print(f"[[ARFEX_LATEX:{s_one_line}]]", flush=True)
 
-def lumen_plot(fig=None):
+def arfex_plot(fig=None):
     """Guarda una figura Matplotlib en PNG y la envía a la pestaña Gráficas."""
-    global _lumen_plot_idx
+    global _arfex_plot_idx
     import matplotlib.pyplot as _plt
     target = fig if fig is not None else _plt.gcf()
-    if id(target) in _lumen_saved_figs:
+    if id(target) in _arfex_saved_figs:
         return
-    _lumen_plot_idx += 1
-    out = _LUMEN_PLOT_DIR / f"plot_{_lumen_plot_idx:03d}.png"
+    _arfex_plot_idx += 1
+    out = _ARFEX_PLOT_DIR / f"plot_{_arfex_plot_idx:03d}.png"
     target.savefig(out, dpi=140, bbox_inches="tight")
-    _lumen_saved_figs.add(id(target))
-    print(f"[[LUMEN_PLOT:{out}]]", flush=True)
+    _arfex_saved_figs.add(id(target))
+    print(f"[[ARFEX_PLOT:{out}]]", flush=True)
 
-def _lumen_flush_plots():
-    if "matplotlib.pyplot" not in _lumen_sys.modules:
+def _arfex_flush_plots():
+    if "matplotlib.pyplot" not in _arfex_sys.modules:
         return
     import matplotlib.pyplot as _plt
     for num in _plt.get_fignums():
         fig = _plt.figure(num)
-        if id(fig) not in _lumen_saved_figs and fig.get_axes():
-            lumen_plot(fig)
+        if id(fig) not in _arfex_saved_figs and fig.get_axes():
+            arfex_plot(fig)
 
-_lumen_atexit.register(_lumen_flush_plots)
+_arfex_atexit.register(_arfex_flush_plots)
 '''
 
 ECONOMICS_TEMPLATES: dict[str, str] = {
@@ -192,19 +192,19 @@ sol = sp.solve(focs, (x, y, lam), dict=True)
 
 print("Lagrangiano:")
 print("  L =", L)
-lumen_latex(sp.Eq(sp.Symbol(r"\\mathcal{L}"), L))
+arfex_latex(sp.Eq(sp.Symbol(r"\\mathcal{L}"), L))
 
 print("\\nCondiciones de primer orden:")
 for eq in focs:
     print(" ", eq)
-    lumen_latex(eq)
+    arfex_latex(eq)
 
 print("\\nDemandas marshallianas:")
 if sol:
     for k, val in sol[0].items():
         val_s = sp.simplify(val)
         print(f"  {k}* = {val_s}")
-        lumen_latex(sp.Eq(k, val_s))
+        arfex_latex(sp.Eq(k, val_s))
 ''',
     "Oferta y demanda (gráfica)": '''"""Equilibrio de mercado lineal y desplazamiento de demanda."""
 import numpy as np
@@ -222,8 +222,8 @@ p2 = 20 + 0.6 * q2
 
 print(f"Equilibrio inicial: Q* = {q1:.2f}, P* = {p1:.2f}")
 print(f"Equilibrio final:   Q* = {q2:.2f}, P* = {p2:.2f}")
-lumen_latex(rf"Q_1^* = {q1:.2f}, \\quad P_1^* = {p1:.2f}")
-lumen_latex(rf"Q_2^* = {q2:.2f}, \\quad P_2^* = {p2:.2f}")
+arfex_latex(rf"Q_1^* = {q1:.2f}, \\quad P_1^* = {p1:.2f}")
+arfex_latex(rf"Q_2^* = {q2:.2f}, \\quad P_2^* = {p2:.2f}")
 
 fig, ax = plt.subplots(figsize=(6.4, 4.2))
 ax.plot(q, p_d1, label="Demanda D1")
@@ -235,7 +235,7 @@ ax.set_ylabel("Precio (P)")
 ax.set_title("Estática comparativa: desplazamiento de demanda")
 ax.grid(alpha=0.25)
 ax.legend()
-lumen_plot(fig)
+arfex_plot(fig)
 ''',
     "Regresión OLS rápida": '''"""Estimación OLS con tabla LaTeX (statsmodels o respaldo NumPy)."""
 import numpy as np
@@ -251,7 +251,7 @@ try:
     X = sm.add_constant(np.column_stack([educ, exper]))
     res = sm.OLS(log_w, X).fit()
     print(res.summary().as_text())
-    lumen_latex(
+    arfex_latex(
         rf"\\widehat{{\\ln w}} = {res.params[0]:.3f} + {res.params[1]:.3f}\\,\\text{{educ}}"
         rf" + {res.params[2]:.3f}\\,\\text{{exper}} \\quad (R^2 = {res.rsquared:.3f})"
     )
@@ -262,7 +262,7 @@ except ImportError:
     r2 = 1.0 - np.sum(resid**2) / np.sum((log_w - log_w.mean())**2)
     print(f"beta = {beta}")
     print(f"R^2  = {r2:.4f}")
-    lumen_latex(
+    arfex_latex(
         rf"\\widehat{{\\ln w}} = {beta[0]:.3f} + {beta[1]:.3f}\\,\\text{{educ}}"
         rf" + {beta[2]:.3f}\\,\\text{{exper}} \\quad (R^2 = {r2:.3f})"
     )
@@ -286,9 +286,9 @@ mult_G = sp.simplify(sp.diff(Y_star, G))
 print("Y* =", Y_star)
 print("r* =", r_star)
 print("Multiplicador dY*/dG =", mult_G)
-lumen_latex(sp.Eq(sp.Symbol("Y^*"), Y_star))
-lumen_latex(sp.Eq(sp.Symbol("r^*"), r_star))
-lumen_latex(sp.Eq(sp.Symbol(r"\\frac{\\partial Y^*}{\\partial G}"), mult_G))
+arfex_latex(sp.Eq(sp.Symbol("Y^*"), Y_star))
+arfex_latex(sp.Eq(sp.Symbol("r^*"), r_star))
+arfex_latex(sp.Eq(sp.Symbol(r"\\frac{\\partial Y^*}{\\partial G}"), mult_G))
 ''',
 }
 
@@ -605,7 +605,7 @@ def render_latex_to_png(
 
 
 class PythonHighlighter(QSyntaxHighlighter):
-    """Resaltado de sintaxis Python ligero y adaptado al tema activo de Lumen."""
+    """Resaltado de sintaxis Python ligero y adaptado al tema activo de ArfeX."""
 
     def __init__(self, document, dark: bool = True, *, theme: str | None = None):
         super().__init__(document)
@@ -662,7 +662,7 @@ class PythonHighlighter(QSyntaxHighlighter):
         )
         builtins = (
             r"\b(?:abs|dict|enumerate|float|int|len|list|max|min|print|range|"
-            r"round|set|sorted|str|sum|tuple|zip|lumen_latex|lumen_plot)\b"
+            r"round|set|sorted|str|sum|tuple|zip|arfex_latex|arfex_plot)\b"
         )
         self._rules = [
             (re.compile(kws), _fmt(kw_col, bold=True)),
@@ -791,11 +791,11 @@ class CodeEditor(QPlainTextEdit):
         super().keyPressEvent(event)
 
 
-_LUMEN_PDF_COMPANION_HOOK = r"""
-def _lumen_install_pdf_companion():
+_ARFEX_PDF_COMPANION_HOOK = r"""
+def _arfex_install_pdf_companion():
     import os as _os
     from pathlib import Path as _Path
-    _plot_dir_raw = _os.environ.get("LUMEN_PLOT_DIR", "")
+    _plot_dir_raw = _os.environ.get("ARFEX_PLOT_DIR", "")
     if not _plot_dir_raw:
         return
     try:
@@ -803,7 +803,7 @@ def _lumen_install_pdf_companion():
         from matplotlib.figure import Figure as _Figure
     except Exception:
         return
-    if getattr(_Figure.savefig, "_lumen_pdf_wrapped", False):
+    if getattr(_Figure.savefig, "_arfex_pdf_wrapped", False):
         return
     _orig_savefig = _Figure.savefig
     _state = {"busy": False}
@@ -838,15 +838,15 @@ def _lumen_install_pdf_companion():
             pass
         return res
 
-    _wrapped_savefig._lumen_pdf_wrapped = True
+    _wrapped_savefig._arfex_pdf_wrapped = True
     _Figure.savefig = _wrapped_savefig
 
-_lumen_install_pdf_companion()
-del _lumen_install_pdf_companion
+_arfex_install_pdf_companion()
+del _arfex_install_pdf_companion
 """
 
 
-def _resolve_script_python() -> tuple[str | None, str | None]:  # [lumen-env-phase2]
+def _resolve_script_python() -> tuple[str | None, str | None]:  # [arfex-env-phase2]
     """Resuelve el intérprete Python para ScriptWorker usando env_manager."""
     try:
         import env_manager as _em  # noqa: PLC0415
@@ -861,7 +861,7 @@ def _resolve_script_python() -> tuple[str | None, str | None]:  # [lumen-env-pha
     return py_exe, None
 
 
-_ACTIVE_QUANT_WORKERS: set = set()  # [lumen-hardening-4c]
+_ACTIVE_QUANT_WORKERS: set = set()  # [arfex-hardening-4c]
 _QUANT_QUIT_HOOK_INSTALLED = False
 
 
@@ -985,16 +985,16 @@ class ScriptWorker(QThread):
                 "elapsed_ms": (time.perf_counter() - t0) * 1000.0,
             })
             return
-        script_path = Path(self._plot_dir) / "_lumen_run.py"
+        script_path = Path(self._plot_dir) / "_arfex_run.py"
         script_path.write_text(
-            _RUNNER_PREAMBLE + "\n\n" + _LUMEN_PDF_COMPANION_HOOK + "\n\n" + self._code + "\n",
+            _RUNNER_PREAMBLE + "\n\n" + _ARFEX_PDF_COMPANION_HOOK + "\n\n" + self._code + "\n",
             encoding="utf-8",
         )
 
         env = os.environ.copy()
         env["MPLBACKEND"] = "Agg"
         env["PYTHONIOENCODING"] = "utf-8"
-        env["LUMEN_PLOT_DIR"] = self._plot_dir
+        env["ARFEX_PLOT_DIR"] = self._plot_dir
 
         run_cwd = self._cwd if (self._cwd and Path(self._cwd).is_dir()) else self._plot_dir
         timed_out = False
@@ -1118,7 +1118,7 @@ class QuantIdeWindow(QMainWindow):
             Path(project_dir).expanduser().resolve() if project_dir else None
         )
         self._on_asset_saved = on_asset_saved
-        self._plot_dir = tempfile.mkdtemp(prefix="lumen_ide_")
+        self._plot_dir = tempfile.mkdtemp(prefix="arfex_ide_")
         self._plot_paths: list[str] = []
         self._plot_idx = 0
         self._doc_title = ""
@@ -1343,7 +1343,7 @@ class QuantIdeWindow(QMainWindow):
 
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
-        self.plot_canvas = QLabel("Ejecuta un script con matplotlib o lumen_plot(fig).")
+        self.plot_canvas = QLabel("Ejecuta un script con matplotlib o arfex_plot(fig).")
         self.plot_canvas.setAlignment(Qt.AlignmentFlag.AlignCenter)
         scroll.setWidget(self.plot_canvas)
 
@@ -1383,7 +1383,7 @@ class QuantIdeWindow(QMainWindow):
             self.tabs.setTabIcon(self.tabs.indexOf(self.tikz_panel), _load_ide_icon("tikz.svg", _ide_theme))
             self._themed_tab_icons.append((self.tikz_panel, "tikz.svg"))
             self._sync_tikz_theme()
-            self._tikz_combo_seen = getattr(self.tikz_panel, "_lumen_theme_combo", None) is not None
+            self._tikz_combo_seen = getattr(self.tikz_panel, "_arfex_theme_combo", None) is not None
             if hasattr(self.tikz_panel, "_macro_combo"):
                 self.tikz_panel._macro_combo.currentIndexChanged.connect(self._on_tikz_macro_changed)
         except Exception as _tikz_ex:
@@ -1447,11 +1447,11 @@ class QuantIdeWindow(QMainWindow):
         self._refresh_icons(theme_name)
 
         app = QApplication.instance()
-        if app is not None and app.property("lumen_theme") == theme_name and app.styleSheet():
-            # Hereda la hoja QSS completa ya aplicada por theme.apply_palette en Lumen
+        if app is not None and app.property("arfex_theme") == theme_name and app.styleSheet():
+            # Hereda la hoja QSS completa ya aplicada por theme.apply_palette en ArfeX
             self.setStyleSheet("")
-        elif _build_lumen_qss is not None:
-            self.setStyleSheet(_build_lumen_qss(theme_name))
+        elif _build_arfex_qss is not None:
+            self.setStyleSheet(_build_arfex_qss(theme_name))
         else:
             self.setStyleSheet(
                 f"QMainWindow, QWidget {{ background: {pal['bg']}; color: {pal['text']}; }}"
@@ -1478,10 +1478,10 @@ class QuantIdeWindow(QMainWindow):
         tp = getattr(self, "tikz_panel", None)
         if tp is None:
             return
-        if getattr(tp, "_lumen_color_overrides", None):
+        if getattr(tp, "_arfex_color_overrides", None):
             return
         target = "noche" if self._dark else "claro"
-        combo = getattr(tp, "_lumen_theme_combo", None)
+        combo = getattr(tp, "_arfex_theme_combo", None)
         if combo is not None:
             idx = combo.findData(target)
             if idx >= 0 and combo.currentIndex() != idx:
@@ -1491,7 +1491,7 @@ class QuantIdeWindow(QMainWindow):
         tp = getattr(self, "tikz_panel", None)
         if tp is None:
             return
-        has_combo = getattr(tp, "_lumen_theme_combo", None) is not None
+        has_combo = getattr(tp, "_arfex_theme_combo", None) is not None
         was_present = getattr(self, "_tikz_combo_seen", False)
         self._tikz_combo_seen = has_combo
         if has_combo and not was_present:
@@ -1524,14 +1524,14 @@ class QuantIdeWindow(QMainWindow):
     def _update_title(self):
         name = self._file_path.name if self._file_path else "Sin título.py"
         mark = " *" if self._dirty else ""
-        self.setWindowTitle(f"IDE — {name}{mark} · Lumen")
+        self.setWindowTitle(f"IDE — {name}{mark} · ArfeX")
 
     def _confirm_discard(self) -> bool:
         if not self._dirty:
             return True
         resp = QMessageBox.question(
             self,
-            "Lumen IDE",
+            "ArfeX IDE",
             "Hay cambios sin guardar en el script. ¿Deseas descartarlos?",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
@@ -1560,7 +1560,7 @@ class QuantIdeWindow(QMainWindow):
         try:
             text = p.read_text(encoding="utf-8")
         except Exception as ex:
-            QMessageBox.warning(self, "Lumen IDE", f"No se pudo abrir el archivo:\n{ex}")
+            QMessageBox.warning(self, "ArfeX IDE", f"No se pudo abrir el archivo:\n{ex}")
             return
         self._file_path = p
         self.editor.setPlainText(text)
@@ -1580,7 +1580,7 @@ class QuantIdeWindow(QMainWindow):
         try:
             target.write_text(self.editor.toPlainText(), encoding="utf-8")
         except OSError as ex:
-            QMessageBox.warning(self, "Lumen IDE", f"No se pudo guardar el archivo:\n{ex}")
+            QMessageBox.warning(self, "ArfeX IDE", f"No se pudo guardar el archivo:\n{ex}")
             return False
         self._file_path = target
         self._set_dirty(False)
@@ -1674,7 +1674,7 @@ class QuantIdeWindow(QMainWindow):
             self.b_plot_export.setEnabled(False)
             self.plot_info_lbl.setText("Sin gráficas en la última ejecución.")
             self.plot_canvas.clear()
-            self.plot_canvas.setText("Ejecuta un script con matplotlib o lumen_plot(fig).")
+            self.plot_canvas.setText("Ejecuta un script con matplotlib o arfex_plot(fig).")
 
     def _append_tex_output(self, snippet: str):
         cur = self.tex_out.toPlainText().strip()
@@ -1734,7 +1734,7 @@ class QuantIdeWindow(QMainWindow):
             payload = clean
         if self._on_insert_tex is not None:
             self._on_insert_tex(payload)
-            self.run_meta_lbl.setText("Insertado en el editor de Lumen.")
+            self.run_meta_lbl.setText("Insertado en el editor de ArfeX.")
         else:
             self._copy_tex(payload)
 
@@ -1765,7 +1765,7 @@ class QuantIdeWindow(QMainWindow):
                 shutil.copy2(src, dest)
                 self.run_meta_lbl.setText(f"Gráfica guardada: {dest}")
             except OSError as ex:
-                QMessageBox.warning(self, "Lumen IDE", f"No se pudo guardar la gráfica:\n{ex}")
+                QMessageBox.warning(self, "ArfeX IDE", f"No se pudo guardar la gráfica:\n{ex}")
 
     def set_project_dir(self, project_dir: str | Path | None) -> None:
         if project_dir:
@@ -1790,7 +1790,7 @@ class QuantIdeWindow(QMainWindow):
                 cb(proj_dir)
             except Exception:
                 import logging as _logging
-                _logging.getLogger("lumen.quant_ide").exception("Error en callback _on_asset_saved")
+                _logging.getLogger("arfex.quant_ide").exception("Error en callback _on_asset_saved")
 
     def _available_plot_sources(self, plot_path: Path) -> dict[str, Path]:
         sources: dict[str, Path] = {}
@@ -1805,14 +1805,14 @@ class QuantIdeWindow(QMainWindow):
     def _export_current_plot_to_project(self) -> None:
         if not self._plot_paths:
             QMessageBox.information(
-                self, "Lumen IDE", "Ejecuta un script con gráficas antes de exportar."
+                self, "ArfeX IDE", "Ejecuta un script con gráficas antes de exportar."
             )
             return
         src = Path(self._plot_paths[self._plot_idx])
         sources = self._available_plot_sources(src)
         if not sources:
             QMessageBox.warning(
-                self, "Lumen IDE", f"No se encontró el archivo temporal de la gráfica:\n{src}"
+                self, "ArfeX IDE", f"No se encontró el archivo temporal de la gráfica:\n{src}"
             )
             return
         default_name = (
@@ -1849,7 +1849,7 @@ class QuantIdeWindow(QMainWindow):
                 source_note=vals["source_note"],
             )
         except Exception as ex:
-            QMessageBox.warning(self, "Lumen IDE", f"No se pudo exportar la figura:\n{ex}")
+            QMessageBox.warning(self, "ArfeX IDE", f"No se pudo exportar la figura:\n{ex}")
             return
 
         self._project_dir = proj
@@ -1904,7 +1904,7 @@ class QuantIdeWindow(QMainWindow):
                 overwrite=vals["overwrite"],
             )
         except Exception as ex:
-            QMessageBox.warning(self, "Lumen IDE", f"No se pudo exportar la tabla:\n{ex}")
+            QMessageBox.warning(self, "ArfeX IDE", f"No se pudo exportar la tabla:\n{ex}")
             return
 
         self._project_dir = proj

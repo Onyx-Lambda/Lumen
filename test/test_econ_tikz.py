@@ -158,20 +158,20 @@ def test_all_macros_generate_and_sample():
         assert data["ylabel"] == "L"
 
 
-def test_lumen_palette_themes_and_overrides():
-    claro = etm.get_lumen_palette("claro")
+def test_arfex_palette_themes_and_overrides():
+    claro = etm.get_arfex_palette("claro")
     assert claro["bg"].startswith("#") and len(claro["bg"]) == 7
 
-    sepia = etm.get_lumen_palette("papel")  # alias
-    assert sepia == etm.get_lumen_palette("sepia")
+    sepia = etm.get_arfex_palette("papel")  # alias
+    assert sepia == etm.get_arfex_palette("sepia")
 
-    custom = etm.get_lumen_palette("noche", {"contract": "#11aa99"})
+    custom = etm.get_arfex_palette("noche", {"contract": "#11aa99"})
     assert custom["contract"] == "#11AA99"
 
     with pytest.raises(ValueError):
-        etm.get_lumen_palette("tema_inexistente")
+        etm.get_arfex_palette("tema_inexistente")
     with pytest.raises(ValueError):
-        etm.get_lumen_palette("claro", {"bg": "no_es_hex"})
+        etm.get_arfex_palette("claro", {"bg": "no_es_hex"})
 
 
 def test_edgeworth_contract_curve_and_lens_properties():
@@ -204,19 +204,19 @@ def test_edgeworth_contract_curve_and_lens_properties():
     assert math.isclose(d_eff["efficiency"], 1.0, rel_tol=1e-5)
 
 
-def test_edgeworth_fpp_tikz_uses_lumen_colors_and_two_axes():
+def test_edgeworth_fpp_tikz_uses_arfex_colors_and_two_axes():
     tikz = etm.generate_macro(
         "edgeworth_fpp_2d",
         {
             "theme": "noche",
-            "lumen_colors": {"accent": "ff5533"},
+            "arfex_colors": {"accent": "ff5533"},
             "show_ref_fpp": True,
             "include_derivatives": True,
         },
     )
     assert tikz.count(r"\begin{axis}[") == 2
     assert "name=edgeworth_ax," in tikz
-    assert r"\definecolor{lumenAccent}{HTML}{FF5533}" in tikz
+    assert r"\definecolor{arfexAccent}{HTML}{FF5533}" in tikz
     assert "groupplot" not in tikz
     assert "gnuplot" not in tikz.lower()
     assert r"\begin{align*}" in tikz

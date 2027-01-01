@@ -138,7 +138,7 @@ class TestProyectos(unittest.TestCase):
         proj_dir = self._tmp() / "sql"
         proyectos.create_project(proj_dir, "SQL Test", template="articulo")
         con = sqlite3.connect(":memory:")
-        self.addCleanup(con.close)  # [lumen-hardening-4c]
+        self.addCleanup(con.close)  # [arfex-hardening-4c]
         con.row_factory = sqlite3.Row
         con.execute(
             "CREATE TABLE books (path TEXT, title TEXT, author TEXT, year TEXT, "

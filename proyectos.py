@@ -1,4 +1,4 @@
-"""Gestión pura de proyectos de escritura (tesis y artículos) para Lumen.
+"""Gestión pura de proyectos de escritura (tesis y artículos) para ArfeX.
 
 No depende de Qt ni de PyMuPDF, por lo que se puede probar directamente con pytest.
 """
@@ -12,13 +12,13 @@ import tempfile
 from typing import Any, Iterable, Mapping
 import unicodedata
 
-from lumen_core import format_bibtex
+from arfex_core import format_bibtex
 
-PROJECT_FILE = "lumen_project.json"
+PROJECT_FILE = "arfex_project.json"
 SCHEMA_VERSION = 1
 
-SECTIONS_START_MARKER = "% >>> LUMEN_SECTIONS_START"
-SECTIONS_END_MARKER = "% <<< LUMEN_SECTIONS_END"
+SECTIONS_START_MARKER = "% >>> ARFEX_SECTIONS_START"
+SECTIONS_END_MARKER = "% <<< ARFEX_SECTIONS_END"
 
 TEMPLATES: dict[str, str] = {
     "tesis": "Tesis modular",
@@ -174,7 +174,7 @@ def _bib_preamble_and_tail(citation_style: str, bib_backend: str) -> tuple[str, 
 
 
 def build_main_tex(project: Mapping[str, Any]) -> str:
-    """Genera el contenido inicial de main.tex para un proyecto Lumen."""
+    """Genera el contenido inicial de main.tex para un proyecto ArfeX."""
     template = str(project["template"])
     engine = str(project.get("engine", "pdflatex"))
     citation_style = str(project.get("citation_style", "apa"))
@@ -286,7 +286,7 @@ def create_project(
     root = Path(target_dir).expanduser().resolve()
     manifest_path = root / PROJECT_FILE
     if manifest_path.exists() and not overwrite:
-        raise FileExistsError(f"Ya existe un proyecto Lumen en {manifest_path}")
+        raise FileExistsError(f"Ya existe un proyecto ArfeX en {manifest_path}")
 
     root.mkdir(parents=True, exist_ok=True)
     for sub in PROJECT_SUBDIRS:
@@ -320,7 +320,7 @@ def create_project(
     if overwrite or not bib_path.exists():
         _atomic_write_text(
             bib_path,
-            "% Bibliografía gestionada por Lumen.\n"
+            "% Bibliografía gestionada por ArfeX.\n"
             "% Sincroniza desde la biblioteca para mantener claves estables.\n",
         )
 
@@ -333,7 +333,7 @@ def create_project(
 
 
 def load_project(project_dir: str | Path) -> dict[str, Any]:
-    """Carga y valida mínimamente lumen_project.json desde la carpeta del proyecto."""
+    """Carga y valida mínimamente arfex_project.json desde la carpeta del proyecto."""
     manifest_path = Path(project_dir).expanduser().resolve() / PROJECT_FILE
     if not manifest_path.is_file():
         raise FileNotFoundError(f"No se encontró {PROJECT_FILE} en {manifest_path.parent}")
@@ -351,7 +351,7 @@ def load_project(project_dir: str | Path) -> dict[str, Any]:
 
 
 def save_project(project_dir: str | Path, project: Mapping[str, Any]) -> Path:
-    """Actualiza la marca de tiempo y guarda lumen_project.json de forma atómica."""
+    """Actualiza la marca de tiempo y guarda arfex_project.json de forma atómica."""
     root = Path(project_dir).expanduser().resolve()
     payload = dict(project)
     payload["updated"] = _now_iso()
@@ -444,9 +444,9 @@ def sync_bibliography(
     project_dir: str | Path,
     rows: Iterable[Mapping[str, Any] | Any],
 ) -> dict[str, Any]:
-    r"""Genera referencias.bib reutilizando lumen_core.format_bibtex con claves estables.
+    r"""Genera referencias.bib reutilizando arfex_core.format_bibtex con claves estables.
 
-    El mapeo ``ruta -> bibkey`` se guarda en lumen_project.json para que editar un título
+    El mapeo ``ruta -> bibkey`` se guarda en arfex_project.json para que editar un título
     o año en la biblioteca no rompa las citas ``\cite{...}`` existentes.
     """
     root = Path(project_dir).expanduser().resolve()
@@ -511,7 +511,7 @@ def sync_bibliography(
                 created += 1
 
     header = (
-        "% Bibliografía sincronizada automáticamente por Lumen.\n"
+        "% Bibliografía sincronizada automáticamente por ArfeX.\n"
         f"% Entradas: {len(entries)}\n\n"
     )
     body = "\n\n".join(entries) + ("\n" if entries else "")
@@ -543,7 +543,7 @@ def list_project_files(project_dir: str | Path) -> dict[str, list[Path]]:
 
 
 def discover_projects(root_dir: str | Path) -> list[Path]:
-    """Encuentra carpetas de proyecto Lumen dentro de un directorio base."""
+    """Encuentra carpetas de proyecto ArfeX dentro de un directorio base."""
     base = Path(root_dir).expanduser().resolve()
     if not base.is_dir():
         return []

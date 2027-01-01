@@ -2,10 +2,10 @@ from datetime import date, datetime
 import unittest
 import urllib.error
 
-import lumen_core as core
+import arfex_core as core
 
 
-class TestLumenCore(unittest.TestCase):
+class TestArfeXCore(unittest.TestCase):
     def test_identifiers_and_html_trimming(self):
         self.assertEqual(core.find_identifier_in_text("ISBN 978-0-306-40615-7"), "9780306406157")
         self.assertEqual(core.find_identifier_in_text("ISBN-10: 0-596-52068-9"), "0596520689")

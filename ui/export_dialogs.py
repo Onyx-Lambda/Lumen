@@ -62,7 +62,7 @@ def _validate_project_dir(raw_dir: str, parent: QWidget) -> Path | None:
     if not raw:
         QMessageBox.warning(
             parent,
-            "Lumen IDE",
+            "ArfeX IDE",
             f"Selecciona una carpeta de proyecto que contenga {PROJECT_FILE}.",
         )
         return None
@@ -70,7 +70,7 @@ def _validate_project_dir(raw_dir: str, parent: QWidget) -> Path | None:
     if not ep.is_project_dir(p):
         QMessageBox.warning(
             parent,
-            "Lumen IDE",
+            "ArfeX IDE",
             f"La carpeta seleccionada no contiene {PROJECT_FILE}:\n{p}",
         )
         return None
@@ -211,7 +211,7 @@ class ExportFigureDialog(QDialog):
             self.proj_edit.setFocus()
             return
         if not self.name_edit.text().strip():
-            QMessageBox.warning(self, "Lumen IDE", "Escribe un nombre para la figura.")
+            QMessageBox.warning(self, "ArfeX IDE", "Escribe un nombre para la figura.")
             self.name_edit.setFocus()
             return
         self._resolved_project = proj
@@ -426,12 +426,12 @@ class ExportTableDialog(QDialog):
             self.proj_edit.setFocus()
             return
         if not self.name_edit.text().strip():
-            QMessageBox.warning(self, "Lumen IDE", "Escribe un nombre para la tabla.")
+            QMessageBox.warning(self, "ArfeX IDE", "Escribe un nombre para la tabla.")
             self.name_edit.setFocus()
             return
         body = self.body_edit.toPlainText().strip()
         if not body:
-            QMessageBox.warning(self, "Lumen IDE", "Ingresa contenido para la tabla.")
+            QMessageBox.warning(self, "ArfeX IDE", "Ingresa contenido para la tabla.")
             self.body_edit.setFocus()
             return
         try:
@@ -446,7 +446,7 @@ class ExportTableDialog(QDialog):
                 has_header=self.header_check.isChecked(),
             )
         except Exception as ex:
-            QMessageBox.warning(self, "Lumen IDE", f"No se pudo procesar la tabla:\n{ex}")
+            QMessageBox.warning(self, "ArfeX IDE", f"No se pudo procesar la tabla:\n{ex}")
             return
         self._resolved_project = proj
         self.accept()

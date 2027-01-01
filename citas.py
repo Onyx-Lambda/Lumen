@@ -1,4 +1,4 @@
-"""Utilidades puras de búsqueda de fuentes y formateo de citas LaTeX para Lumen.
+"""Utilidades puras de búsqueda de fuentes y formateo de citas LaTeX para ArfeX.
 
 No depende de Qt ni de PyMuPDF, por lo que se puede probar directamente con unittest.
 """

@@ -1,8 +1,8 @@
-# Manual de Uso de Lumen
+# Manual de Uso de ArfeX
 
-**Lumen** es una aplicación de escritorio para **Linux y Windows** que integra lectura académica, gestión de bibliografía, escritura en LaTeX/Markdown, cómputo cuantitativo/simbólico, generación visual de macros TikZ/pgfplots para economía y respaldo local de tu biblioteca. Este manual describe cómo instalar, configurar y utilizar cada módulo de la aplicación.
+**ArfeX** es una aplicación de escritorio para **Linux y Windows** que integra lectura académica, gestión de bibliografía, escritura en LaTeX/Markdown, cómputo cuantitativo/simbólico, generación visual de macros TikZ/pgfplots para economía y respaldo local de tu biblioteca. Este manual describe cómo instalar, configurar y utilizar cada módulo de la aplicación.
 
-> **Página del proyecto:** https://onyx-lambda.github.io/Lumen/  
+> **Página del proyecto:** https://onyx-lambda.github.io/ArfeX/  
 > **Documentación relacionada:** [`README.md`](README.md) · [`CHANGELOG.md`](CHANGELOG.md) · [`ROADMAP.md`](ROADMAP.md) · [`VERSIONING.md`](VERSIONING.md) · [`CONTRIBUTING.md`](CONTRIBUTING.md) · [`SECURITY.md`](SECURITY.md) · [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) · [`LICENSE`](LICENSE) (GNU AGPL-3.0)
 
 ---
@@ -10,10 +10,10 @@
 ## 1. Requisitos e Instalación
 
 ### Descarga rápida (binarios compilados)
-Desde el [último Release en GitHub](https://github.com/Onyx-Lambda/Lumen/releases/latest) puedes descargar los paquetes compilados sin instalar Python manualmente *(ejemplo para `v0.2.7`; sustituye la versión si descargas una posterior)*:
+Desde el [último Release en GitHub](https://github.com/Onyx-Lambda/ArfeX/releases/latest) puedes descargar los paquetes compilados sin instalar Python manualmente *(ejemplo para `v0.2.7`; sustituye la versión si descargas una posterior)*:
 
-- **Linux (`x86_64`):** `Lumen-v0.2.7-linux-x86_64.tar.gz` y su archivo `.sha256`.
-- **Windows (`x86_64`):** `Lumen-v0.2.7-windows-x86_64.zip` y su archivo `.sha256`.
+- **Linux (`x86_64`):** `ArfeX-v0.2.7-linux-x86_64.tar.gz` y su archivo `.sha256`.
+- **Windows (`x86_64`):** `ArfeX-v0.2.7-windows-x86_64.zip` y su archivo `.sha256`.
 
 *(**macOS:** no cuenta con binarios oficiales compilados ni soporte activo en este momento; quienes deseen usarlo en macOS pueden ejecutarlo manualmente desde el código fuente.)*
 
@@ -21,13 +21,13 @@ Para verificar integridad antes de descomprimir:
 
 ```bash
 # Linux
-sha256sum -c Lumen-v0.2.7-linux-x86_64.tar.gz.sha256
-tar -xzf Lumen-v0.2.7-linux-x86_64.tar.gz
+sha256sum -c ArfeX-v0.2.7-linux-x86_64.tar.gz.sha256
+tar -xzf ArfeX-v0.2.7-linux-x86_64.tar.gz
 ```
 
 ```powershell
 # Windows (PowerShell / CMD) — compara la salida con el contenido del archivo .sha256
-certutil -hashfile Lumen-v0.2.7-windows-x86_64.zip SHA256
+certutil -hashfile ArfeX-v0.2.7-windows-x86_64.zip SHA256
 ```
 
 ### Requisitos para ejecutar desde código fuente
@@ -40,14 +40,14 @@ certutil -hashfile Lumen-v0.2.7-windows-x86_64.zip SHA256
 ### Instalación desde código fuente
 
 ```bash
-git clone https://github.com/Onyx-Lambda/Lumen.git
-cd Lumen
+git clone https://github.com/Onyx-Lambda/ArfeX.git
+cd ArfeX
 python3 -m venv .venv
 source .venv/bin/activate        # En Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 # Opcional — IDE cuantitativo y vista previa Matplotlib:
 pip install -r requirements-quant.txt
-python3 Lumen.py
+python3 ArfeX.py
 ```
 
 *(En Linux, si ya tienes `PySide6` o `PyMuPDF` instalados desde el gestor de paquetes de tu distribución, puedes crear el entorno con `python3 -m venv --system-site-packages .venv`.)*
@@ -58,7 +58,7 @@ Al iniciar por primera vez, el **gestor de entorno** (`env_manager`) detecta qu�
 
 ## 2. Navegación Principal
 
-En la barra superior de Lumen encontrarás las secciones principales del entorno:
+En la barra superior de ArfeX encontrarás las secciones principales del entorno:
 
 - **Biblioteca:** Organiza tus documentos (`PDF`, `EPUB`, `MOBI`, `FB2`, `XPS`, `CBZ`, `TXT` y `.tex`) por categorías, materias, semestres, etiquetas, carpetas vigiladas y pendientes proactivos con vencimiento. Incluye diagnóstico visible de salud de PDFs e indexación paralela en segundo plano.
 - **Lector y notas:** Visualiza documentos, realiza subrayados, añade marcadores y notas, consulta el diccionario sin conexión, aplica OCR y edita metadatos.
@@ -68,7 +68,7 @@ En la barra superior de Lumen encontrarás las secciones principales del entorno
 - **Presentación:** Modo de visualización de diapositivas con anotaciones y cronómetro para el documento activo (`F5`).
 - **Paleta rápida (`Ctrl+K`) y ayuda (`F1`):** Buscador flotante (también en el menú `?`) para saltar a módulos, filtros, temas, exportaciones y libros; tutorial interactivo (incluyendo pasos de **Respaldo** y **Macros TikZ**) y guía buscable de controles y atajos.
 
-Además, Lumen incluye el **Panel de macros TikZ de economía** (`ui/tikz_panel.py`), integrado como la pestaña **Macros TikZ** dentro del **IDE** (acceso directo con `Ctrl+Shift+K`), para generar gráficas 2D/3D, Caja de Edgeworth y FPP con vista previa instantánea y compilación TeX real.
+Además, ArfeX incluye el **Panel de macros TikZ de economía** (`ui/tikz_panel.py`), integrado como la pestaña **Macros TikZ** dentro del **IDE** (acceso directo con `Ctrl+Shift+K`), para generar gráficas 2D/3D, Caja de Edgeworth y FPP con vista previa instantánea y compilación TeX real.
 
 *(Tip: Puedes alternar entre los temas **Día** y **Noche** desde la barra de herramientas; los cambios se sincronizan automáticamente con el Editor LaTeX y el Quant IDE. Aunque el tema **Sepia** está desactivado temporalmente en la interfaz general, el panel TikZ sí incluye las tres paletas de exportación: `claro`, `sepia` y `noche`. En **Ajustes** también encontrarás el botón **Exportar biblioteca…** dentro de **Respaldo** y un diálogo opcional de apoyo BTC/SOL.)*
 
@@ -80,7 +80,7 @@ Además, Lumen incluye el **Panel de macros TikZ de economía** (`ui/tikz_panel.
 | Ventana principal | `F1` | Abrir guía de botones y recorridos guiados |
 | Ventana principal | `F5` | Iniciar modo presentación del documento actual |
 | Ventana principal | `Ctrl+Shift+F` | Buscar en toda la biblioteca |
-| Ventana principal | `Ctrl+Shift+E` | Abrir **Lumen Editor** (texto / LaTeX / Markdown) |
+| Ventana principal | `Ctrl+Shift+E` | Abrir **ArfeX Editor** (texto / LaTeX / Markdown) |
 | Ventana principal | `Ctrl+Alt+E` | Abrir editor de texto ligero en ventana aparte |
 | Ventana principal | `Ctrl+Shift+I` | Abrir **IDE cuantitativo** |
 | Ventana principal | `Ctrl+Shift+K` | Abrir **Panel de macros TikZ** de economía |
@@ -90,24 +90,24 @@ Además, Lumen incluye el **Panel de macros TikZ de economía** (`ui/tikz_panel.
 | Lector | `Ctrl+H` / `Ctrl+U` | Resaltar / Subrayar selección |
 | Lector | `Ctrl+D` / `Ctrl+Shift+A` | Añadir marcador / Ver anotaciones |
 | Lector | `Ctrl+E` / `Ctrl+Shift+O` | Editar metadatos / Aplicar OCR |
-| Lumen Editor | `F5` | Compilar documento |
+| ArfeX Editor | `F5` | Compilar documento |
 
 ---
 
 ## 3. Gestión de Biblioteca y Lector
 
-1. **Importar y reubicar documentos:** Añade archivos o carpetas a tu biblioteca y completa sus metadatos (título, autor, año, DOI/ISBN, materia, semestre y etiquetas). Si mueves archivos en disco, Lumen permite reubicarlos verificando su contenido mediante `SHA-256`.
+1. **Importar y reubicar documentos:** Añade archivos o carpetas a tu biblioteca y completa sus metadatos (título, autor, año, DOI/ISBN, materia, semestre y etiquetas). Si mueves archivos en disco, ArfeX permite reubicarlos verificando su contenido mediante `SHA-256`.
 2. **Anotaciones:** Mientras lees en la pestaña **Lector y notas**, puedes subrayar o resaltar fragmentos de texto, añadir marcadores y asociar notas personales con fórmulas.
 3. **Diccionario offline (`Ctrl+Shift+D`):** Consulta definiciones localmente desde la barra de anotaciones (**Definir** en `AnnotBar`) o desde la ventana principal sin necesidad de conexión.
 4. **OCR en segundo plano (`Ctrl+Shift+O`):** Aplica reconocimiento de texto con `tesseract-ocr` sobre PDFs escaneados sin congelar la interfaz para poder buscar y subrayar su contenido.
 5. **Búsqueda global:** Todas las anotaciones y metadatos se almacenan en la base de datos local SQLite, lo que permite buscar en toda la biblioteca (`Ctrl+Shift+F`), exportar/importar archivos `.bib` y recuperar citas desde el panel de fuentes.
-6. **Sincronización incremental e indexación paralela:** Las carpetas importadas quedan registradas como carpetas vigiladas para detectar únicamente archivos nuevos o modificados (tamaño y fecha) sin reabrir PDFs intactos. En bibliotecas grandes, la primera carga ejecuta una fase inicial de escaneo y verificación seguida de indexación paralela en subprocesos ligeros; puedes ajustar el número de procesos con `LUMEN_INDEX_WORKERS` (`1–16`; por defecto `min(6, max(1, cpus // 2))`).
+6. **Sincronización incremental e indexación paralela:** Las carpetas importadas quedan registradas como carpetas vigiladas para detectar únicamente archivos nuevos o modificados (tamaño y fecha) sin reabrir PDFs intactos. En bibliotecas grandes, la primera carga ejecuta una fase inicial de escaneo y verificación seguida de indexación paralela en subprocesos ligeros; puedes ajustar el número de procesos con `ARFEX_INDEX_WORKERS` (`1–16`; por defecto `min(6, max(1, cpus // 2))`).
 7. **Pendientes proactivos:** Usa la vista **Pendientes** y la ordenación por fecha límite para ver etiquetas relativas de vencimiento en español. Cuando hay tareas vencidas o que vencen hoy aparece un banner superior descartable.
 8. **Diagnóstico de salud de PDFs:** Si MuPDF reporta daños o páginas ilegibles, el estado y detalle se muestran en la ficha del documento (con sugerencias manuales de `qpdf` o `mutool clean` sobre una copia); los defectos graves se destacan también en la tarjeta y avisan al abrir. Durante la indexación paralela, un PDF corrupto se aísla para no detener el resto del lote. *(En `v0.2.7`, algunos avisos menores —como fuentes ausentes en EPUB o configuraciones opcionales de capas— pueden mostrarse como graves aunque el archivo abra con normalidad.)*
-9. **Paleta rápida (`Ctrl+K`):** Abre el buscador flotante desde cualquier vista (o desde el menú `?`) y filtra sin distinguir acentos para acceder a módulos, filtros rápidos, temas, sincronización, exportación `.lumenpkg`/`.bib` o cualquier libro reciente o guardado.
-10. **Respaldo local y paquetes portables (`.lumenpkg`):** Crea respaldos locales desde **Configuración → Respaldo** (`Ctrl+Shift+B`) y exporta o importa paquetes `.lumenpkg` en segundo plano (colecciones o biblioteca completa, con deduplicación por `SHA-256`, portadas, marcadores, anotaciones y `.bib`/`.csv` opcionales).
-11. **Detección de PDFs sin capa de texto (`IMG` / «Solo imagen»):** Desde `0.2.8-beta.1`, Lumen muestrea páginas para distinguir documentos con texto, `image_only` o vacíos, muestra la insignia `IMG` y el filtro **Solo imagen**, y ofrece **Aplicar OCR…** en la ficha del documento.
-12. **Convertir texto o PDF a LaTeX (`.tex`):** Abre la **Paleta rápida (`Ctrl+K`)** y ejecuta **Convertir texto/PDF a .tex…** para limpiar saltos/encabezados, balancear comillas y abrir el resultado como borrador en **Lumen Editor** sin modificar el archivo original. También existe como CLI independiente (`python3 text_to_tex.py --help`).
+9. **Paleta rápida (`Ctrl+K`):** Abre el buscador flotante desde cualquier vista (o desde el menú `?`) y filtra sin distinguir acentos para acceder a módulos, filtros rápidos, temas, sincronización, exportación `.arfexpkg`/`.bib` o cualquier libro reciente o guardado.
+10. **Respaldo local y paquetes portables (`.arfexpkg`):** Crea respaldos locales desde **Configuración → Respaldo** (`Ctrl+Shift+B`) y exporta o importa paquetes `.arfexpkg` en segundo plano (colecciones o biblioteca completa, con deduplicación por `SHA-256`, portadas, marcadores, anotaciones y `.bib`/`.csv` opcionales).
+11. **Detección de PDFs sin capa de texto (`IMG` / «Solo imagen»):** Desde `0.2.8-beta.1`, ArfeX muestrea páginas para distinguir documentos con texto, `image_only` o vacíos, muestra la insignia `IMG` y el filtro **Solo imagen**, y ofrece **Aplicar OCR…** en la ficha del documento.
+12. **Convertir texto o PDF a LaTeX (`.tex`):** Abre la **Paleta rápida (`Ctrl+K`)** y ejecuta **Convertir texto/PDF a .tex…** para limpiar saltos/encabezados, balancear comillas y abrir el resultado como borrador en **ArfeX Editor** sin modificar el archivo original. También existe como CLI independiente (`python3 text_to_tex.py --help`).
 
 ---
 
@@ -117,14 +117,14 @@ Accede desde el botón **Proyectos** en la barra de navegación.
 
 ### 4.1. Crear y administrar un proyecto
 1. Haz clic en **Nuevo proyecto…** para elegir una plantilla (Tesis, Artículo IEEE/APA, etc.), motor de compilación (`pdflatex`/`xelatex`/`lualatex`) y gestor bibliográfico (`bibtex`/`biber`).
-2. Lumen generará automáticamente la estructura de carpetas:
+2. ArfeX generará automáticamente la estructura de carpetas:
    - `main.tex`
    - `referencias.bib`
    - `secciones/`
    - `figuras/`
    - `tablas/`
    - `reportes/`
-   - `lumen_project.json` (manifiesto del proyecto)
+   - `arfex_project.json` (manifiesto del proyecto)
 3. Usa **Nueva sección…** para agregar capítulos o apartados que se enlazan automáticamente en `main.tex`.
 4. Pulsa **Sincronizar referencias.bib** para exportar las claves bibliográficas congeladas de las fuentes asociadas al proyecto.
 
@@ -132,7 +132,7 @@ Accede desde el botón **Proyectos** en la barra de navegación.
 En la pestaña **Reportes rápidos** puedes generar plantillas `.tex` preconfiguradas en la carpeta `reportes/` y abrirlas inmediatamente en el **Editor LaTeX** con el botón **Abrir en Editor**.
 
 ### 4.3. Diagnóstico de errores de LaTeX (`TexLogPanel`)
-Al compilar con `F5` (o desde la biblioteca), Lumen ejecuta el motor con `-file-line-error` y extrae errores y avisos del `.log` en español. Haz clic en cualquier entrada de la lista para saltar a la línea exacta (pide confirmación si proviene de otro archivo `\input`) o pulsa **Ver registro** para consultar el `.log` crudo.
+Al compilar con `F5` (o desde la biblioteca), ArfeX ejecuta el motor con `-file-line-error` y extrae errores y avisos del `.log` en español. Haz clic en cualquier entrada de la lista para saltar a la línea exacta (pide confirmación si proviene de otro archivo `\input`) o pulsa **Ver registro** para consultar el `.log` crudo.
 
 ---
 
@@ -144,8 +144,8 @@ Dentro de **Proyectos**, abre la pestaña **Fuentes y citas** para conectar tus 
 - **Indicador de sincronización:**
   - `✓` indica que la obra ya está registrada en `referencias.bib` del proyecto activo.
   - `⚠` indica que falta sincronizar el proyecto antes de compilar.
-- **Citas en línea:** Selecciona una o varias fuentes (usa `Ctrl+Clic` o `Shift+Clic` para citas múltiples), elige el formato (**Paréntesis**, **Narrativa** o **Simple**) y pulsa **Insertar cita** (o haz doble clic). Lumen adapta el comando automáticamente a `\citep`/`\citet` (`bibtex`) o `\parencite`/`\textcite` (`biber`).
-- **Bloques de cita (`quote`):** Selecciona un subrayado o nota y pulsa **Insertar bloque** (o haz doble clic en la anotación). Lumen limpia los saltos de línea del PDF, preserva las fórmulas matemáticas (`$...$`), añade la página correspondiente e incluye tu nota personal como comentario `% Nota: ...`.
+- **Citas en línea:** Selecciona una o varias fuentes (usa `Ctrl+Clic` o `Shift+Clic` para citas múltiples), elige el formato (**Paréntesis**, **Narrativa** o **Simple**) y pulsa **Insertar cita** (o haz doble clic). ArfeX adapta el comando automáticamente a `\citep`/`\citet` (`bibtex`) o `\parencite`/`\textcite` (`biber`).
+- **Bloques de cita (`quote`):** Selecciona un subrayado o nota y pulsa **Insertar bloque** (o haz doble clic en la anotación). ArfeX limpia los saltos de línea del PDF, preserva las fórmulas matemáticas (`$...$`), añade la página correspondiente e incluye tu nota personal como comentario `% Nota: ...`.
 - **Portapapeles:** Los botones **Copiar cita** y **Copiar bloque** te permiten llevar el código LaTeX a cualquier editor externo.
 
 ---

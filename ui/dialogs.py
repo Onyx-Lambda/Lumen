@@ -29,7 +29,7 @@ from covers import detect_identifier_in_doc, make_cover, store_custom_cover
 from PySide6.QtWidgets import QFrame
 from pdf_health import health_message, repair_hint
 from latex import render_note_html
-from lumen_core import (
+from arfex_core import (
     format_bibtex, identifier_kind, make_bibkey, normalize_doi,
     normalize_isbn, split_math,
 )

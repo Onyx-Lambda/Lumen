@@ -1,12 +1,12 @@
 # Guía de contribución
 
-Gracias por ayudar a mejorar Lumen. Todo aporte —código, pruebas, reportes de errores, accesibilidad o documentación— es bienvenido.
+Gracias por ayudar a mejorar ArfeX. Todo aporte —código, pruebas, reportes de errores, accesibilidad o documentación— es bienvenido.
 
 ## Cómo preparar el entorno
 
 ```bash
-git clone https://github.com/Onyx-Lambda/Lumen.git
-cd Lumen
+git clone https://github.com/Onyx-Lambda/ArfeX.git
+cd ArfeX
 python3 -m venv .venv
 source .venv/bin/activate   # En Windows: .venv\Scripts\activate
 pip install -r requirements.txt

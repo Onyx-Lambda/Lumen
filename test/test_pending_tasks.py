@@ -4,7 +4,7 @@ from __future__ import annotations
 import unittest
 from datetime import date, datetime, timedelta
 
-from lumen_core import (
+from arfex_core import (
     days_until,
     due_label,
     due_status,

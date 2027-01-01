@@ -1,4 +1,4 @@
-"""Modo presentación a pantalla completa para PDFs en Lumen.
+"""Modo presentación a pantalla completa para PDFs en ArfeX.
 
 Uso independiente para probarlo al instante:
     python ui/presentation.py ruta/a/presentacion.pdf [--page 1]
@@ -59,8 +59,8 @@ _DEFAULT_PAL: dict[str, str] = {
     "on_accent": "#F4F1EA",
 }
 try:
-    from theme import THEMES as _LUMEN_THEMES
-    _PAL: dict[str, str] = {**_DEFAULT_PAL, **_LUMEN_THEMES.get("night", {})}
+    from theme import THEMES as _ARFEX_THEMES
+    _PAL: dict[str, str] = {**_DEFAULT_PAL, **_ARFEX_THEMES.get("night", {})}
 except Exception:
     _PAL = dict(_DEFAULT_PAL)
 
@@ -564,7 +564,7 @@ class PresentationWindow(QWidget):
         self._emitted_finish = False
         self._hud_stacked: bool | None = None
 
-        doc = pymupdf.open(self.path)  # [lumen-hardening-4c]
+        doc = pymupdf.open(self.path)  # [arfex-hardening-4c]
         try:
             if doc.needs_pass and not doc.authenticate(password or ""):
                 raise RuntimeError("El PDF requiere contraseña para abrirse en modo presentación.")
@@ -1588,7 +1588,7 @@ class PresentationWindow(QWidget):
 
 
 def _main() -> int:
-    parser = argparse.ArgumentParser(description="Modo presentación PDF de Lumen")
+    parser = argparse.ArgumentParser(description="Modo presentación PDF de ArfeX")
     parser.add_argument("pdf", help="Ruta al archivo PDF")
     parser.add_argument("--page", type=int, default=1, help="Diapositiva inicial (1-indexed)")
     parser.add_argument("--password", default="", help="Contraseña del PDF si está cifrado")

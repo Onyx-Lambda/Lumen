@@ -460,7 +460,7 @@ def procesar_paginas(
     author: str = "",
     lang: str = "spanish",
 ) -> tuple[str, dict]:
-    """Variante por páginas (pensada para extracción de PDF en worker de Lumen)."""
+    """Variante por páginas (pensada para extracción de PDF en worker de ArfeX)."""
     if strip_repeated_edges:
         cleaned_pages, borde_eliminados = strip_repeated_edge_lines(
             pages,

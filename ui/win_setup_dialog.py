@@ -1,4 +1,4 @@
-"""Diálogo de instalación guiada en Windows para cada perfil de Lumen."""
+"""Diálogo de instalación guiada en Windows para cada perfil de ArfeX."""
 from __future__ import annotations
 
 import env_manager as em

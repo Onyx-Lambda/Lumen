@@ -8,7 +8,7 @@ from unittest import mock
 import db_schema
 import index_worker
 import library_exporter
-import lumen_core
+import arfex_core
 import packages
 
 
@@ -28,7 +28,7 @@ class TestOla2Integrity(unittest.TestCase):
                 "year": "2018",
             },
         ]
-        bib_core = lumen_core.render_bibtex(books)
+        bib_core = arfex_core.render_bibtex(books)
         bib_exp = library_exporter.render_bibtex(books)
         bib_pkg = packages._render_bibtex(books)
 
@@ -63,7 +63,7 @@ class TestOla2Integrity(unittest.TestCase):
             with mock.patch.dict("os.environ", {}, clear=False):
                 # Quitar override si existe en entorno
                 import os
-                os.environ.pop("LUMEN_INDEX_WORKERS", None)
+                os.environ.pop("ARFEX_INDEX_WORKERS", None)
                 self.assertEqual(index_worker.resolve_index_workers(100, available_ram_bytes=3 * gib), 1)
                 self.assertEqual(index_worker.resolve_index_workers(100, available_ram_bytes=5 * gib), 2)
                 self.assertEqual(index_worker.resolve_index_workers(100, available_ram_bytes=7 * gib), 3)
@@ -74,7 +74,7 @@ class TestOla2Integrity(unittest.TestCase):
 
 
     def test_render_bibtex_avoids_suffix_collision(self) -> None:
-        bib_a = lumen_core.render_bibtex([
+        bib_a = arfex_core.render_bibtex([
             {"title": "Uno", "bibkey": "foo"},
             {"title": "Dos", "bibkey": "foo"},
             {"title": "Tres", "bibkey": "foo_2"},
@@ -83,7 +83,7 @@ class TestOla2Integrity(unittest.TestCase):
         self.assertIn("@misc{foo_2,", bib_a)
         self.assertIn("@misc{foo_2_2,", bib_a)
 
-        bib_b = lumen_core.render_bibtex([
+        bib_b = arfex_core.render_bibtex([
             {"title": "Uno", "bibkey": "foo"},
             {"title": "Dos", "bibkey": "foo_2"},
             {"title": "Tres", "bibkey": "foo"},

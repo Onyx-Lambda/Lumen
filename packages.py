@@ -1,4 +1,4 @@
-"""Paquetes portables ``.lumenpkg``: exportación selectiva e importación con fusión.
+"""Paquetes portables ``.arfexpkg``: exportación selectiva e importación con fusión.
 
 Módulo puro (solo librería estándar, sin Qt ni PyMuPDF) compatible con el esquema
 SQLite de ``store.py``. No modifica ``library_exporter.export_library()``.
@@ -29,15 +29,15 @@ from pathlib import Path, PurePosixPath
 from typing import Any, Callable
 
 from db_schema import ensure_core_schema
-from lumen_core import bibtex_escape as _escape_bib, make_bibkey, render_bibtex as _render_bibtex
+from arfex_core import bibtex_escape as _escape_bib, make_bibkey, render_bibtex as _render_bibtex
 
-APP_NAME = "Lumen"
-PACKAGE_FORMAT = "lumen-package"
+APP_NAME = "ArfeX"
+PACKAGE_FORMAT = "arfex-package"
 PACKAGE_SCHEMA_VERSION = "1.0.0"
 SUPPORTED_MAJOR_VERSION = 1
-PACKAGE_EXT = ".lumenpkg"
+PACKAGE_EXT = ".arfexpkg"
 PACKAGE_TYPES = ("collection", "selection", "bibliography", "library")
-VIRTUAL_REF_PREFIX = "lumen-ref://"
+VIRTUAL_REF_PREFIX = "arfex-ref://"
 
 BOOK_COLUMNS = (
     "path", "title", "author", "progress", "fontsize", "last_opened", "added",
@@ -61,7 +61,7 @@ _READ_CHUNK_BYTES = 1024 * 1024
 
 
 class PackageError(ValueError):
-    """Error de validación, seguridad o formato de un paquete ``.lumenpkg``."""
+    """Error de validación, seguridad o formato de un paquete ``.arfexpkg``."""
 
 
 # ---------------------------------------------------------------------------
@@ -70,7 +70,7 @@ class PackageError(ValueError):
 
 @dataclass(slots=True)
 class PackageExportOptions:
-    """Opciones de exportación para un paquete ``.lumenpkg``."""
+    """Opciones de exportación para un paquete ``.arfexpkg``."""
 
     package_type: str = "selection"
     title: str = ""
@@ -117,7 +117,7 @@ class PackageExportReport:
 
 @dataclass(slots=True)
 class PackageInspection:
-    """Vista previa de solo lectura antes de importar un ``.lumenpkg``."""
+    """Vista previa de solo lectura antes de importar un ``.arfexpkg``."""
 
     package_path: Path
     format: str
@@ -146,7 +146,7 @@ class PackageInspection:
 
 @dataclass(slots=True)
 class PackageImportOptions:
-    """Opciones para importar y fusionar un ``.lumenpkg`` en la biblioteca local."""
+    """Opciones para importar y fusionar un ``.arfexpkg`` en la biblioteca local."""
 
     files_dir: str | Path | None = None
     covers_dir: str | Path | None = None
@@ -169,7 +169,7 @@ class PackageImportOptions:
 
 @dataclass(slots=True)
 class PackageImportReport:
-    """Resumen auditable tras fusionar un ``.lumenpkg``."""
+    """Resumen auditable tras fusionar un ``.arfexpkg``."""
 
     package_path: Path
     package_id: str
@@ -879,7 +879,7 @@ def _open_package_and_load(
     try:
         zf = zipfile.ZipFile(pkg, "r")
     except zipfile.BadZipFile as exc:
-        raise PackageError(f"El archivo no es un ZIP/.lumenpkg válido: {exc}") from exc
+        raise PackageError(f"El archivo no es un ZIP/.arfexpkg válido: {exc}") from exc
     try:
         manifest = _read_zip_json_safe(zf, "manifest.json", max_json_bytes)
         bundle = _read_zip_json_safe(zf, "data/bundle.json", max_json_bytes)
@@ -900,7 +900,7 @@ def export_package(
     options: PackageExportOptions | None = None,
     progress_cb: Callable[[int, int, str], None] | None = None,
 ) -> PackageExportReport:
-    """Exporta una colección, selección, bibliografía o biblioteca a ``.lumenpkg``."""
+    """Exporta una colección, selección, bibliografía o biblioteca a ``.arfexpkg``."""
     opts = options or PackageExportOptions()
     if opts.package_type not in PACKAGE_TYPES:
         raise ValueError(f"package_type inválido: {opts.package_type!r}. Opciones: {PACKAGE_TYPES}.")
@@ -1275,7 +1275,7 @@ def inspect_package(
     *,
     max_json_bytes: int = 64 * 1024 * 1024,
 ) -> PackageInspection:
-    """Inspecciona un ``.lumenpkg`` en solo lectura y calcula qué cambiaría al fusionar."""
+    """Inspecciona un ``.arfexpkg`` en solo lectura y calcula qué cambiaría al fusionar."""
     pkg, zf, manifest, bundle = _open_package_and_load(package_path, max_json_bytes=max_json_bytes)
     warnings: list[str] = []
     with zf:
@@ -1403,7 +1403,7 @@ def import_package(
     options: PackageImportOptions | None = None,
     progress_cb: Callable[[int, int, str], None] | None = None,
 ) -> PackageImportReport:
-    """Importa y fusiona un ``.lumenpkg`` en ``db_path`` sin pisar datos locales."""
+    """Importa y fusiona un ``.arfexpkg`` en ``db_path`` sin pisar datos locales."""
     opts = options or PackageImportOptions()
     db_file = Path(db_path).expanduser()
     pkg, zf, manifest, bundle = _open_package_and_load(

@@ -38,7 +38,7 @@ class TestIndexWorker(unittest.TestCase):
         self.assertEqual(index_worker.resolve_index_workers(3), 1)
         self.assertEqual(index_worker.resolve_index_workers(100, max_workers=4), 4)
         self.assertEqual(index_worker.resolve_index_workers(100, max_workers=99), 16)
-        with mock.patch.dict("os.environ", {"LUMEN_INDEX_WORKERS": "5"}):
+        with mock.patch.dict("os.environ", {"ARFEX_INDEX_WORKERS": "5"}):
             self.assertEqual(index_worker.resolve_index_workers(100), 5)
 
     def test_extract_tex_single_read_hash_and_latin1_fallback(self) -> None:

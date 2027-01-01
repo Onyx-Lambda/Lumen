@@ -1,4 +1,4 @@
-"""Pruebas unitarias (sin PySide6) del catálogo de tours de Lumen."""
+"""Pruebas unitarias (sin PySide6) del catálogo de tours de ArfeX."""
 from __future__ import annotations
 
 import tempfile

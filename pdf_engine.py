@@ -1,4 +1,4 @@
-"""Punto único de acceso a PyMuPDF para Lumen.
+"""Punto único de acceso a PyMuPDF para ArfeX.
 
 Centraliza ``import pymupdf`` para evitar warnings de deprecación de ``fitz``,
 colisiones con el paquete homónimo en PyPI y cambios de API entre versiones.

@@ -1,4 +1,4 @@
-"""Registro rotativo de fallos y trazas nativas (faulthandler) para Lumen."""
+"""Registro rotativo de fallos y trazas nativas (faulthandler) para ArfeX."""
 from __future__ import annotations
 
 import faulthandler
@@ -17,9 +17,9 @@ _LOG_PATH: Path | None = None
 def _default_log_path() -> Path:
     try:
         from paths import DATA  # noqa: PLC0415
-        return Path(DATA) / "logs" / "lumen.log"
+        return Path(DATA) / "logs" / "arfex.log"
     except Exception:
-        return Path.home() / ".local" / "share" / "lumen" / "logs" / "lumen.log"
+        return Path.home() / ".local" / "share" / "arfex" / "logs" / "arfex.log"
 
 
 def get_log_path() -> Path | None:
@@ -38,7 +38,7 @@ def install_crash_logging(
         return _LOG_PATH
 
     target = Path(log_path) if log_path is not None else _default_log_path()
-    logger = logging.getLogger("lumen")
+    logger = logging.getLogger("arfex")
     logger.setLevel(logging.INFO)
 
     opened_path: Path | None = None
@@ -65,7 +65,7 @@ def install_crash_logging(
 
     if enable_faulthandler and opened_path is not None:
         try:
-            fault_path = opened_path.with_name("lumen_fault.log")
+            fault_path = opened_path.with_name("arfex_fault.log")
             _FAULT_FILE = open(fault_path, "a", encoding="utf-8", buffering=1)
             faulthandler.enable(file=_FAULT_FILE, all_threads=True)
         except (OSError, RuntimeError, ValueError):

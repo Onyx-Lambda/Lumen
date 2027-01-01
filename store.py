@@ -256,7 +256,7 @@ class Store:
         from pdf_health import classify_pdf_health
 
         reset_mupdf_warnings()
-        try:  # [lumen-hardening-4b]
+        try:  # [arfex-hardening-4b]
             import pymupdf  # noqa: PLC0415
             doc = pymupdf.open(path)
         except Exception as ex:

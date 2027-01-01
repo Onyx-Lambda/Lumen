@@ -1,4 +1,4 @@
-"""Paletas, tokens visuales, carga de iconos y hoja QSS de Lumen."""
+"""Paletas, tokens visuales, carga de iconos y hoja QSS de ArfeX."""
 from __future__ import annotations
 
 import os
@@ -17,7 +17,7 @@ def _parse_font_px(raw: str | None, default: int = 13, lo: int = 9, hi: int = 24
     return max(lo, min(hi, val))
 
 
-UI_FONT_PX = _parse_font_px(os.environ.get("LUMEN_FONT_PX"))
+UI_FONT_PX = _parse_font_px(os.environ.get("ARFEX_FONT_PX"))
 
 # Paleta centralizada (regla 60-30-10; sin #FFFFFF ni #000000).
 # accent_fg se usa en trazos finos y enlaces (borde :focus, pestaña activa, QPalette.Link)
@@ -305,7 +305,7 @@ def set_catppuccin_accent(accent: str) -> str:
     return chosen
 
 
-# Nombres semánticos históricos de Lumen (p. ej. "add_files.svg") que no
+# Nombres semánticos históricos de ArfeX (p. ej. "add_files.svg") que no
 # coinciden con el set de íconos actual de assets/icons/ (nombres estilo
 # Lucide). Cuando no hay entrada aquí, se intenta name.replace("_", "-")
 # antes de darse por vencido — así un ícono nuevo que ya nazca en kebab-case
@@ -348,14 +348,14 @@ _SEMANTIC_ICON_MAP = {
 def load_icon(name: str, theme: str = "day") -> QIcon:
     """Recolorea en tiempo real un SVG de assets/icons/ para el tema dado
     (ver icon_loader.py). Sigue aceptando los nombres semánticos históricos
-    de Lumen (p. ej. "add_files.svg") vía _SEMANTIC_ICON_MAP."""
+    de ArfeX (p. ej. "add_files.svg") vía _SEMANTIC_ICON_MAP."""
     stem = name.strip().removesuffix(".svg")
     import icon_loader  # noqa: PLC0415
     mapped = _SEMANTIC_ICON_MAP.get(stem, stem.replace("_", "-"))
     return icon_loader.get_icon(mapped, theme)
 
 
-LUMEN_QSS_TEMPLATE = """
+ARFEX_QSS_TEMPLATE = """
 /* Base (60% fondo, 30% texto) */
 QWidget {{
     color: {text};
@@ -1206,7 +1206,7 @@ QToolButton#dockCloseBtn:hover {{
     color: {text};
 }}
 
-/* === DOCK HEADER BAR (Lumen) === */
+/* === DOCK HEADER BAR (ArfeX) === */
 #dockHeaderBar {{
     background-color: {surface};
     border-bottom: 1px solid {border};
@@ -1256,7 +1256,7 @@ def build_qss(theme: str) -> str:
     pal = THEMES.get(theme, THEMES["night"])
     font_sm = max(10, UI_FONT_PX - 1)
     font_xs = max(9, UI_FONT_PX - 2)
-    return LUMEN_QSS_TEMPLATE.format(
+    return ARFEX_QSS_TEMPLATE.format(
         font_px=UI_FONT_PX,
         font_sm=font_sm,
         font_xs=font_xs,

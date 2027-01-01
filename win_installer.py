@@ -30,7 +30,7 @@ _MUTABLE_REFS = frozenset({"main", "master", "head", "latest"})
 MAX_DOWNLOAD_BYTES = 100 * 1024 * 1024  # 100 MiB
 
 TESSDATA_FAST_BASE_URL = "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast"
-# Fijar únicamente a un tag/commit inmutable (o definir LUMEN_TESSDATA_REF).
+# Fijar únicamente a un tag/commit inmutable (o definir ARFEX_TESSDATA_REF).
 # Nunca usar ramas mutables como "main".
 TESSDATA_FAST_REF = ""
 
@@ -451,12 +451,12 @@ def _resolve_tessdata_ref(
     raw = (
         ref_override
         if ref_override is not None
-        else (env.get("LUMEN_TESSDATA_REF") or TESSDATA_FAST_REF)
+        else (env.get("ARFEX_TESSDATA_REF") or TESSDATA_FAST_REF)
     ).strip()
     if not raw:
         raise ValueError(
             "Falta una referencia inmutable para tessdata_fast (define TESSDATA_FAST_REF "
-            "o la variable de entorno LUMEN_TESSDATA_REF con un tag o commit SHA)."
+            "o la variable de entorno ARFEX_TESSDATA_REF con un tag o commit SHA)."
         )
     if raw.lower() in _MUTABLE_REFS or not _REF_RE.fullmatch(raw):
         raise ValueError(
@@ -493,7 +493,7 @@ def _download_file(
         if not expected_norm:
             raise ValueError(f"Hash SHA-256 esperado inválido: {expected_sha256!r}")
 
-    req = urllib.request.Request(url, headers={"User-Agent": "Lumen-Windows-Setup"})
+    req = urllib.request.Request(url, headers={"User-Agent": "ArfeX-Windows-Setup"})
     tmp_path: Path | None = None
     hasher = hashlib.sha256()
     total = 0
@@ -560,7 +560,7 @@ def run_windows_step(
                     "Instalación bloqueada (fail-closed): falta el SHA-256 fijado para "
                     "'tinytex_win_bat' (install-bin-windows.bat).",
                 )
-            with tempfile.TemporaryDirectory(prefix="lumen_tinytex_") as tmp:
+            with tempfile.TemporaryDirectory(prefix="arfex_tinytex_") as tmp:
                 bat_path = Path(tmp) / "install-bin-windows.bat"
                 if on_log:
                     on_log(f"Descargando y verificando {em.TINYTEX_WIN_INSTALL_URL}...")
@@ -629,7 +629,7 @@ def run_windows_step(
                     "'uv_win_ps1' (uv/install.ps1). Instala uv mediante winget (astral-sh.uv) "
                     "o fija el hash oficial.",
                 )
-            with tempfile.TemporaryDirectory(prefix="lumen_uv_") as tmp:
+            with tempfile.TemporaryDirectory(prefix="arfex_uv_") as tmp:
                 ps1_path = Path(tmp) / "install.ps1"
                 if on_log:
                     on_log(f"Descargando y verificando {em.UV_WIN_INSTALL_URL}...")
@@ -662,7 +662,7 @@ def run_windows_step(
                 return StepResult(
                     step.step_id,
                     False,
-                    "No se encontró uv.exe. Ejecuta primero el paso 'Instalar uv' o reinicia Lumen.",
+                    "No se encontró uv.exe. Ejecuta primero el paso 'Instalar uv' o reinicia ArfeX.",
                 )
             if not step.target_dir:
                 return StepResult(step.step_id, False, "Falta el directorio destino del entorno virtual.")

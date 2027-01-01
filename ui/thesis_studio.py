@@ -1,4 +1,4 @@
-"""Asistente y panel de proyectos de escritura (tesis y artículos) para Lumen."""
+"""Asistente y panel de proyectos de escritura (tesis y artículos) para ArfeX."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -44,7 +44,7 @@ _REPORTS_SUBDIR = "reportes"
 
 
 def _default_projects_root() -> str:
-    return str(Path.home() / "Documentos" / "LumenProyectos")
+    return str(Path.home() / "Documentos" / "ArfeXProyectos")
 
 
 def _row_value(row: Any, key: str, default: Any = "") -> Any:
@@ -186,7 +186,7 @@ def _populate_source_combo(
 
 
 class NewProjectDialog(QDialog):
-    """Asistente rápido para crear una tesis o artículo modular con Lumen."""
+    """Asistente rápido para crear una tesis o artículo modular con ArfeX."""
 
     def __init__(self, store: Store, base_dir: str, parent: QWidget | None = None):
         super().__init__(parent)
@@ -320,7 +320,7 @@ class ThesisStudioWindow(QMainWindow):
     def __init__(self, store: Store, parent: QWidget | None = None):
         super().__init__(parent)
         self.store = store
-        self._settings = QSettings("lumen", "lumen")
+        self._settings = QSettings("arfex", "arfex")
         self._current_dir: Path | None = None
         self._current_project: dict[str, Any] | None = None
         self._last_prefilled_author: str = ""
@@ -411,7 +411,7 @@ class ThesisStudioWindow(QMainWindow):
 
         rep_intro = QLabel(
             "Genera un documento LaTeX independiente (no se inserta en main.tex) "
-            "a partir de un libro o artículo de Lumen y sus anotaciones."
+            "a partir de un libro o artículo de ArfeX y sus anotaciones."
         )
         rep_intro.setWordWrap(True)
 
@@ -780,7 +780,7 @@ class ThesisStudioWindow(QMainWindow):
         btns.accepted.connect(dlg.accept)
         btns.rejected.connect(dlg.reject)
         lay = QVBoxLayout(dlg)
-        lay.addWidget(QLabel("Selecciona qué documentos de Lumen alimentan referencias.bib:"))
+        lay.addWidget(QLabel("Selecciona qué documentos de ArfeX alimentan referencias.bib:"))
         lay.addWidget(combo)
         lay.addWidget(btns)
         if dlg.exec() != QDialog.Accepted:
