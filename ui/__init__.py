@@ -1,1 +1,1 @@
-"""Componentes de interfaz gráfica (PySide6) de Lumen."""
+"""Componentes de interfaz gráfica (PySide6) de ArfeX."""

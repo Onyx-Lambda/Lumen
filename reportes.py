@@ -1,4 +1,4 @@
-"""Generación pura de reportes de lectura y citas en LaTeX para Lumen.
+"""Generación pura de reportes de lectura y citas en LaTeX para ArfeX.
 
 No depende de Qt ni de PyMuPDF, así que se puede probar con pytest.
 """
@@ -8,7 +8,7 @@ from datetime import date
 import re
 from typing import Iterable, Mapping
 
-from lumen_core import format_bibtex, make_bibkey, split_authors, split_math
+from arfex_core import format_bibtex, make_bibkey, split_authors, split_math
 
 TEMPLATES: dict[str, str] = {
     "reporte": "Reporte de lectura",
@@ -74,7 +74,7 @@ def format_annotation_tex(
     page: int | None = None,
     kind: str = "highlight",
 ) -> str:
-    """Convierte una anotación de Lumen en un bloque LaTeX listo para insertar."""
+    """Convierte una anotación de ArfeX en un bloque LaTeX listo para insertar."""
     parts: list[str] = []
     body = (text or "").strip()
     note_clean = (note or "").strip()

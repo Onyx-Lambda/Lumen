@@ -3,51 +3,52 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Lumen — Menos pestañas abiertas, más foco.</title>
+  <title>ArfeX — Menos pestañas abiertas, más foco.</title>
   <!-- Google Search Console: pega aquí la etiqueta de verificación (debe quedar dentro de los primeros 2 MB del archivo):
        <meta name="google-site-verification" content="TU_CODIGO" /> -->
   <meta name="description" content="Estudio personal de escritorio para Linux y Windows: biblioteca local, lector con notas y fórmulas, proyectos LaTeX/BibTeX, IDE cuantitativo en Python y macros TikZ para economía." />
 
   <!-- ═══ Vista previa social (Open Graph + Twitter) ═══
        Las URLs deben ser absolutas (https://…): WhatsApp, LinkedIn y X no resuelven rutas relativas.
-       og:image apunta a la captura principal del repositorio (ss/menu_principal.png). Para una vista previa
-       óptima usa una imagen de 1200 × 630 px (relación 1,91:1); si no, cambia la URL por og-lumen.png. -->
+       og:image apunta a og-arfex.png (1200 × 630 px, relación 1,91:1). -->
   <meta name="author" content="Onyx Lambda" />
   <meta name="robots" content="index,follow,max-image-preview:large" />
-  <link rel="canonical" href="https://onyx-lambda.github.io/Lumen/" />
-  <meta property="og:site_name" content="Lumen" />
+  <link rel="canonical" href="https://onyx-lambda.github.io/ArfeX/" />
+  <meta property="og:site_name" content="ArfeX" />
   <meta property="og:type" content="website" />
   <meta property="og:locale" content="es_MX" />
-  <meta property="og:url" content="https://onyx-lambda.github.io/Lumen/" />
-  <meta property="og:title" content="Lumen — Menos pestañas abiertas, más foco." />
+  <meta property="og:url" content="https://onyx-lambda.github.io/ArfeX/" />
+  <meta property="og:title" content="ArfeX — Menos pestañas abiertas, más foco." />
   <meta property="og:description" content="Estudio personal de escritorio para Linux y Windows: biblioteca local, lector con notas y fórmulas, proyectos LaTeX/BibTeX, IDE cuantitativo en Python y macros TikZ para economía." />
-  <meta property="og:image" content="https://onyx-lambda.github.io/Lumen/ss/menu_principal.png" />
+  <meta property="og:image" content="https://onyx-lambda.github.io/ArfeX/og-arfex.png" />
   <meta property="og:image:type" content="image/png" />
-  <meta property="og:image:alt" content="Ventana principal de Lumen, estudio personal de escritorio para Linux y Windows." />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Ventana principal de ArfeX, estudio personal de escritorio para Linux y Windows." />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="Lumen — Menos pestañas abiertas, más foco." />
+  <meta name="twitter:title" content="ArfeX — Menos pestañas abiertas, más foco." />
   <meta name="twitter:description" content="Estudio personal de escritorio para Linux y Windows: biblioteca local, lector con notas y fórmulas, proyectos LaTeX/BibTeX, IDE cuantitativo en Python y macros TikZ para economía." />
-  <meta name="twitter:image" content="https://onyx-lambda.github.io/Lumen/ss/menu_principal.png" />
-  <meta name="twitter:image:alt" content="Ventana principal de Lumen, estudio personal de escritorio para Linux y Windows." />
+  <meta name="twitter:image" content="https://onyx-lambda.github.io/ArfeX/og-arfex.png" />
+  <meta name="twitter:image:alt" content="Ventana principal de ArfeX, estudio personal de escritorio para Linux y Windows." />
   <meta name="theme-color" content="#111214" />
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
     "@type": "SoftwareApplication",
-    "name": "Lumen",
+    "name": "ArfeX",
     "applicationCategory": "EducationalApplication",
     "operatingSystem": ["Linux", "Windows"],
-    "softwareVersion": "0.2.8-beta.1",
+    "softwareVersion": "0.2.9",
     "inLanguage": "es",
     "description": "Estudio personal de escritorio para Linux y Windows: biblioteca local, lector con notas y fórmulas, proyectos LaTeX/BibTeX, IDE cuantitativo en Python y macros TikZ para economía.",
-    "url": "https://onyx-lambda.github.io/Lumen/",
-    "image": "https://onyx-lambda.github.io/Lumen/ss/menu_principal.png",
+    "url": "https://onyx-lambda.github.io/ArfeX/",
+    "image": "https://onyx-lambda.github.io/ArfeX/og-arfex.png",
     "license": "https://www.gnu.org/licenses/agpl-3.0.html",
     "author": { "@type": "Organization", "name": "Onyx Lambda", "url": "https://github.com/Onyx-Lambda" },
     "copyrightHolder": { "@type": "Organization", "name": "Onyx Lambda" },
     "copyrightYear": 2026,
-    "downloadUrl": "https://github.com/Onyx-Lambda/Lumen/releases/latest",
-    "codeRepository": "https://github.com/Onyx-Lambda/Lumen",
+    "downloadUrl": "https://github.com/Onyx-Lambda/ArfeX/releases/latest",
+    "codeRepository": "https://github.com/Onyx-Lambda/ArfeX",
     "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
   }
   </script>
@@ -56,7 +57,7 @@
   <script>
     (function () {
       try {
-        var saved = localStorage.getItem("lumen-theme");
+        var saved = localStorage.getItem("arfex-theme");
         var initial = saved === "day" || saved === "night"
           ? saved
           : (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "day" : "night");
@@ -69,14 +70,14 @@
     })();
   </script>
 
-  <!-- Favicon vectorial oficial (cuervo de Lumen con destello borgoña) -->
+  <!-- Favicon vectorial oficial (cuervo de ArfeX con destello borgoña) -->
   <link
     rel="icon"
     type="image/svg+xml"
     href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1024 1024'%3E%3Crect width='1024' height='1024' rx='224' fill='%23111214'/%3E%3Cg transform='translate(512 512) scale(0.82) translate(-512 -512)'%3E%3Cpath fill='%23F4F1EA' d='M435 192 L599 262 L639 323 L825 363 L949 456 L607 535 L567 607 L611 831 L75 626 L237 269 Z'/%3E%3Cpath fill='%236E1423' d='M75 626 L332 804 L611 831 Z'/%3E%3Cpath fill='%236E1423' d='M452 293 Q476 375 558 399 Q476 423 452 505 Q428 423 346 399 Q428 375 452 293 Z'/%3E%3C/g%3E%3C/svg%3E"
   />
 
-  <!-- Tipografías oficiales de Lumen -->
+  <!-- Tipografías oficiales de ArfeX -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
@@ -91,7 +92,7 @@
 
   <style>
     /* =========================================================================
-       1. SISTEMA DE DISEÑO LUMEN — Regla 60-30-10 estricta (sin #FFF ni #000)
+       1. SISTEMA DE DISEÑO ARFEX — Regla 60-30-10 estricta (sin #FFF ni #000)
        ========================================================================= */
     :root,
     [data-theme="night"] {
@@ -766,7 +767,7 @@
       max-width: 62ch;
     }
 
-    /* Antes vs. Con Lumen */
+    /* Antes vs. Con ArfeX */
     .compare-grid {
       display: grid;
       grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr);
@@ -1588,7 +1589,7 @@
 
     
     /* =========================================================================
-       6B. RÉPLICAS INTERNAS HTML/CSS DE LUMEN (.lm-*) — AUTOCONTENIDAS
+       6B. RÉPLICAS INTERNAS HTML/CSS DE ARFEX (.lm-*) — AUTOCONTENIDAS
        ========================================================================= */
     .lm-frame,
     .lm-frame *,
@@ -1655,7 +1656,7 @@
     .lm-winbar-title { text-align: center; font-weight: 500; white-space: nowrap; }
     .lm-winctrl { display: flex; align-items: center; justify-content: flex-end; gap: calc(10 * var(--u)); color: #9ea3ad; }
 
-    /* Barra superior de navegación de Lumen */
+    /* Barra superior de navegación de ArfeX */
     .lm-appbar {
       height: calc(36 * var(--u));
       flex-shrink: 0;
@@ -2906,7 +2907,7 @@
       }
     }
 
-    #lumen-toast {
+    #arfex-toast {
       position: fixed;
       right: 1.25rem;
       bottom: 1.25rem;
@@ -2923,7 +2924,7 @@
       transform: translateY(8px);
       transition: opacity 200ms ease, transform 200ms ease;
     }
-    #lumen-toast.is-open {
+    #arfex-toast.is-open {
       opacity: 1;
       transform: translateY(0);
     }
@@ -3093,15 +3094,15 @@
        ======================================================================= -->
   <header class="site-header">
     <div class="container header-inner">
-      <a href="#inicio" data-page-link="inicio" class="brand-lockup" aria-label="Inicio de Lumen">
-        <!-- Isotipo oficial del cuervo de Lumen -->
+      <a href="#inicio" data-page-link="inicio" class="brand-lockup" aria-label="Inicio de ArfeX">
+        <!-- Isotipo oficial del cuervo de ArfeX -->
         <svg width="28" height="28" viewBox="0 0 1024 1024" fill="none" aria-hidden="true">
           <path fill="currentColor" d="M435 192 L599 262 L639 323 L825 363 L949 456 L607 535 L567 607 L611 831 L75 626 L237 269 Z"/>
           <path fill="#6E1423" d="M75 626 L332 804 L611 831 Z"/>
           <path fill="#6E1423" d="M452 293 Q476 375 558 399 Q476 423 452 505 Q428 423 346 399 Q428 375 452 293 Z"/>
         </svg>
-        <span class="brand-name">Lumen</span>
-        <span class="brand-tag">Beta · v0.2.8-beta.1</span>
+        <span class="brand-name">ArfeX</span>
+        <span class="brand-tag">v0.2.9</span>
       </a>
 
       <nav class="desktop-nav" aria-label="Navegación principal">
@@ -3124,7 +3125,7 @@
         <a href="#capturas" data-section-link="capturas" class="nav-link">Capturas</a>
         <a href="#funciones" data-section-link="funciones" class="nav-link">Funciones</a>
         <a href="#contacto" data-section-link="contacto" class="nav-link">Contacto</a>
-        <a href="https://github.com/Onyx-Lambda/Lumen" data-gh="repo" target="_blank" rel="noopener noreferrer" class="nav-link">
+        <a href="https://github.com/Onyx-Lambda/ArfeX" data-gh="repo" target="_blank" rel="noopener noreferrer" class="nav-link">
           GitHub
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
@@ -3189,7 +3190,7 @@
             <h1 class="hero-title">Menos pestañas abiertas, <em>más foco</em>.</h1>
 
             <p class="hero-lede">
-              Lumen reúne en una sola ventana sobria y local tu biblioteca en SQLite, lectura atenta con subrayados y
+              ArfeX reúne en una sola ventana sobria y local tu biblioteca en SQLite, lectura atenta con subrayados y
               fórmulas LaTeX, editor integrado con vista previa, gestión de tesis, laboratorio cuantitativo y modo
               presentación.
             </p>
@@ -3201,12 +3202,12 @@
                   <polyline points="7 10 12 15 17 10" />
                   <line x1="12" y1="15" x2="12" y2="3" />
                 </svg>
-                Descargar v0.2.8-beta.1
+                Descargar v0.2.9
               </a>
               <a href="#vista-previa" data-section-link="vista-previa" class="btn btn-secondary">
                 Probar simulador interactivo
               </a>
-              <a href="https://github.com/Onyx-Lambda/Lumen" data-gh="repo" target="_blank" rel="noopener noreferrer" class="btn btn-ghost">
+              <a href="https://github.com/Onyx-Lambda/ArfeX" data-gh="repo" target="_blank" rel="noopener noreferrer" class="btn btn-ghost">
                 Ver en GitHub ↗
               </a>
             </div>
@@ -3219,7 +3220,7 @@
             </div>
           </div>
 
-          <aside class="panel" aria-label="Identidad y alcance de Lumen">
+          <aside class="panel" aria-label="Identidad y alcance de ArfeX">
             <div class="emblem-stage">
               <svg width="78" height="78" viewBox="0 0 1024 1024" fill="none" style="flex-shrink:0;" aria-hidden="true">
                 <path fill="currentColor" d="M435 192 L599 262 L639 323 L825 363 L949 456 L607 535 L567 607 L611 831 L75 626 L237 269 Z"/>
@@ -3250,7 +3251,7 @@
         </div>
       </section>
 
-      <!-- ANTES VS. CON LUMEN -->
+      <!-- ANTES VS. CON ARFEX -->
       <section class="section-block reveal">
         <div class="container">
           <div class="section-header">
@@ -3258,7 +3259,7 @@
             <h2 class="section-title">Estudiar en serio no debería exigir cinco ventanas abiertas a la vez</h2>
             <p class="section-lede">
               Cuando lees un artículo técnico o preparas una tesis, el desgaste no viene solo de la dificultad del texto:
-              viene de saltar sin pausa entre programas desconectados. Lumen unifica el ciclo completo sin ruido visual.
+              viene de saltar sin pausa entre programas desconectados. ArfeX unifica el ciclo completo sin ruido visual.
             </p>
           </div>
 
@@ -3274,7 +3275,7 @@
             </div>
 
             <div class="compare-card is-focus">
-              <h3 class="compare-heading">Estudio integrado en Lumen</h3>
+              <h3 class="compare-heading">Estudio integrado en ArfeX</h3>
               <ul class="compare-list">
                 <li><span class="marker-dot" aria-hidden="true"></span><span>Búsqueda instantánea FTS5, detección de DOI/ISBN, etiquetas y tareas en una biblioteca local SQLite.</span></li>
                 <li><span class="marker-dot" aria-hidden="true"></span><span>Cada subrayado y fórmula LaTeX queda vinculada a su página exacta y lista para citar con un clic.</span></li>
@@ -3291,7 +3292,7 @@
         <div class="container">
           <div class="section-header">
             <p class="coord-label">Demostración interactiva · Ventana única</p>
-            <h2 class="section-title">Prueba los seis entornos dentro de Lumen</h2>
+            <h2 class="section-title">Prueba los seis entornos dentro de ArfeX</h2>
             <p class="section-lede">
               Explora cada espacio integrado: filtra la biblioteca, edita notas con KaTeX en el lector, compila en el
               editor LaTeX/Markdown, envía citas en Thesis Studio, mueve parámetros en Quant IDE o prueba el láser y el
@@ -3299,16 +3300,16 @@
             </p>
           </div>
 
-          <div class="workbench-shell" aria-label="Simulador interactivo de Lumen">
+          <div class="workbench-shell" aria-label="Simulador interactivo de ArfeX">
             <div class="workbench-topbar">
               <div class="window-dots">
                 <span class="win-dot" aria-hidden="true"></span>
                 <span class="win-dot" aria-hidden="true"></span>
                 <span class="win-dot" aria-hidden="true"></span>
-                <span style="margin-left:0.35rem;">Lumen · Ventana única</span>
+                <span style="margin-left:0.35rem;">ArfeX · Ventana única</span>
               </div>
 
-              <div class="module-switcher" role="tablist" aria-label="Módulos interactivos de Lumen">
+              <div class="module-switcher" role="tablist" aria-label="Módulos interactivos de ArfeX">
                 <button type="button" class="module-btn" role="tab" id="mod-tab-library" aria-controls="mod-library" aria-selected="true" data-mod="library">Biblioteca</button>
                 <button type="button" class="module-btn" role="tab" id="mod-tab-reader" aria-controls="mod-reader" aria-selected="false" data-mod="reader">Lector y notas</button>
                 <button type="button" class="module-btn" role="tab" id="mod-tab-editor" aria-controls="mod-editor" aria-selected="false" data-mod="editor">Editor LaTeX / MD</button>
@@ -3542,7 +3543,7 @@ Sin errores ni advertencias críticas.</pre>
                       Elige una plantilla académica e inyecta citas del lector conservando página y clave BibTeX, listas para compilar o guardar en tu proyecto.
                     </p>
                   </div>
-                  <span class="badge-mono">lumen_project.json · .tex · .bib</span>
+                  <span class="badge-mono">arfex_project.json · .tex · .bib</span>
                 </div>
 
                 <div class="thesis-grid">
@@ -3754,8 +3755,8 @@ Sin errores ni advertencias críticas.</pre>
         <div class="container">
           <div class="section-header">
             <p class="coord-label">Vistas de la interfaz</p>
-            <h2 class="section-title">Así luce Lumen</h2>
-            <p id="shots-lede" class="section-lede" data-lede-replicas="Réplicas vectoriales HTML/CSS autocontenidas de los seis módulos principales (con catálogo genérico de ejemplo). Haz clic en cualquier vista para ampliarla y navegar con las flechas del teclado." data-lede-real="Capturas reales de Lumen (con catálogo genérico de ejemplo). Haz clic en cualquier vista para ampliarla y navegar con las flechas del teclado.">Réplicas vectoriales HTML/CSS autocontenidas de los seis módulos principales (con catálogo genérico de ejemplo). Haz clic en cualquier vista para ampliarla y navegar con las flechas del teclado.</p>
+            <h2 class="section-title">Así luce ArfeX</h2>
+            <p id="shots-lede" class="section-lede" data-lede-replicas="Réplicas vectoriales HTML/CSS autocontenidas de los seis módulos principales (con catálogo genérico de ejemplo). Haz clic en cualquier vista para ampliarla y navegar con las flechas del teclado." data-lede-real="Capturas reales de ArfeX (con catálogo genérico de ejemplo). Haz clic en cualquier vista para ampliarla y navegar con las flechas del teclado.">Réplicas vectoriales HTML/CSS autocontenidas de los seis módulos principales (con catálogo genérico de ejemplo). Haz clic en cualquier vista para ampliarla y navegar con las flechas del teclado.</p>
             <div id="shots-toolbar" class="shots-toolbar" role="group" aria-label="Origen de las vistas" hidden>
               <span class="coord-label">Mostrar</span>
               <button type="button" class="pill-btn" data-shots-view-btn="real" aria-pressed="true">Capturas reales</button>
@@ -3764,20 +3765,20 @@ Sin errores ni advertencias críticas.</pre>
           </div>
 
           <div class="shots-grid">
-            <button type="button" class="shot-card is-wide" data-lightbox-trigger data-shot-type="html" data-shot-title="Biblioteca principal — filtros, materias, etiquetas y portadas editoriales" data-shot-src="ss/menu_principal.png" data-shot-alt="Ventana principal de Lumen con la biblioteca de documentos.">
+            <button type="button" class="shot-card is-wide" data-lightbox-trigger data-shot-type="html" data-shot-title="Biblioteca principal — filtros, materias, etiquetas y portadas editoriales" data-shot-src="ss/menu_principal.png" data-shot-alt="Ventana principal de ArfeX con la biblioteca de documentos.">
               <div class="shot-media">
                 <img class="shot-real" loading="lazy" decoding="async" alt="" />
                 <div class="lm-frame" aria-hidden="true">
   <div class="lm-col">
     <div class="lm-winbar">
       <div class="lm-winbar-left"></div>
-      <div class="lm-winbar-title">Lumen</div>
+      <div class="lm-winbar-title">ArfeX</div>
       <div class="lm-winctrl"><span>⌄</span><span>^</span><span>×</span></div>
     </div>
     <div class="lm-appbar">
       <div class="lm-brand">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="9" y1="4" x2="9" y2="20"/></svg>
-        <span>Lumen — Estudio de lectura</span>
+        <span>ArfeX — Estudio de lectura</span>
       </div>
       <div class="lm-nav">
         <span>Lector y notas</span><span>Editor LaTeX</span><span>IDE</span><span>Proyectos</span><span class="active">Biblioteca</span><span>Presentación</span><span>? ▾</span>
@@ -3873,7 +3874,7 @@ Sin errores ni advertencias críticas.</pre>
               </div>
             </button>
 
-            <button type="button" class="shot-card" data-lightbox-trigger data-shot-type="html" data-shot-title="Lector — modo papel Día bajo barra superior oscura" data-shot-src="ss/lector.png" data-shot-alt="Lector de documentos de Lumen con sus herramientas de lectura y notas.">
+            <button type="button" class="shot-card" data-lightbox-trigger data-shot-type="html" data-shot-title="Lector — modo papel Día bajo barra superior oscura" data-shot-src="ss/lector.png" data-shot-alt="Lector de documentos de ArfeX con sus herramientas de lectura y notas.">
               <div class="shot-media">
                 <img class="shot-real" loading="lazy" decoding="async" alt="" />
                 <div class="lm-frame" aria-hidden="true">
@@ -3882,7 +3883,7 @@ Sin errores ni advertencias críticas.</pre>
       <div class="lm-winbar-left">
         <svg width="12" height="12" viewBox="0 0 24 24" fill="#d9dde4"><path d="M5 17c2-6 5-10 9-11 2-.5 4 .5 5 2-2 1-3 2-3 4 0 4-3 7-8 7-1 0-2-.5-3-2z"/></svg>
       </div>
-      <div class="lm-winbar-title">Modelos Lineales Generalizados — Lumen</div>
+      <div class="lm-winbar-title">Modelos Lineales Generalizados — ArfeX</div>
       <div class="lm-winctrl"><span>⌄</span><span>^</span><span>×</span></div>
     </div>
     <div class="lm-rtool">
@@ -3943,7 +3944,7 @@ Sin errores ni advertencias críticas.</pre>
       </div>
       <div class="lm-viewport">
         <div class="lm-appbar">
-          <div class="lm-brand"><span>◫</span><span>Lumen — Estudio de lectura</span></div>
+          <div class="lm-brand"><span>◫</span><span>ArfeX — Estudio de lectura</span></div>
           <div class="lm-nav">
             <span class="active">Lector y notas</span><span>Editor LaTeX</span><span>IDE</span><span>Proyectos</span><span>Biblioteca</span><span>Presentación</span><span>? ▾</span>
           </div>
@@ -4002,7 +4003,7 @@ Sin errores ni advertencias críticas.</pre>
               </div>
             </button>
 
-            <button type="button" class="shot-card" data-lightbox-trigger data-shot-type="html" data-shot-title="Lumen Editor — ventana flotante LaTeX sobre el lector PDF" data-shot-src="ss/editor.png" data-shot-alt="Editor LaTeX y Markdown de Lumen con vista previa.">
+            <button type="button" class="shot-card" data-lightbox-trigger data-shot-type="html" data-shot-title="ArfeX Editor — ventana flotante LaTeX sobre el lector PDF" data-shot-src="ss/editor.png" data-shot-alt="Editor LaTeX y Markdown de ArfeX con vista previa.">
               <div class="shot-media">
                 <img class="shot-real" loading="lazy" decoding="async" alt="" />
                 <div class="lm-frame" aria-hidden="true">
@@ -4011,7 +4012,7 @@ Sin errores ni advertencias críticas.</pre>
       <div class="lm-winbar-left">
         <svg width="12" height="12" viewBox="0 0 24 24" fill="#d9dde4"><path d="M5 17c2-6 5-10 9-11 2-.5 4 .5 5 2-2 1-3 2-3 4 0 4-3 7-8 7-1 0-2-.5-3-2z"/></svg>
       </div>
-      <div class="lm-winbar-title">Modelos Lineales Generalizados — Lumen</div>
+      <div class="lm-winbar-title">Modelos Lineales Generalizados — ArfeX</div>
       <div class="lm-winctrl"><span>⌄</span><span>^</span><span>×</span></div>
     </div>
     <div class="lm-rtool">
@@ -4072,7 +4073,7 @@ Sin errores ni advertencias críticas.</pre>
       </div>
       <div class="lm-viewport">
         <div class="lm-appbar">
-          <div class="lm-brand"><span>◫</span><span>Lumen — Estudio de lectura</span></div>
+          <div class="lm-brand"><span>◫</span><span>ArfeX — Estudio de lectura</span></div>
           <div class="lm-nav">
             <span>Lector y notas</span><span class="active">Editor LaTeX</span><span>IDE</span><span>Proyectos</span><span>Biblioteca</span><span>Presentación</span><span>? ▾</span>
           </div>
@@ -4123,7 +4124,7 @@ Sin errores ni advertencias críticas.</pre>
     <div class="lm-winbar-left">
       <svg width="12" height="12" viewBox="0 0 24 24" fill="#d9dde4"><path d="M5 17c2-6 5-10 9-11 2-.5 4 .5 5 2-2 1-3 2-3 4 0 4-3 7-8 7-1 0-2-.5-3-2z"/></svg>
     </div>
-    <div class="lm-winbar-title">notas-modelo.tex — Lumen Editor</div>
+    <div class="lm-winbar-title">notas-modelo.tex — ArfeX Editor</div>
     <div class="lm-winctrl"><span>⌄</span><span>^</span><span>×</span></div>
   </div>
   <div class="lm-ed-bar">
@@ -4191,7 +4192,7 @@ Sin errores ni advertencias críticas.</pre>
               </div>
             </button>
 
-            <button type="button" class="shot-card" data-lightbox-trigger data-shot-type="html" data-shot-title="Modo presentación — diapositivas Beamer en pantalla completa" data-shot-src="ss/presentacion.png" data-shot-alt="Modo presentación de Lumen.">
+            <button type="button" class="shot-card" data-lightbox-trigger data-shot-type="html" data-shot-title="Modo presentación — diapositivas Beamer en pantalla completa" data-shot-src="ss/presentacion.png" data-shot-alt="Modo presentación de ArfeX.">
               <div class="shot-media">
                 <img class="shot-real" loading="lazy" decoding="async" alt="" />
                 <div class="lm-frame" aria-hidden="true">
@@ -4226,13 +4227,13 @@ Sin errores ni advertencias críticas.</pre>
   <div class="lm-col">
     <div class="lm-winbar">
       <div class="lm-winbar-left"></div>
-      <div class="lm-winbar-title">Lumen</div>
+      <div class="lm-winbar-title">ArfeX</div>
       <div class="lm-winctrl"><span>⌄</span><span>^</span><span>×</span></div>
     </div>
     <div class="lm-appbar">
       <div class="lm-brand">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="9" y1="4" x2="9" y2="20"/></svg>
-        <span>Lumen — Estudio de lectura</span>
+        <span>ArfeX — Estudio de lectura</span>
       </div>
       <div class="lm-nav">
         <span>Lector y notas</span><span>Editor LaTeX</span><span>IDE</span><span>Proyectos</span><span class="active">Biblioteca</span><span>Presentación</span><span>? ▾</span>
@@ -4453,7 +4454,7 @@ Sin errores ni advertencias críticas.</pre>
           <div id="more-shots" class="more-shots" hidden>
             <p class="coord-label" style="margin:2.25rem 0 1rem;">Más vistas reales</p>
             <div class="shots-grid">
-            <button type="button" class="shot-card is-real-only" data-lightbox-trigger data-shot-type="image" data-shot-title="Menú de la barra lateral" data-shot-src="ss/menu_barra_lateral.png" data-shot-alt="Menú de la barra lateral de Lumen.">
+            <button type="button" class="shot-card is-real-only" data-lightbox-trigger data-shot-type="image" data-shot-title="Menú de la barra lateral" data-shot-src="ss/menu_barra_lateral.png" data-shot-alt="Menú de la barra lateral de ArfeX.">
               <div class="shot-media">
                 <img class="shot-real" loading="lazy" decoding="async" alt="" />
               </div>
@@ -4465,7 +4466,7 @@ Sin errores ni advertencias críticas.</pre>
                 <span class="badge-neutral">Ampliar ↗</span>
               </div>
             </button>
-            <button type="button" class="shot-card is-real-only" data-lightbox-trigger data-shot-type="image" data-shot-title="Ajustes" data-shot-src="ss/ajustes.png" data-shot-alt="Pantalla de ajustes de Lumen.">
+            <button type="button" class="shot-card is-real-only" data-lightbox-trigger data-shot-type="image" data-shot-title="Ajustes" data-shot-src="ss/ajustes.png" data-shot-alt="Pantalla de ajustes de ArfeX.">
               <div class="shot-media">
                 <img class="shot-real" loading="lazy" decoding="async" alt="" />
               </div>
@@ -4477,7 +4478,7 @@ Sin errores ni advertencias críticas.</pre>
                 <span class="badge-neutral">Ampliar ↗</span>
               </div>
             </button>
-            <button type="button" class="shot-card is-real-only" data-lightbox-trigger data-shot-type="image" data-shot-title="Botones de la interfaz" data-shot-src="ss/botones.png" data-shot-alt="Botones y controles de la interfaz de Lumen.">
+            <button type="button" class="shot-card is-real-only" data-lightbox-trigger data-shot-type="image" data-shot-title="Botones de la interfaz" data-shot-src="ss/botones.png" data-shot-alt="Botones y controles de la interfaz de ArfeX.">
               <div class="shot-media">
                 <img class="shot-real" loading="lazy" decoding="async" alt="" />
               </div>
@@ -4489,7 +4490,7 @@ Sin errores ni advertencias críticas.</pre>
                 <span class="badge-neutral">Ampliar ↗</span>
               </div>
             </button>
-            <button type="button" class="shot-card is-real-only" data-lightbox-trigger data-shot-type="image" data-shot-title="Proyectos" data-shot-src="ss/proyectos.png" data-shot-alt="Vista de proyectos de Lumen.">
+            <button type="button" class="shot-card is-real-only" data-lightbox-trigger data-shot-type="image" data-shot-title="Proyectos" data-shot-src="ss/proyectos.png" data-shot-alt="Vista de proyectos de ArfeX.">
               <div class="shot-media">
                 <img class="shot-real" loading="lazy" decoding="async" alt="" />
               </div>
@@ -4501,7 +4502,7 @@ Sin errores ni advertencias críticas.</pre>
                 <span class="badge-neutral">Ampliar ↗</span>
               </div>
             </button>
-            <button type="button" class="shot-card is-real-only" data-lightbox-trigger data-shot-type="image" data-shot-title="Proyectos · fuentes y citas" data-shot-src="ss/proyectos_fuentes_citas.png" data-shot-alt="Fuentes y citas dentro de un proyecto de Lumen.">
+            <button type="button" class="shot-card is-real-only" data-lightbox-trigger data-shot-type="image" data-shot-title="Proyectos · fuentes y citas" data-shot-src="ss/proyectos_fuentes_citas.png" data-shot-alt="Fuentes y citas dentro de un proyecto de ArfeX.">
               <div class="shot-media">
                 <img class="shot-real" loading="lazy" decoding="async" alt="" />
               </div>
@@ -4513,7 +4514,7 @@ Sin errores ni advertencias críticas.</pre>
                 <span class="badge-neutral">Ampliar ↗</span>
               </div>
             </button>
-            <button type="button" class="shot-card is-real-only" data-lightbox-trigger data-shot-type="image" data-shot-title="Proyectos · reportes rápidos" data-shot-src="ss/proyectos_reportes_rapidos.png" data-shot-alt="Reportes rápidos de un proyecto de Lumen.">
+            <button type="button" class="shot-card is-real-only" data-lightbox-trigger data-shot-type="image" data-shot-title="Proyectos · reportes rápidos" data-shot-src="ss/proyectos_reportes_rapidos.png" data-shot-alt="Reportes rápidos de un proyecto de ArfeX.">
               <div class="shot-media">
                 <img class="shot-real" loading="lazy" decoding="async" alt="" />
               </div>
@@ -4525,7 +4526,7 @@ Sin errores ni advertencias críticas.</pre>
                 <span class="badge-neutral">Ampliar ↗</span>
               </div>
             </button>
-            <button type="button" class="shot-card is-real-only" data-lightbox-trigger data-shot-type="image" data-shot-title="IDE · LaTeX" data-shot-src="ss/ide_latex.png" data-shot-alt="Redacción LaTeX en el IDE de Lumen.">
+            <button type="button" class="shot-card is-real-only" data-lightbox-trigger data-shot-type="image" data-shot-title="IDE · LaTeX" data-shot-src="ss/ide_latex.png" data-shot-alt="Redacción LaTeX en el IDE de ArfeX.">
               <div class="shot-media">
                 <img class="shot-real" loading="lazy" decoding="async" alt="" />
               </div>
@@ -4537,7 +4538,7 @@ Sin errores ni advertencias críticas.</pre>
                 <span class="badge-neutral">Ampliar ↗</span>
               </div>
             </button>
-            <button type="button" class="shot-card is-real-only" data-lightbox-trigger data-shot-type="image" data-shot-title="IDE cuantitativo · consola" data-shot-src="ss/ide_consola.png" data-shot-alt="Consola del IDE cuantitativo de Lumen.">
+            <button type="button" class="shot-card is-real-only" data-lightbox-trigger data-shot-type="image" data-shot-title="IDE cuantitativo · consola" data-shot-src="ss/ide_consola.png" data-shot-alt="Consola del IDE cuantitativo de ArfeX.">
               <div class="shot-media">
                 <img class="shot-real" loading="lazy" decoding="async" alt="" />
               </div>
@@ -4549,7 +4550,7 @@ Sin errores ni advertencias críticas.</pre>
                 <span class="badge-neutral">Ampliar ↗</span>
               </div>
             </button>
-            <button type="button" class="shot-card is-real-only" data-lightbox-trigger data-shot-type="image" data-shot-title="IDE cuantitativo · cálculo simbólico" data-shot-src="ss/ide_simbolico.png" data-shot-alt="Cálculo simbólico en el IDE cuantitativo de Lumen.">
+            <button type="button" class="shot-card is-real-only" data-lightbox-trigger data-shot-type="image" data-shot-title="IDE cuantitativo · cálculo simbólico" data-shot-src="ss/ide_simbolico.png" data-shot-alt="Cálculo simbólico en el IDE cuantitativo de ArfeX.">
               <div class="shot-media">
                 <img class="shot-real" loading="lazy" decoding="async" alt="" />
               </div>
@@ -4561,7 +4562,7 @@ Sin errores ni advertencias críticas.</pre>
                 <span class="badge-neutral">Ampliar ↗</span>
               </div>
             </button>
-            <button type="button" class="shot-card is-real-only" data-lightbox-trigger data-shot-type="image" data-shot-title="Macros TikZ para economía" data-shot-src="ss/ide_macros_tikz_1.png" data-shot-alt="Panel de macros TikZ para economía en Lumen.">
+            <button type="button" class="shot-card is-real-only" data-lightbox-trigger data-shot-type="image" data-shot-title="Macros TikZ para economía" data-shot-src="ss/ide_macros_tikz_1.png" data-shot-alt="Panel de macros TikZ para economía en ArfeX.">
               <div class="shot-media">
                 <img class="shot-real" loading="lazy" decoding="async" alt="" />
               </div>
@@ -4662,7 +4663,7 @@ Sin errores ni advertencias críticas.</pre>
                 </span>
               </div>
               <h3 class="cap-title">Proyectos académicos en texto plano</h3>
-              <p class="cap-body">Conecta tus subrayados con carpetas estándar (<code class="mono">lumen_project.json</code>, <code class="mono">.tex</code>, <code class="mono">.bib</code>).</p>
+              <p class="cap-body">Conecta tus subrayados con carpetas estándar (<code class="mono">arfex_project.json</code>, <code class="mono">.tex</code>, <code class="mono">.bib</code>).</p>
               <ul class="cap-points">
                 <li>Envía anotaciones del lector al borrador con página y clave <code class="mono">\cite{}</code>.</li>
                 <li>Plantillas para reporte de lectura, reseña crítica, ficha o Beamer.</li>
@@ -4683,7 +4684,7 @@ Sin errores ni advertencias críticas.</pre>
                 <li>Derivadas, lagrangianos, regresiones OLS, IS-LM y exportación de figuras/tablas a LaTeX.</li>
                 <li>Proyección a pantalla completa con láser, lápiz, resaltador, blackout y cronómetro.</li>
                 <li>Exportación de diapositiva anotada a PNG y retorno exacto a tu página al pulsar Esc.</li>
-                <li>11 macros TikZ / PGFPlots para economía (2D, 3D y Caja de Edgeworth + FPP) con la paleta oficial de Lumen.</li>
+                <li>11 macros TikZ / PGFPlots para economía (2D, 3D y Caja de Edgeworth + FPP) con la paleta oficial de ArfeX.</li>
               </ul>
             </article>
           </div>
@@ -4709,7 +4710,7 @@ Sin errores ni advertencias críticas.</pre>
                 <span class="badge-neutral">.md</span>
                 <span class="badge-neutral">.bib</span>
                 <span class="badge-neutral">LaTeX math</span>
-                <span class="badge-neutral">lumen_project.json</span>
+                <span class="badge-neutral">arfex_project.json</span>
               </div>
             </div>
             <div>
@@ -4740,8 +4741,8 @@ Sin errores ni advertencias críticas.</pre>
       <section id="descargar" class="section-block reveal">
         <div class="container" style="max-width:920px;">
           <div class="section-header" style="text-align:center;margin-inline:auto;">
-            <p class="coord-label">Beta pública · v0.2.8-beta.1 · Linux y Windows</p>
-            <h2 class="section-title">Descarga Lumen para Linux y Windows</h2>
+            <p class="coord-label">Versión pública · v0.2.9 · Linux y Windows</p>
+            <h2 class="section-title">Descarga ArfeX para Linux y Windows</h2>
             <p class="section-lede" style="margin-inline:auto;">
               Obtén el último lanzamiento desde GitHub Releases (paquetes para Linux y Windows con su suma de verificación .sha256) o ejecútalo directamente desde el código fuente.
             </p>
@@ -4767,7 +4768,7 @@ Sin errores ni advertencias críticas.</pre>
                     <strong style="color:var(--text);">Linux:</strong> paquete <code class="mono">.tar.gz</code> (x86_64): descomprímelo y ejecuta el binario incluido.
                   </p>
                   <p class="cap-body" style="font-size:0.82rem;margin-bottom:0.35rem;">
-                    <strong style="color:var(--text);">Windows:</strong> paquete <code class="mono">.zip</code> (x86_64): descomprime el <em>.zip completo</em>; no copies solo <code class="mono">Lumen.exe</code>. El asistente inicial incluye el botón «Instalar perfil en Windows…».
+                    <strong style="color:var(--text);">Windows:</strong> paquete <code class="mono">.zip</code> (x86_64): descomprime el <em>.zip completo</em>; no copies solo <code class="mono">ArfeX.exe</code>. El asistente inicial incluye el botón «Instalar perfil en Windows…».
                   </p>
                   <p class="cap-body" style="font-size:0.82rem;margin-bottom:0.35rem;">
                     <strong style="color:var(--text);">Verifica la descarga:</strong> en Linux <code class="mono">sha256sum -c &lt;archivo&gt;.sha256</code>; en Windows <code class="mono">Get-FileHash &lt;archivo&gt;.zip -Algorithm SHA256</code> y compara con el <code class="mono">.sha256</code>.
@@ -4778,10 +4779,10 @@ Sin errores ni advertencias críticas.</pre>
                 </div>
 
                 <div style="display:flex;flex-direction:column;gap:0.6rem;min-width:210px;">
-                  <a href="https://github.com/Onyx-Lambda/Lumen/releases/latest" data-gh="releases" target="_blank" rel="noopener noreferrer" class="btn btn-primary">
+                  <a href="https://github.com/Onyx-Lambda/ArfeX/releases/latest" data-gh="releases" target="_blank" rel="noopener noreferrer" class="btn btn-primary">
                     Ir a Releases
                   </a>
-                  <a href="https://github.com/Onyx-Lambda/Lumen/issues" data-gh="issues" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">
+                  <a href="https://github.com/Onyx-Lambda/ArfeX/issues" data-gh="issues" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">
                     Reportar un fallo en la beta
                   </a>
                 </div>
@@ -4796,8 +4797,8 @@ Sin errores ni advertencias críticas.</pre>
                 </div>
                 <button type="button" id="copy-cmd-btn" class="btn btn-secondary btn-sm">Copiar comandos</button>
               </div>
-              <pre id="clone-cmd" class="code-block">git clone https://github.com/Onyx-Lambda/Lumen.git
-cd Lumen
+              <pre id="clone-cmd" class="code-block">git clone https://github.com/Onyx-Lambda/ArfeX.git
+cd ArfeX
 python3 -m venv .venv &amp;&amp; source .venv/bin/activate
 pip install -r requirements.txt</pre>
               <p class="cap-body" style="margin-top:0.75rem;font-size:0.82rem;">
@@ -4816,13 +4817,13 @@ pip install -r requirements.txt</pre>
                 <svg class="faq-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
               </summary>
               <div class="faq-body">
-                Todo permanece en tu equipo. En Linux, el índice local vive en <code class="mono">~/.local/share/lumen/library.db</code> (SQLite) y las exportaciones se guardan como archivos estándar (<code class="mono">.tex</code>, <code class="mono">.bib</code>, <code class="mono">.json</code>, <code class="mono">.md</code>, <code class="mono">.csv</code>).
+                Todo permanece en tu equipo. En Linux, el índice local vive en <code class="mono">~/.local/share/arfex/library.db</code> (SQLite) y las exportaciones se guardan como archivos estándar (<code class="mono">.tex</code>, <code class="mono">.bib</code>, <code class="mono">.json</code>, <code class="mono">.md</code>, <code class="mono">.csv</code>).
               </div>
             </details>
 
             <details class="faq-item">
               <summary>
-                <span>¿Necesito instalar TeX Live y Tesseract para usar Lumen?</span>
+                <span>¿Necesito instalar TeX Live y Tesseract para usar ArfeX?</span>
                 <svg class="faq-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
               </summary>
               <div class="faq-body">
@@ -4836,7 +4837,7 @@ pip install -r requirements.txt</pre>
                 <svg class="faq-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
               </summary>
               <div class="faq-body">
-                Lumen funciona en <strong>Linux</strong> y <strong>Windows</strong> (x86_64). Cada versión se compila automáticamente con GitHub Actions y se publica en Releases con su archivo <code class="mono">.sha256</code>. Por ahora no hay compilación oficial para macOS; si quieres ayudar a validarla, el código está abierto en GitHub.
+                ArfeX funciona en <strong>Linux</strong> y <strong>Windows</strong> (x86_64). Cada versión se compila automáticamente con GitHub Actions y se publica en Releases con su archivo <code class="mono">.sha256</code>. Por ahora no hay compilación oficial para macOS; si quieres ayudar a validarla, el código está abierto en GitHub.
               </div>
             </details>
 
@@ -4854,7 +4855,7 @@ pip install -r requirements.txt</pre>
                   <li><strong>Completo:</strong> todo lo anterior: TinyTeX + <code class="mono">biber</code>, <code class="mono">uv</code> y entorno de Python, R y Tesseract con idiomas.</li>
                 </ul>
                 <p style="margin-top:0.6rem;">
-                  Sin <code class="mono">winget</code> (Instalador de aplicación de Microsoft Store), TinyTeX y <code class="mono">uv</code> se instalan igualmente; R y Tesseract requerirían instalación manual. R y Tesseract pueden pedir confirmación de administrador (UAC), y tras instalar R puede ser necesario reiniciar Lumen para que tome el <code class="mono">PATH</code> actualizado.
+                  Sin <code class="mono">winget</code> (Instalador de aplicación de Microsoft Store), TinyTeX y <code class="mono">uv</code> se instalan igualmente; R y Tesseract requerirían instalación manual. R y Tesseract pueden pedir confirmación de administrador (UAC), y tras instalar R puede ser necesario reiniciar ArfeX para que tome el <code class="mono">PATH</code> actualizado.
                 </p>
               </div>
             </details>
@@ -4868,7 +4869,7 @@ pip install -r requirements.txt</pre>
           <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:1rem;flex-wrap:wrap;margin-bottom:2rem;">
             <div class="section-header" style="margin-bottom:0;">
               <p class="coord-label">Contacto y comunidad</p>
-              <h2 class="section-title">Hablemos sobre Lumen</h2>
+              <h2 class="section-title">Hablemos sobre ArfeX</h2>
               <p class="section-lede">
                 Reporta un fallo en Linux o Windows, propón una mejora o súmate al desarrollo abierto.
               </p>
@@ -4906,23 +4907,23 @@ pip install -r requirements.txt</pre>
               </div>
               <div class="tool-group">
                 <a href="https://github.com/Onyx-Lambda" data-contact="profile-link" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">Abrir perfil ↗</a>
-                <a href="https://github.com/Onyx-Lambda/Lumen/issues" data-gh="issues" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">Abrir un Issue</a>
+                <a href="https://github.com/Onyx-Lambda/ArfeX/issues" data-gh="issues" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">Abrir un Issue</a>
               </div>
             </div>
           </div>
 
           <div class="cards-grid-3">
-            <a href="https://github.com/Onyx-Lambda/Lumen" data-gh="repo" target="_blank" rel="noopener noreferrer" class="gh-card">
+            <a href="https://github.com/Onyx-Lambda/ArfeX" data-gh="repo" target="_blank" rel="noopener noreferrer" class="gh-card">
               <span class="gh-kicker field-label">Repositorio</span>
-              <h3 class="cap-title">Onyx-Lambda/Lumen</h3>
+              <h3 class="cap-title">Onyx-Lambda/ArfeX</h3>
               <p class="cap-body">Código fuente, documentación de uso y hoja de ruta pública.</p>
             </a>
-            <a href="https://github.com/Onyx-Lambda/Lumen/releases/latest" data-gh="releases" target="_blank" rel="noopener noreferrer" class="gh-card">
+            <a href="https://github.com/Onyx-Lambda/ArfeX/releases/latest" data-gh="releases" target="_blank" rel="noopener noreferrer" class="gh-card">
               <span class="gh-kicker field-label">Releases</span>
               <h3 class="cap-title">Descargas y cambios</h3>
               <p class="cap-body">Cada actualización de la beta se publica con su registro de novedades.</p>
             </a>
-            <a href="https://github.com/Onyx-Lambda/Lumen/issues" data-gh="issues" target="_blank" rel="noopener noreferrer" class="gh-card">
+            <a href="https://github.com/Onyx-Lambda/ArfeX/issues" data-gh="issues" target="_blank" rel="noopener noreferrer" class="gh-card">
               <span class="gh-kicker field-label">Issues</span>
               <h3 class="cap-title">Errores e ideas</h3>
               <p class="cap-body">Comparte cualquier fallo (Linux o Windows) o propón mejoras.</p>
@@ -4944,7 +4945,7 @@ pip install -r requirements.txt</pre>
             </svg>
             <span>Manifiesto · Filosofía e identidad visual</span>
           </div>
-          <h1 class="hero-title" style="font-size:clamp(2rem,1.4rem + 2.4vw,3.15rem);">Por qué existe Lumen</h1>
+          <h1 class="hero-title" style="font-size:clamp(2rem,1.4rem + 2.4vw,3.15rem);">Por qué existe ArfeX</h1>
           <p class="hero-lede" style="max-width:68ch;">
             Leer un libro técnico, subrayar un argumento, organizar citas BibTeX, probar un cálculo en Python y redactar
             en LaTeX forman parte del mismo pensamiento. Sin embargo, casi siempre terminan repartidos en cinco programas
@@ -4954,7 +4955,7 @@ pip install -r requirements.txt</pre>
           <blockquote class="manifesto-quote">
             <p>
               «La atención sostenida es un recurso escaso. Cada cambio innecesario de ventana, cada suscripción forzada
-              y cada interfaz recargada fragmentan el trabajo intelectual. Lumen busca devolver al escritorio un estudio
+              y cada interfaz recargada fragmentan el trabajo intelectual. ArfeX busca devolver al escritorio un estudio
               sobrio, local y enfocado.»
             </p>
             <footer class="field-label" style="margin-top:0.85rem;">Principio rector · Menos pestañas abiertas, más foco.</footer>
@@ -4978,7 +4979,7 @@ pip install -r requirements.txt</pre>
             <article class="cap-card">
               <span class="badge-mono" style="align-self:flex-start;">02 · Soberanía</span>
               <h3 class="cap-title">Local-first y texto plano</h3>
-              <p class="cap-body">Tu colección usa SQLite local con verificación <code class="mono">SHA-256</code> y archivos estándar (<code class="mono">.tex</code>, <code class="mono">.bib</code>, <code class="mono">lumen_project.json</code>) sin cuentas obligatorias.</p>
+              <p class="cap-body">Tu colección usa SQLite local con verificación <code class="mono">SHA-256</code> y archivos estándar (<code class="mono">.tex</code>, <code class="mono">.bib</code>, <code class="mono">arfex_project.json</code>) sin cuentas obligatorias.</p>
             </article>
             <article class="cap-card">
               <span class="badge-mono" style="align-self:flex-start;">03 · Ergonomía</span>
@@ -5011,7 +5012,7 @@ pip install -r requirements.txt</pre>
             <p class="coord-label">Identidad visual · Regla 60-30-10</p>
             <h2 class="section-title">Cero deslumbramiento, cero ruido cromático</h2>
             <p class="section-lede">
-              El color en Lumen no es adorno: reserva el borgoña editorial exclusivamente para guiar la acción. Haz clic en cualquier muestra para copiar su código hexadecimal.
+              El color en ArfeX no es adorno: reserva el borgoña editorial exclusivamente para guiar la acción. Haz clic en cualquier muestra para copiar su código hexadecimal.
             </p>
           </div>
 
@@ -5084,7 +5085,7 @@ pip install -r requirements.txt</pre>
           <div class="panel" style="margin-top:2rem;display:flex;align-items:center;justify-content:space-between;gap:1.25rem;flex-wrap:wrap;">
             <div style="max-width:560px;">
               <h3 class="cap-title">¿Compartes esta visión?</h3>
-              <p class="cap-body" style="margin-top:0.25rem;">Lumen está en beta pública y cualquier aporte —desde código o empaquetado hasta pruebas reales con tus lecturas— ayuda a consolidarlo.</p>
+              <p class="cap-body" style="margin-top:0.25rem;">ArfeX está en beta pública y cualquier aporte —desde código o empaquetado hasta pruebas reales con tus lecturas— ayuda a consolidarlo.</p>
             </div>
             <div class="tool-group">
               <button type="button" data-page-link="colaboradores" class="btn btn-primary btn-sm">Ver cómo colaborar</button>
@@ -5107,12 +5108,12 @@ pip install -r requirements.txt</pre>
           </div>
           <h1 class="hero-title" style="font-size:clamp(2rem,1.4rem + 2.4vw,3.15rem);">Se buscan colaboradores</h1>
           <p class="hero-lede" style="max-width:68ch;">
-            Lumen nació como un proyecto personal para estudiar, investigar y escribir sin fricción en Linux y Windows. Ahora que
+            ArfeX nació como un proyecto personal para estudiar, investigar y escribir sin fricción en Linux y Windows. Ahora que
             entra en etapa beta, buscamos personas interesadas en contribuir con código, empaquetado, pruebas reales,
             plantillas académicas o diseño.
           </p>
           <div class="hero-actions">
-            <a href="https://github.com/Onyx-Lambda/Lumen/issues" data-gh="issues" target="_blank" rel="noopener noreferrer" class="btn btn-primary">Ver Issues en GitHub ↗</a>
+            <a href="https://github.com/Onyx-Lambda/ArfeX/issues" data-gh="issues" target="_blank" rel="noopener noreferrer" class="btn btn-primary">Ver Issues en GitHub ↗</a>
             <a href="mailto:onyxlambda@proton.me" data-contact="email-link" class="btn btn-secondary">Escribir por correo</a>
             <button type="button" data-page-link="filosofia" class="btn btn-ghost">Conocer la filosofía →</button>
           </div>
@@ -5180,8 +5181,8 @@ pip install -r requirements.txt</pre>
                 <li><strong style="color:var(--text);">Abre un Pull Request</strong> explicando qué resuelve y cómo probarlo.</li>
               </ol>
 
-              <pre id="contrib-cmd" class="code-block">git clone https://github.com/Onyx-Lambda/Lumen.git
-cd Lumen
+              <pre id="contrib-cmd" class="code-block">git clone https://github.com/Onyx-Lambda/ArfeX.git
+cd ArfeX
 python3 -m venv .venv &amp;&amp; source .venv/bin/activate
 pip install -r requirements.txt
 python3 -m unittest discover -s test</pre>
@@ -5207,10 +5208,10 @@ python3 -m unittest discover -s test</pre>
                 </div>
                 <div class="quote-card">
                   <span class="field-label">GitHub</span>
-                  <strong style="font-family:var(--font-display);">Onyx-Lambda/Lumen</strong>
+                  <strong style="font-family:var(--font-display);">Onyx-Lambda/ArfeX</strong>
                   <div class="tool-group">
-                    <a href="https://github.com/Onyx-Lambda/Lumen" data-gh="repo" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">Repositorio</a>
-                    <a href="https://github.com/Onyx-Lambda/Lumen/issues" data-gh="issues" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">Issues</a>
+                    <a href="https://github.com/Onyx-Lambda/ArfeX" data-gh="repo" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">Repositorio</a>
+                    <a href="https://github.com/Onyx-Lambda/ArfeX/issues" data-gh="issues" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">Issues</a>
                   </div>
                 </div>
               </div>
@@ -5232,7 +5233,7 @@ python3 -m unittest discover -s test</pre>
           <path fill="#6E1423" d="M75 626 L332 804 L611 831 Z"/>
           <path fill="#6E1423" d="M452 293 Q476 375 558 399 Q476 423 452 505 Q428 423 346 399 Q428 375 452 293 Z"/>
         </svg>
-        <strong style="color:var(--text);font-family:var(--font-display);">Lumen</strong>
+        <strong style="color:var(--text);font-family:var(--font-display);">ArfeX</strong>
         <span>· Menos pestañas abiertas, más foco.</span>
       </div>
 
@@ -5240,9 +5241,9 @@ python3 -m unittest discover -s test</pre>
         <button type="button" data-page-link="filosofia">Filosofía</button>
         <button type="button" data-page-link="colaboradores">Colaboradores</button>
         <a href="mailto:onyxlambda@proton.me" data-contact="email-link" data-contact-label>onyxlambda@proton.me</a>
-        <a href="https://github.com/Onyx-Lambda/Lumen" data-gh="repo" target="_blank" rel="noopener noreferrer">GitHub</a>
-        <a href="https://github.com/Onyx-Lambda/Lumen/releases/latest" data-gh="releases" target="_blank" rel="noopener noreferrer">Releases</a>
-        <a href="https://github.com/Onyx-Lambda/Lumen/issues" data-gh="issues" target="_blank" rel="noopener noreferrer">Issues</a>
+        <a href="https://github.com/Onyx-Lambda/ArfeX" data-gh="repo" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="https://github.com/Onyx-Lambda/ArfeX/releases/latest" data-gh="releases" target="_blank" rel="noopener noreferrer">Releases</a>
+        <a href="https://github.com/Onyx-Lambda/ArfeX/issues" data-gh="issues" target="_blank" rel="noopener noreferrer">Issues</a>
         <a href="#donaciones" data-open-donations>Apoyar el proyecto</a>
         <button type="button" data-scroll-top>Volver arriba ↑</button>
       </div>
@@ -5250,15 +5251,15 @@ python3 -m unittest discover -s test</pre>
 
     <div class="container footer-extra">
       <p class="footer-legal">
-        © 2026 Onyx Lambda · Lumen es software libre bajo
-        <a href="https://github.com/Onyx-Lambda/Lumen/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">GNU AGPL-3.0</a>.
+        © 2026 Onyx Lambda · ArfeX es software libre bajo
+        <a href="https://github.com/Onyx-Lambda/ArfeX/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">GNU AGPL-3.0</a>.
       </p>
 
       <details id="donaciones" class="donaciones">
         <summary>Apoyar el proyecto (opcional)</summary>
         <div class="donaciones-body">
           <p>
-            Lumen es <strong>gratuito, de código abierto, sin anuncios y sin funciones bloqueadas</strong>; no necesitas donar para usarlo.
+            ArfeX es <strong>gratuito, de código abierto, sin anuncios y sin funciones bloqueadas</strong>; no necesitas donar para usarlo.
             Hoy se mantiene de forma individual y seguirá mejorando aunque no haya ingresos. Si quieres apoyarlo, puedes hacerlo con una
             donación voluntaria en criptomonedas. Donar no garantiza soporte inmediato ni plazos fijos. Si en el futuro se suman
             colaboradores constantes, acordaremos de forma transparente cómo administrar o repartir cualquier apoyo recibido.
@@ -5287,7 +5288,7 @@ python3 -m unittest discover -s test</pre>
             <strong>no lo envíes por Tron ni por Ethereum</strong> a esta dirección, porque los fondos se perderían. SOL y USDT usan la misma dirección.
           </p>
           <p>
-            Compara siempre la dirección con la del <code class="mono">README.md</code> del repositorio. Lumen nunca te pedirá frases semilla ni llaves privadas.
+            Compara siempre la dirección con la del <code class="mono">README.md</code> del repositorio. ArfeX nunca te pedirá frases semilla ni llaves privadas.
             Esta sección no usa rastreadores, ventanas emergentes, scripts de terceros ni servicios externos de QR.
             ¿Dudas? Escribe a <a href="mailto:onyxlambda@proton.me">onyxlambda@proton.me</a>.
           </p>
@@ -5314,7 +5315,7 @@ python3 -m unittest discover -s test</pre>
   </div>
 
   <!-- TOAST -->
-  <div id="lumen-toast" role="status" aria-live="polite"></div>
+  <div id="arfex-toast" role="status" aria-live="polite"></div>
 
   <script>
     (() => {
@@ -5325,7 +5326,7 @@ python3 -m unittest discover -s test</pre>
          ===================================================================== */
       const GITHUB_CONFIG = {
         user: "Onyx-Lambda",
-        repo: "Lumen",
+        repo: "ArfeX",
         betaTag: "latest",
       };
 
@@ -5356,7 +5357,7 @@ python3 -m unittest discover -s test</pre>
       /* =====================================================================
          UTILIDADES
          ===================================================================== */
-      const toastEl = document.getElementById("lumen-toast");
+      const toastEl = document.getElementById("arfex-toast");
       let toastTimer;
       function showToast(msg) {
         toastEl.textContent = msg;
@@ -5478,7 +5479,7 @@ python3 -m unittest discover -s test</pre>
       function applyTheme(theme) {
         const next = theme === "day" ? "day" : "night";
         root.setAttribute("data-theme", next);
-        try { localStorage.setItem("lumen-theme", next); } catch { /* noop */ }
+        try { localStorage.setItem("arfex-theme", next); } catch { /* noop */ }
         const isNight = next === "night";
         iconSun.classList.toggle("hidden", !isNight);
         iconMoon.classList.toggle("hidden", isNight);
@@ -5937,7 +5938,7 @@ python3 -m unittest discover -s test</pre>
           foot: `\n\\begin{thebibliography}{9}\n\\bibitem{mascolell1995microeconomia} Mas-Colell, A. et al. (1995). \\emph{Microeconomic Theory}.\n\\end{thebibliography}\n\\end{document}`,
         },
         ficha: {
-          head: `% Ficha analítica generada desde Lumen Thesis Studio\n\\section*{Ficha de lectura}\n\\textbf{Referencia:} \\cite{mascolell1995microeconomia}\n\n\\subsection*{Citas y fórmulas clave}`,
+          head: `% Ficha analítica generada desde ArfeX Thesis Studio\n\\section*{Ficha de lectura}\n\\textbf{Referencia:} \\cite{mascolell1995microeconomia}\n\n\\subsection*{Citas y fórmulas clave}`,
           foot: `\n% Listo para integrar en main.tex`,
         },
         beamer: {
@@ -6095,9 +6096,9 @@ python3 -m unittest discover -s test</pre>
           formula: "$$x_1^*(p_1, m) = \\frac{\\alpha m}{p_1}, \\qquad x_2^*(p_2, m) = \\frac{(1 - \\alpha)m}{p_2}$$",
         },
         {
-          kicker: "DIAPOSITIVA 03 · FLUJO EN LUMEN",
+          kicker: "DIAPOSITIVA 03 · FLUJO EN ARFEX",
           title: "De la lectura anotada a la exposición en vivo",
-          body: "Al salir del modo presentación con Esc, Lumen devuelve el visor exactamente a esta página para continuar anotando o editando el manuscrito.",
+          body: "Al salir del modo presentación con Esc, ArfeX devuelve el visor exactamente a esta página para continuar anotando o editando el manuscrito.",
           formula: "$$\\text{Lectura} \\;\\longrightarrow\\; \\text{Notas } \\LaTeX \\;\\longrightarrow\\; \\text{Exposición } (F5)$$",
         },
       ];
@@ -6459,7 +6460,7 @@ python3 -m unittest discover -s test</pre>
       const shotsLede = document.getElementById("shots-lede");
       let shotsView = "real";
       try {
-        const sv = localStorage.getItem("lumen-shots-view");
+        const sv = localStorage.getItem("arfex-shots-view");
         if (sv === "real" || sv === "replicas") shotsView = sv;
       } catch { /* noop */ }
 
@@ -6480,7 +6481,7 @@ python3 -m unittest discover -s test</pre>
       document.querySelectorAll("[data-shots-view-btn]").forEach((btn) => {
         btn.addEventListener("click", () => {
           shotsView = btn.dataset.shotsViewBtn;
-          try { localStorage.setItem("lumen-shots-view", shotsView); } catch { /* noop */ }
+          try { localStorage.setItem("arfex-shots-view", shotsView); } catch { /* noop */ }
           updateShotsUi();
         });
       });
@@ -6536,7 +6537,7 @@ python3 -m unittest discover -s test</pre>
       }
 
       /* Preferencias de la demo: solo lo que ayuda (módulo activo, papel del lector, color de resaltado) */
-      const UI_KEY = "lumen-ui-v1";
+      const UI_KEY = "arfex-ui-v1";
       let uiRestoring = false;
       function saveUiState() {
         if (uiRestoring) return;

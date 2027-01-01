@@ -1,4 +1,4 @@
-"""Gestión pura de entorno, detección multiplataforma y planes de instalación de Lumen.
+"""Gestión pura de entorno, detección multiplataforma y planes de instalación de ArfeX.
 
 Este módulo depende únicamente de la biblioteca estándar de Python (3.10+) para
 poder ejecutarse en CI sin PySide6 ni PyMuPDF.
@@ -47,7 +47,7 @@ TINYTEX_FALLBACK_CTAN_MIRROR = "https://mirror.ctan.org"
 UV_UNIX_INSTALL_URL = "https://astral.sh/uv/install.sh"
 UV_WIN_INSTALL_URL = "https://astral.sh/uv/install.ps1"
 
-# Capacidades y paquetes conocidos de Lumen
+# Capacidades y paquetes conocidos de ArfeX
 LATEX_BINARIES: tuple[str, ...] = (
     "pdflatex",
     "xelatex",
@@ -178,7 +178,7 @@ class CapabilityConfig:
 
 @dataclass
 class EnvConfig:
-    """Manifiesto ``env_config.json`` almacenado en la carpeta de datos de Lumen."""
+    """Manifiesto ``env_config.json`` almacenado en la carpeta de datos de ArfeX."""
 
     schema_version: int = SCHEMA_VERSION
     profile: str = "base"
@@ -361,12 +361,12 @@ def detect_platform_key(sys_platform: str | None = None) -> str:
     return "linux"
 
 
-def default_data_dir(name: str = "lumen", *, create: bool = True) -> Path:
-    """Obtiene la carpeta de datos de Lumen reutilizando ``paths.DATA`` si existe."""
+def default_data_dir(name: str = "arfex", *, create: bool = True) -> Path:
+    """Obtiene la carpeta de datos de ArfeX reutilizando ``paths.DATA`` si existe."""
     try:
-        from paths import DATA as lumen_data  # noqa: PLC0415
+        from paths import DATA as arfex_data  # noqa: PLC0415
 
-        return Path(lumen_data)
+        return Path(arfex_data)
     except Exception:
         plat = detect_platform_key()
         if plat == "win32":
@@ -598,7 +598,7 @@ def load_config_detailed(
     try:
         raw_text = target.read_text(encoding="utf-8")
         data = json.loads(raw_text)
-    except (OSError, UnicodeError, json.JSONDecodeError) as exc:  # [lumen-hardening-4a]
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:  # [arfex-hardening-4a]
         return (
             EnvConfig(),
             True,
@@ -1148,7 +1148,7 @@ def detect_latex(
 
     version: str | None = None
     if primary:
-        run = runner or _default_runner  # [lumen-env-phase2]
+        run = runner or _default_runner  # [arfex-env-phase2]
         rc, out, _ = run([primary, "--version"], 5.0)
         if rc == 0:
             version = _first_nonempty_line(out)
@@ -1437,7 +1437,7 @@ def detect_environment(
     env: Mapping[str, str] | None = None,
     current_python: str | None = None,
 ) -> EnvironmentReport:
-    """Ejecuta un diagnóstico completo de todas las capacidades opcionales de Lumen."""
+    """Ejecuta un diagnóstico completo de todas las capacidades opcionales de ArfeX."""
     cfg = config or EnvConfig()
     plat = detect_platform_key(sys_platform)
     latex_rep = detect_latex(
@@ -1778,7 +1778,7 @@ def build_quant_python_plan(
             title="Crear entorno virtual aislado",
             command=f'uv venv "{target_venv}"',
             shell_hint=shell_hint,
-            description="Crea un entorno virtual limpio exclusivo para el IDE cuantitativo de Lumen.",
+            description="Crea un entorno virtual limpio exclusivo para el IDE cuantitativo de ArfeX.",
             requires_network=not bool(system_python),
             requires_admin=False,
         )
@@ -1847,7 +1847,7 @@ def build_quant_r_plan(
                 title="Instalar R (Windows)",
                 command="winget install --id RProject.R --exact",
                 shell_hint="powershell",
-                description="Guía manual orientativa (o descarga el instalador oficial desde CRAN). Lumen no la ejecuta automáticamente.",
+                description="Guía manual orientativa (o descarga el instalador oficial desde CRAN). ArfeX no la ejecuta automáticamente.",
                 requires_network=True,
                 requires_admin=True,
             )
@@ -1859,7 +1859,7 @@ def build_quant_r_plan(
                     title="Debian / Ubuntu",
                     command="sudo apt install r-base",
                     shell_hint="sh",
-                    description="Comando orientativo (requiere administrador; Lumen nunca ejecuta sudo). Añade r-base-dev si vas a compilar paquetes de CRAN desde código fuente.",
+                    description="Comando orientativo (requiere administrador; ArfeX nunca ejecuta sudo). Añade r-base-dev si vas a compilar paquetes de CRAN desde código fuente.",
                     requires_network=True,
                     requires_admin=True,
                 ),
@@ -1867,7 +1867,7 @@ def build_quant_r_plan(
                     title="Arch Linux / Manjaro",
                     command="sudo pacman -S r",
                     shell_hint="sh",
-                    description="Comando orientativo (requiere administrador; Lumen nunca ejecuta sudo).",
+                    description="Comando orientativo (requiere administrador; ArfeX nunca ejecuta sudo).",
                     requires_network=True,
                     requires_admin=True,
                 ),
@@ -1875,7 +1875,7 @@ def build_quant_r_plan(
                     title="Fedora",
                     command="sudo dnf install R",
                     shell_hint="sh",
-                    description="Comando orientativo (requiere administrador; Lumen nunca ejecuta sudo).",
+                    description="Comando orientativo (requiere administrador; ArfeX nunca ejecuta sudo).",
                     requires_network=True,
                     requires_admin=True,
                 ),
@@ -1902,7 +1902,7 @@ def build_quant_r_plan(
         requires_admin=(plat != "darwin"),
         notes=[
             "El cálculo simbólico (SymPy) permanece en el motor Python; R complementa econometría y tablas.",
-            "Lumen no ejecuta gestores de paquetes que requieran privilegios de administrador.",
+            "ArfeX no ejecuta gestores de paquetes que requieran privilegios de administrador.",
         ],
     )
 
@@ -1936,7 +1936,7 @@ def build_ocr_plan(
                 command="winget install -e --id tesseract-ocr.tesseract",
                 shell_hint="powershell",
                 description=(
-                    f"Guía manual orientativa (requiere confirmación/administrador; Lumen no la ejecuta). "
+                    f"Guía manual orientativa (requiere confirmación/administrador; ArfeX no la ejecuta). "
                     f"Añade C:\\Program Files\\Tesseract-OCR al PATH. El instalador base incluye eng y osd; "
                     f"para idiomas adicionales ({lang_str}) selecciónalos o añade su archivo .traineddata."
                 ),
@@ -1954,7 +1954,7 @@ def build_ocr_plan(
                     title="Debian / Ubuntu",
                     command=f"sudo apt install tesseract-ocr {deb_langs}".strip(),
                     shell_hint="sh",
-                    description="Comando orientativo (requiere administrador; Lumen nunca ejecuta sudo).",
+                    description="Comando orientativo (requiere administrador; ArfeX nunca ejecuta sudo).",
                     requires_network=True,
                     requires_admin=True,
                 ),
@@ -1962,7 +1962,7 @@ def build_ocr_plan(
                     title="Arch Linux / Manjaro",
                     command=f"sudo pacman -S tesseract {arch_langs}".strip(),
                     shell_hint="sh",
-                    description="Comando orientativo (requiere administrador; Lumen nunca ejecuta sudo).",
+                    description="Comando orientativo (requiere administrador; ArfeX nunca ejecuta sudo).",
                     requires_network=True,
                     requires_admin=True,
                 ),
@@ -1970,7 +1970,7 @@ def build_ocr_plan(
                     title="Fedora",
                     command=f"sudo dnf install tesseract {fed_langs}".strip(),
                     shell_hint="sh",
-                    description="Comando orientativo (requiere administrador; Lumen nunca ejecuta sudo).",
+                    description="Comando orientativo (requiere administrador; ArfeX nunca ejecuta sudo).",
                     requires_network=True,
                     requires_admin=True,
                 ),
@@ -1985,8 +1985,8 @@ def build_ocr_plan(
         requires_network=True,
         requires_admin=(plat != "darwin"),
         notes=[
-            f"Idiomas recomendados para Lumen: {lang_str}.",
-            "Lumen no ejecuta comandos con sudo ni instaladores de sistema automáticamente.",
+            f"Idiomas recomendados para ArfeX: {lang_str}.",
+            "ArfeX no ejecuta comandos con sudo ni instaladores de sistema automáticamente.",
         ],
     )
 

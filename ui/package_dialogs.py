@@ -1,4 +1,4 @@
-"""Diálogos PySide6 para exportar e importar paquetes portables ``.lumenpkg``."""
+"""Diálogos PySide6 para exportar e importar paquetes portables ``.arfexpkg``."""
 from __future__ import annotations
 
 import contextlib
@@ -59,7 +59,7 @@ _PKG_TYPE_LABELS = {
 }
 
 
-def _safe_stem(text: str, fallback: str = "paquete_lumen") -> str:
+def _safe_stem(text: str, fallback: str = "paquete_arfex") -> str:
     cleaned = re.sub(r"[^a-zA-Z0-9_-]+", "_", (text or "").strip()).strip("_").lower()
     return cleaned[:64] or fallback
 
@@ -106,7 +106,7 @@ def _load_local_collections(db_path: Path) -> list[tuple[int, str]]:
 
 
 def format_export_report(report: PackageExportReport) -> str:
-    """Resumen legible tras exportar un paquete ``.lumenpkg``."""
+    """Resumen legible tras exportar un paquete ``.arfexpkg``."""
     lines = [
         f"Paquete creado: {report.output_path}",
         f"Tipo: {_PKG_TYPE_LABELS.get(report.package_type, report.package_type)} ({report.mode})",
@@ -129,7 +129,7 @@ def format_export_report(report: PackageExportReport) -> str:
 
 
 def format_import_report(report: PackageImportReport) -> str:
-    """Resumen legible tras importar y fusionar un paquete ``.lumenpkg``."""
+    """Resumen legible tras importar y fusionar un paquete ``.arfexpkg``."""
     lines = [
         f"Libros nuevos: {report.books_added}",
         f"Libros emparejados (fusionados): {report.books_matched}",
@@ -137,7 +137,7 @@ def format_import_report(report: PackageImportReport) -> str:
     if report.books_upgraded_from_virtual:
         lines.append(f"Referencias virtuales completadas con archivo: {report.books_upgraded_from_virtual}")
     if report.books_needing_local_file:
-        lines.append(f"Referencias sin archivo local (lumen-ref://): {report.books_needing_local_file}")
+        lines.append(f"Referencias sin archivo local (arfex-ref://): {report.books_needing_local_file}")
     lines.extend([
         f"Colecciones creadas / reutilizadas: {report.collections_created} / {report.collections_reused}",
         f"Vínculos a colecciones añadidos: {report.collection_links_added}",
@@ -251,7 +251,7 @@ def _show_package_error(parent: QWidget | None, title: str, exc: Exception) -> N
 
 
 class ExportPackageDialog(QDialog):
-    """Configura la exportación selectiva de un paquete portable ``.lumenpkg``."""
+    """Configura la exportación selectiva de un paquete portable ``.arfexpkg``."""
 
     def __init__(
         self,
@@ -263,7 +263,7 @@ class ExportPackageDialog(QDialog):
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
-        self.setWindowTitle("Exportar paquete portable (.lumenpkg)")
+        self.setWindowTitle("Exportar paquete portable (.arfexpkg)")
         self.setMinimumWidth(560)
 
         self._db_path = Path(db_path).expanduser()
@@ -403,12 +403,12 @@ class ExportPackageDialog(QDialog):
         if ptype == "collection" and hasattr(self, "col_combo"):
             cid = self.col_combo.currentData()
             if cid is not None and cid in self._col_names:
-                return f"coleccion_{_safe_stem(self._col_names[cid], 'lumen')}"
+                return f"coleccion_{_safe_stem(self._col_names[cid], 'arfex')}"
         if ptype == "selection":
-            return "seleccion_lumen"
+            return "seleccion_arfex"
         if ptype == "bibliography":
-            return "bibliografia_lumen"
-        return "biblioteca_lumen"
+            return "bibliografia_arfex"
+        return "biblioteca_arfex"
 
     def _on_include_files_toggled(self, checked: bool) -> None:
         if checked and self.include_covers_chk.isEnabled():
@@ -444,7 +444,7 @@ class ExportPackageDialog(QDialog):
             self,
             "Guardar paquete portable",
             start,
-            f"Paquete Lumen (*{PACKAGE_EXT});;Todos los archivos (*)",
+            f"Paquete ArfeX (*{PACKAGE_EXT});;Todos los archivos (*)",
         )
         if chosen:
             path = Path(chosen)
@@ -508,7 +508,7 @@ class ExportPackageDialog(QDialog):
 
 
 class ImportPackageDialog(QDialog):
-    """Inspecciona en solo lectura un ``.lumenpkg`` y configura su fusión segura."""
+    """Inspecciona en solo lectura un ``.arfexpkg`` y configura su fusión segura."""
 
     def __init__(
         self,
@@ -518,7 +518,7 @@ class ImportPackageDialog(QDialog):
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
-        self.setWindowTitle("Importar paquete portable (.lumenpkg)")
+        self.setWindowTitle("Importar paquete portable (.arfexpkg)")
         self.setMinimumSize(700, 600)
 
         self._db_path = Path(db_path).expanduser()
@@ -639,9 +639,9 @@ class ImportPackageDialog(QDialog):
     def _choose_package(self) -> None:
         chosen, _ = QFileDialog.getOpenFileName(
             self,
-            "Seleccionar paquete Lumen",
+            "Seleccionar paquete ArfeX",
             str(Path.home()),
-            f"Paquete Lumen (*{PACKAGE_EXT} *.zip);;Todos los archivos (*)",
+            f"Paquete ArfeX (*{PACKAGE_EXT} *.zip);;Todos los archivos (*)",
         )
         if chosen:
             self.pkg_edit.setText(chosen)

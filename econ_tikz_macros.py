@@ -1615,12 +1615,12 @@ def _build_2d_plot(
     q_rows = _quiver_table_rows(q_xs, q_ys, eval_fn, normalize=normalize, arrow_scale=arrow_scale)
 
     lines = [
-        f"% Macro Lumen: {info['formula_num_latex']} | {info['homogeneity_label']}",
+        f"% Macro ArfeX: {info['formula_num_latex']} | {info['homogeneity_label']}",
         "\\begin{tikzpicture}",
-        "  \\definecolor{lumenBurgundy}{HTML}{6E1423}",
-        "  \\definecolor{lumenSlate}{HTML}{2D4F6C}",
-        "  \\definecolor{lumenGold}{HTML}{D9A441}",
-        "  \\definecolor{lumenAmber}{HTML}{B45309}",
+        "  \\definecolor{arfexBurgundy}{HTML}{6E1423}",
+        "  \\definecolor{arfexSlate}{HTML}{2D4F6C}",
+        "  \\definecolor{arfexGold}{HTML}{D9A441}",
+        "  \\definecolor{arfexAmber}{HTML}{B45309}",
         "\\begin{axis}[",
         "  width=10.5cm, height=8.2cm,",
         f"  xmin={_fmt(0.0 if xmin > 0 else xmin, 2)}, xmax={_fmt(xmax, 2)},",
@@ -1659,7 +1659,7 @@ def _build_2d_plot(
     if q_rows:
         lines.extend([
             "  \\addplot[",
-            "    lumenBurgundy, -{Stealth[length=1.8mm]},",
+            "    arfexBurgundy, -{Stealth[length=1.8mm]},",
             "    quiver={u=\\thisrow{u}, v=\\thisrow{v}, scale arrows=1},",
             "  ] table {",
             *[f"    {r}" for r in q_rows],
@@ -1671,7 +1671,7 @@ def _build_2d_plot(
         x_end = income / px
         y_end = income / py
         lines.append(
-            f"  \\addplot[lumenSlate, thick, dashed] coordinates {{(0,{_fmt(y_end, 3)}) ({_fmt(x_end, 3)},0)}};"
+            f"  \\addplot[arfexSlate, thick, dashed] coordinates {{(0,{_fmt(y_end, 3)}) ({_fmt(x_end, 3)},0)}};"
         )
         lines.append(
             f"  \\addlegendentry{{${_fmt(px,2)}{n.var_x}+{_fmt(py,2)}{n.var_y}={_fmt(income,2)}$}}"
@@ -1925,7 +1925,7 @@ def generate_leontief_2d(params: dict[str, Any]) -> str:
             x_ray = min(xmax, (a / b) * ymax)
             y_ray = (b / a) * x_ray
             blocks.append(
-                f"  \\addplot[lumenAmber, densely dashed, thick] coordinates {{(0,0) ({_fmt(x_ray, 3)},{_fmt(y_ray, 3)})}};"
+                f"  \\addplot[arfexAmber, densely dashed, thick] coordinates {{(0,0) ({_fmt(x_ray, 3)},{_fmt(y_ray, 3)})}};"
             )
             blocks.append(
                 f"  \\addlegendentry{{${n.var_y}=\\frac{{{_fmt(b,2)}}}{{{_fmt(a,2)}}}{n.var_x}$}}"
@@ -2034,7 +2034,7 @@ def generate_quasilineal_2d(params: dict[str, Any]) -> str:
 
         if show_income_path and x_int is not None and xmin <= x_int <= xmax:
             blocks.append(
-                f"  \\addplot[lumenAmber, densely dashed, thick] coordinates {{({_fmt(x_int, 3)},0) ({_fmt(x_int, 3)},{_fmt(ymax, 3)})}};"
+                f"  \\addplot[arfexAmber, densely dashed, thick] coordinates {{({_fmt(x_int, 3)},0) ({_fmt(x_int, 3)},{_fmt(ymax, 3)})}};"
             )
             blocks.append(f"  \\addlegendentry{{${n.var_x}_{{\\text{{int}}}}={_fmt(x_int, 2)}$}}")
 
@@ -2200,12 +2200,12 @@ def _surface_3d_tikzpicture(
     z_top = zmax + 0.12 * max(1.0, zmax - zmin)
 
     lines = [
-        f"% Macro Lumen 3D: {info['formula_num_latex']} | {info['homogeneity_label']}",
+        f"% Macro ArfeX 3D: {info['formula_num_latex']} | {info['homogeneity_label']}",
         "\\begin{tikzpicture}",
-        "  \\definecolor{lumenBurgundy}{HTML}{6E1423}",
-        "  \\definecolor{lumenSlate}{HTML}{2D4F6C}",
-        "  \\definecolor{lumenGold}{HTML}{D9A441}",
-        "  \\definecolor{lumenAmber}{HTML}{B45309}",
+        "  \\definecolor{arfexBurgundy}{HTML}{6E1423}",
+        "  \\definecolor{arfexSlate}{HTML}{2D4F6C}",
+        "  \\definecolor{arfexGold}{HTML}{D9A441}",
+        "  \\definecolor{arfexAmber}{HTML}{B45309}",
         "\\begin{axis}[",
         "  width=10.8cm, height=8.6cm,",
         f"  view={{{view_az}}}{{{view_el}}},",
@@ -2214,7 +2214,7 @@ def _surface_3d_tikzpicture(
         f"  zmin={_fmt(z_base, 2)}, zmax={_fmt(z_top, 2)},",
         f"  xlabel={{${n.var_x}$}}, ylabel={{${n.var_y}$}}, zlabel={{${n.fn_name}({n.var_x},{n.var_y})$}},",
         f"  title={{{title}}},",
-        "  colormap={lumen}{rgb255=(24,26,29) rgb255=(110,20,35) rgb255=(208,96,115) rgb255=(244,241,234)},",
+        "  colormap={arfex}{rgb255=(24,26,29) rgb255=(110,20,35) rgb255=(208,96,115) rgb255=(244,241,234)},",
         "  grid=major, grid style={gray!20},",
         "]",
         f"  \\addplot3[surf, shader=faceted interp, opacity=0.82, mesh/rows={samples}, mesh/cols={samples}] table {{",
@@ -2231,17 +2231,17 @@ def _surface_3d_tikzpicture(
         z11 = z0 + gx0 * (tx1 - x0) + gy0 * (ty1 - y0)
         z01 = z0 + gx0 * (tx0 - x0) + gy0 * (ty1 - y0)
         lines.append(
-            f"  \\draw[fill=lumenGold, draw=lumenAmber, fill opacity=0.35] "
+            f"  \\draw[fill=arfexGold, draw=arfexAmber, fill opacity=0.35] "
             f"(axis cs:{_fmt(tx0,3)},{_fmt(ty0,3)},{_fmt(z00,3)}) -- "
             f"(axis cs:{_fmt(tx1,3)},{_fmt(ty0,3)},{_fmt(z10,3)}) -- "
             f"(axis cs:{_fmt(tx1,3)},{_fmt(ty1,3)},{_fmt(z11,3)}) -- "
             f"(axis cs:{_fmt(tx0,3)},{_fmt(ty1,3)},{_fmt(z01,3)}) -- cycle;"
         )
     lines.extend([
-        f"  \\addplot3[only marks, mark=*, mark size=2.2pt, lumenBurgundy] coordinates {{({_fmt(x0,3)},{_fmt(y0,3)},{_fmt(z0,3)})}};",
+        f"  \\addplot3[only marks, mark=*, mark size=2.2pt, arfexBurgundy] coordinates {{({_fmt(x0,3)},{_fmt(y0,3)},{_fmt(z0,3)})}};",
         f"  \\draw[dashed, gray!70!black] (axis cs:{_fmt(x0,3)},{_fmt(y0,3)},{_fmt(z_base,3)}) -- (axis cs:{_fmt(x0,3)},{_fmt(y0,3)},{_fmt(z0,3)});",
-        f"  \\draw[-{{Stealth[length=2.2mm]}}, very thick, lumenSlate] (axis cs:{_fmt(x0,3)},{_fmt(y0,3)},{_fmt(z_base,3)}) -- (axis cs:{_fmt(x0+ux,3)},{_fmt(y0+uy,3)},{_fmt(z_base,3)}) node[right, font=\\small] {{$\\nabla {n.fn_name}$}};",
-        f"  \\draw[-{{Stealth[length=2.2mm]}}, very thick, lumenBurgundy] (axis cs:{_fmt(x0,3)},{_fmt(y0,3)},{_fmt(z0,3)}) -- (axis cs:{_fmt(x0+ux,3)},{_fmt(y0+uy,3)},{_fmt(z0+uz_tan,3)});",
+        f"  \\draw[-{{Stealth[length=2.2mm]}}, very thick, arfexSlate] (axis cs:{_fmt(x0,3)},{_fmt(y0,3)},{_fmt(z_base,3)}) -- (axis cs:{_fmt(x0+ux,3)},{_fmt(y0+uy,3)},{_fmt(z_base,3)}) node[right, font=\\small] {{$\\nabla {n.fn_name}$}};",
+        f"  \\draw[-{{Stealth[length=2.2mm]}}, very thick, arfexBurgundy] (axis cs:{_fmt(x0,3)},{_fmt(y0,3)},{_fmt(z0,3)}) -- (axis cs:{_fmt(x0+ux,3)},{_fmt(y0+uy,3)},{_fmt(z0+uz_tan,3)});",
     ])
     if include_derivatives and include_derivs_in_plot:
         lines.append(_format_tikz_deriv_note(info))
@@ -2346,12 +2346,12 @@ def generate_custom_3d(params: dict[str, Any]) -> str:
     )
 
 # ---------------------------------------------------------------------------
-# Paleta de colores Lumen (editable) y helpers TikZ
+# Paleta de colores ArfeX (editable) y helpers TikZ
 # ---------------------------------------------------------------------------
 
 _HEX_COLOR_RE = re.compile(r"^#?([0-9A-Fa-f]{6})$")
 
-LUMEN_THEMES: dict[str, dict[str, str]] = {
+ARFEX_THEMES: dict[str, dict[str, str]] = {
     "claro": {
         "bg": "#F4F1EA",
         "surface": "#EAE5DA",
@@ -2393,7 +2393,7 @@ LUMEN_THEMES: dict[str, dict[str, str]] = {
     },
 }
 
-_LUMEN_THEME_ALIASES = {
+_ARFEX_THEME_ALIASES = {
     "papel": "sepia",
     "paper": "sepia",
     "light": "claro",
@@ -2401,18 +2401,18 @@ _LUMEN_THEME_ALIASES = {
     "oscuro": "noche",
 }
 
-_LUMEN_TIKZ_NAMES: dict[str, str] = {
-    "bg": "lumenBg",
-    "surface": "lumenSurface",
-    "border": "lumenBorder",
-    "text": "lumenText",
-    "muted": "lumenMuted",
-    "sector_x": "lumenSectorX",
-    "sector_y": "lumenSectorY",
-    "contract": "lumenContract",
-    "lens": "lumenLens",
-    "accent": "lumenAccent",
-    "efficient": "lumenEfficient",
+_ARFEX_TIKZ_NAMES: dict[str, str] = {
+    "bg": "arfexBg",
+    "surface": "arfexSurface",
+    "border": "arfexBorder",
+    "text": "arfexText",
+    "muted": "arfexMuted",
+    "sector_x": "arfexSectorX",
+    "sector_y": "arfexSectorY",
+    "contract": "arfexContract",
+    "lens": "arfexLens",
+    "accent": "arfexAccent",
+    "efficient": "arfexEfficient",
 }
 
 
@@ -2424,30 +2424,30 @@ def _hex_to_tikz_html(color: str) -> str:
     return m.group(1).upper()
 
 
-def get_lumen_palette(
+def get_arfex_palette(
     theme: str = "claro",
     overrides: dict[str, str] | None = None,
 ) -> dict[str, str]:
-    """Devuelve la paleta Lumen normalizada (#RRGGBB) con sobrescrituras opcionales."""
+    """Devuelve la paleta ArfeX normalizada (#RRGGBB) con sobrescrituras opcionales."""
     raw_name = str(theme or "claro").strip().lower()
-    canonical = _LUMEN_THEME_ALIASES.get(raw_name, raw_name)
-    if canonical not in LUMEN_THEMES:
-        valid = ", ".join(sorted(LUMEN_THEMES))
-        raise ValueError(f"Tema Lumen desconocido: {theme!r}. Usa uno de: {valid}.")
-    palette = dict(LUMEN_THEMES[canonical])
+    canonical = _ARFEX_THEME_ALIASES.get(raw_name, raw_name)
+    if canonical not in ARFEX_THEMES:
+        valid = ", ".join(sorted(ARFEX_THEMES))
+        raise ValueError(f"Tema ArfeX desconocido: {theme!r}. Usa uno de: {valid}.")
+    palette = dict(ARFEX_THEMES[canonical])
     if overrides:
         for k, v in overrides.items():
-            if k not in _LUMEN_TIKZ_NAMES:
-                raise ValueError(f"Token de color Lumen desconocido: {k!r}.")
+            if k not in _ARFEX_TIKZ_NAMES:
+                raise ValueError(f"Token de color ArfeX desconocido: {k!r}.")
             palette[k] = f"#{_hex_to_tikz_html(v)}"
     return {k: f"#{_hex_to_tikz_html(v)}" for k, v in palette.items()}
 
 
-def _tikz_lumen_defs(palette: dict[str, str]) -> list[str]:
+def _tikz_arfex_defs(palette: dict[str, str]) -> list[str]:
     """Genera definiciones \\definecolor autocontenidas dentro de tikzpicture."""
     return [
         f"  \\definecolor{{{tikz_name}}}{{HTML}}{{{_hex_to_tikz_html(palette[key])}}}"
-        for key, tikz_name in _LUMEN_TIKZ_NAMES.items()
+        for key, tikz_name in _ARFEX_TIKZ_NAMES.items()
     ]
 
 
@@ -2541,9 +2541,9 @@ def _compute_edgeworth_fpp_data(params: dict[str, Any]) -> dict[str, Any]:
     r_x = alpha_x / beta_x
     r_y = alpha_y / beta_y
 
-    palette = get_lumen_palette(
+    palette = get_arfex_palette(
         theme=str(params.get("theme", "claro")),
-        overrides=params.get("lumen_colors") if isinstance(params.get("lumen_colors"), dict) else None,
+        overrides=params.get("arfex_colors") if isinstance(params.get("arfex_colors"), dict) else None,
     )
 
     x0, pmg_kx, pmg_lx, tmst_x = _cd_sector(k0, l0, a_x, alpha_x, beta_x)
@@ -2727,38 +2727,38 @@ def _edgeworth_axis_lines(
         f"ymin=0, ymax={_fmt(l_bar, 2)},",
         f"xlabel={{${n.var_x}_X$ (origen $O_X$)}}, ylabel={{${n.var_y}_X$}},",
         "title={Caja de Edgeworth de Producción},",
-        "axis background/.style={fill=lumenBg},",
-        "axis line style={draw=lumenBorder, thick},",
-        "tick label style={text=lumenText, font=\\scriptsize},",
-        "label style={text=lumenText, font=\\small},",
-        "title style={text=lumenText, font=\\small\\bfseries},",
-        "grid=major, grid style={draw=lumenMuted, opacity=0.25},",
+        "axis background/.style={fill=arfexBg},",
+        "axis line style={draw=arfexBorder, thick},",
+        "tick label style={text=arfexText, font=\\scriptsize},",
+        "label style={text=arfexText, font=\\small},",
+        "title style={text=arfexText, font=\\small\\bfseries},",
+        "grid=major, grid style={draw=arfexMuted, opacity=0.25},",
         "legend pos=north west,",
-        "legend style={fill=lumenSurface, draw=lumenBorder, text=lumenText, font=\\scriptsize, fill opacity=0.92, text opacity=1},",
+        "legend style={fill=arfexSurface, draw=arfexBorder, text=arfexText, font=\\scriptsize, fill opacity=0.92, text opacity=1},",
         "legend cell align=left, clip=true,",
     ]
     lines = ["\\begin{axis}[", *[f"  {o}" for o in opts if o], "]"]
 
     if show_lens and len(data["pareto_lens"]) >= 4:
         lines.append(
-            f"  \\addplot[fill=lumenLens, fill opacity=0.30, draw=none] coordinates {{{_coords_str(data['pareto_lens'])}}} \\closedcycle;"
+            f"  \\addplot[fill=arfexLens, fill opacity=0.30, draw=none] coordinates {{{_coords_str(data['pareto_lens'])}}} \\closedcycle;"
         )
         lines.append("  \\addlegendentry{Lente paretiana}")
 
     lines.append(
-        f"  \\addplot[lumenContract, very thick, smooth] coordinates {{{_coords_str(data['contract_curve'])}}};"
+        f"  \\addplot[arfexContract, very thick, smooth] coordinates {{{_coords_str(data['contract_curve'])}}};"
     )
     lines.append("  \\addlegendentry{Curva de contrato}")
 
     if len(data["isoquant_x"]) >= 2:
         lines.append(
-            f"  \\addplot[lumenSectorX, thick, smooth] coordinates {{{_coords_str(data['isoquant_x'])}}};"
+            f"  \\addplot[arfexSectorX, thick, smooth] coordinates {{{_coords_str(data['isoquant_x'])}}};"
         )
         lines.append(f"  \\addlegendentry{{$X={_fmt(data['x0'], 2)}$}}")
 
     if len(data["isoquant_y"]) >= 2:
         lines.append(
-            f"  \\addplot[lumenSectorY, thick, smooth] coordinates {{{_coords_str(data['isoquant_y'])}}};"
+            f"  \\addplot[arfexSectorY, thick, smooth] coordinates {{{_coords_str(data['isoquant_y'])}}};"
         )
         lines.append(f"  \\addlegendentry{{${n.fn_name}={_fmt(data['y0'], 2)}$}}")
 
@@ -2766,17 +2766,17 @@ def _edgeworth_axis_lines(
         p1x, p2x = _clip_line_to_box(k0, l0, -data["tmst_x"], 0.0, k_bar, 0.0, l_bar, 0.24 * k_bar)
         p1y, p2y = _clip_line_to_box(k0, l0, -data["tmst_y"], 0.0, k_bar, 0.0, l_bar, 0.24 * k_bar)
         lines.append(
-            f"  \\addplot[lumenSectorX, dashed, thin, forget plot] coordinates {{({_fmt(p1x[0],3)},{_fmt(p1x[1],3)}) ({_fmt(p2x[0],3)},{_fmt(p2x[1],3)})}};"
+            f"  \\addplot[arfexSectorX, dashed, thin, forget plot] coordinates {{({_fmt(p1x[0],3)},{_fmt(p1x[1],3)}) ({_fmt(p2x[0],3)},{_fmt(p2x[1],3)})}};"
         )
         lines.append(
-            f"  \\addplot[lumenSectorY, dashed, thin, forget plot] coordinates {{({_fmt(p1y[0],3)},{_fmt(p1y[1],3)}) ({_fmt(p2y[0],3)},{_fmt(p2y[1],3)})}};"
+            f"  \\addplot[arfexSectorY, dashed, thin, forget plot] coordinates {{({_fmt(p1y[0],3)},{_fmt(p1y[1],3)}) ({_fmt(p2y[0],3)},{_fmt(p2y[1],3)})}};"
         )
 
     lines.extend([
-        f"  \\addplot[only marks, mark=*, mark size=2.6pt, lumenAccent] coordinates {{({_fmt(k0,3)},{_fmt(l0,3)})}};",
-        f"  \\node[anchor=south west, font=\\scriptsize, text=lumenAccent] at (axis cs:{_fmt(k0,3)},{_fmt(l0,3)}) {{$A({_fmt(k0,2)},\\,{_fmt(l0,2)})$}};",
-        f"  \\addplot[only marks, mark=diamond*, mark size=2.6pt, lumenEfficient, forget plot] coordinates {{({_fmt(data['k_eff'],3)},{_fmt(data['l_eff'],3)})}};",
-        f"  \\node[anchor=north east, font=\\scriptsize, text=lumenText] at (axis cs:{_fmt(k_bar,2)},{_fmt(l_bar,2)}) {{$O_Y({_fmt(k_bar,1)},\\,{_fmt(l_bar,1)})$}};",
+        f"  \\addplot[only marks, mark=*, mark size=2.6pt, arfexAccent] coordinates {{({_fmt(k0,3)},{_fmt(l0,3)})}};",
+        f"  \\node[anchor=south west, font=\\scriptsize, text=arfexAccent] at (axis cs:{_fmt(k0,3)},{_fmt(l0,3)}) {{$A({_fmt(k0,2)},\\,{_fmt(l0,2)})$}};",
+        f"  \\addplot[only marks, mark=diamond*, mark size=2.6pt, arfexEfficient, forget plot] coordinates {{({_fmt(data['k_eff'],3)},{_fmt(data['l_eff'],3)})}};",
+        f"  \\node[anchor=north east, font=\\scriptsize, text=arfexText] at (axis cs:{_fmt(k_bar,2)},{_fmt(l_bar,2)}) {{$O_Y({_fmt(k_bar,1)},\\,{_fmt(l_bar,1)})$}};",
         "\\end{axis}",
     ])
     return lines
@@ -2804,47 +2804,47 @@ def _fpp_axis_lines(
         f"ymin=0, ymax={_fmt(y_max, 2)},",
         f"xlabel={{$X$}}, ylabel={{${n.fn_name}$}},",
         "title={Frontera de Posibilidades (FPP)},",
-        "axis background/.style={fill=lumenBg},",
-        "axis line style={draw=lumenBorder, thick},",
-        "tick label style={text=lumenText, font=\\scriptsize},",
-        "label style={text=lumenText, font=\\small},",
-        "title style={text=lumenText, font=\\small\\bfseries},",
-        "grid=major, grid style={draw=lumenMuted, opacity=0.25},",
+        "axis background/.style={fill=arfexBg},",
+        "axis line style={draw=arfexBorder, thick},",
+        "tick label style={text=arfexText, font=\\scriptsize},",
+        "label style={text=arfexText, font=\\small},",
+        "title style={text=arfexText, font=\\small\\bfseries},",
+        "grid=major, grid style={draw=arfexMuted, opacity=0.25},",
         "legend pos=north east,",
-        "legend style={fill=lumenSurface, draw=lumenBorder, text=lumenText, font=\\scriptsize, fill opacity=0.92, text opacity=1},",
+        "legend style={fill=arfexSurface, draw=arfexBorder, text=arfexText, font=\\scriptsize, fill opacity=0.92, text opacity=1},",
         "legend cell align=left, clip=true,",
     ]
     lines = ["\\begin{axis}[", *[f"  {o}" for o in opts if o], "]"]
 
     if len(data["ref_ppf_curve"]) >= 2:
         lines.append(
-            f"  \\addplot[lumenMuted, dashed, thick, smooth] coordinates {{{_coords_str(data['ref_ppf_curve'])}}};"
+            f"  \\addplot[arfexMuted, dashed, thick, smooth] coordinates {{{_coords_str(data['ref_ppf_curve'])}}};"
         )
         lines.append("  \\addlegendentry{FPP ref.}")
 
     lines.append(
-        f"  \\addplot[lumenContract, very thick, smooth] coordinates {{{_coords_str(data['ppf_curve'])}}};"
+        f"  \\addplot[arfexContract, very thick, smooth] coordinates {{{_coords_str(data['ppf_curve'])}}};"
     )
     lines.append("  \\addlegendentry{FPP actual}")
 
     if show_radial:
         lines.append(
-            f"  \\addplot[lumenAccent, dashed, thin, forget plot] coordinates {{(0,0) ({_fmt(xe,3)},{_fmt(ye,3)})}};"
+            f"  \\addplot[arfexAccent, dashed, thin, forget plot] coordinates {{(0,0) ({_fmt(xe,3)},{_fmt(ye,3)})}};"
         )
 
     if show_tangents:
         p1, p2 = _clip_line_to_box(xe, ye, -data["tmt_xy"], 0.0, x_max, 0.0, y_max, 0.25 * x_max)
         lines.append(
-            f"  \\addplot[lumenEfficient, thick, densely dotted] coordinates {{({_fmt(p1[0],3)},{_fmt(p1[1],3)}) ({_fmt(p2[0],3)},{_fmt(p2[1],3)})}};"
+            f"  \\addplot[arfexEfficient, thick, densely dotted] coordinates {{({_fmt(p1[0],3)},{_fmt(p1[1],3)}) ({_fmt(p2[0],3)},{_fmt(p2[1],3)})}};"
         )
         lines.append(f"  \\addlegendentry{{TMT={_fmt(data['tmt_xy'], 2)}}}")
 
     lines.extend([
-        f"  \\addplot[only marks, mark=*, mark size=2.6pt, lumenAccent] coordinates {{({_fmt(x0,3)},{_fmt(y0,3)})}};",
-        f"  \\node[anchor=north east, font=\\scriptsize, text=lumenAccent] at (axis cs:{_fmt(x0,3)},{_fmt(y0,3)}) {{$A({_fmt(x0,2)},\\,{_fmt(y0,2)})$}};",
-        f"  \\addplot[only marks, mark=diamond*, mark size=2.6pt, lumenEfficient] coordinates {{({_fmt(xe,3)},{_fmt(ye,3)})}};",
-        f"  \\node[anchor=south west, font=\\scriptsize, text=lumenEfficient] at (axis cs:{_fmt(xe,3)},{_fmt(ye,3)}) {{$E({_fmt(xe,2)},\\,{_fmt(ye,2)})$}};",
-        f"  \\node[anchor=south west, align=left, font=\\scriptsize, fill=lumenSurface, fill opacity=0.92, text opacity=1, draw=lumenBorder, text=lumenText, rounded corners=2pt, inner sep=2.5pt] at (rel axis cs:0.03,0.04) {{Ef. radial: {_fmt(100.0 * data['efficiency'], 1)}\\%}};",
+        f"  \\addplot[only marks, mark=*, mark size=2.6pt, arfexAccent] coordinates {{({_fmt(x0,3)},{_fmt(y0,3)})}};",
+        f"  \\node[anchor=north east, font=\\scriptsize, text=arfexAccent] at (axis cs:{_fmt(x0,3)},{_fmt(y0,3)}) {{$A({_fmt(x0,2)},\\,{_fmt(y0,2)})$}};",
+        f"  \\addplot[only marks, mark=diamond*, mark size=2.6pt, arfexEfficient] coordinates {{({_fmt(xe,3)},{_fmt(ye,3)})}};",
+        f"  \\node[anchor=south west, font=\\scriptsize, text=arfexEfficient] at (axis cs:{_fmt(xe,3)},{_fmt(ye,3)}) {{$E({_fmt(xe,2)},\\,{_fmt(ye,2)})$}};",
+        f"  \\node[anchor=south west, align=left, font=\\scriptsize, fill=arfexSurface, fill opacity=0.92, text opacity=1, draw=arfexBorder, text=arfexText, rounded corners=2pt, inner sep=2.5pt] at (rel axis cs:0.03,0.04) {{Ef. radial: {_fmt(100.0 * data['efficiency'], 1)}\\%}};",
         "\\end{axis}",
     ])
     return lines
@@ -2917,7 +2917,7 @@ def _describe_edgeworth_fpp(macro_id: str, params: dict[str, Any]) -> dict[str, 
             "efficiency": d["efficiency"],
             "is_efficient": d["is_efficient"],
             "lens_interval": d["lens_interval"],
-            "lumen_palette": d["palette"],
+            "arfex_palette": d["palette"],
         },
     }
 
@@ -2926,9 +2926,9 @@ def generate_edgeworth_produccion_2d(params: dict[str, Any]) -> str:
     info = _describe_edgeworth_fpp("edgeworth_produccion_2d", params)
     data = _compute_edgeworth_fpp_data(params)
     lines = [
-        f"% Macro Lumen Edgeworth: {info['homogeneity_label']}",
+        f"% Macro ArfeX Edgeworth: {info['homogeneity_label']}",
         "\\begin{tikzpicture}",
-        *_tikz_lumen_defs(data["palette"]),
+        *_tikz_arfex_defs(data["palette"]),
         *_edgeworth_axis_lines(
             data,
             info["notation"],
@@ -2944,9 +2944,9 @@ def generate_fpp_2d(params: dict[str, Any]) -> str:
     info = _describe_edgeworth_fpp("fpp_2d", params)
     data = _compute_edgeworth_fpp_data(params)
     lines = [
-        f"% Macro Lumen FPP: {info['homogeneity_label']}",
+        f"% Macro ArfeX FPP: {info['homogeneity_label']}",
         "\\begin{tikzpicture}",
-        *_tikz_lumen_defs(data["palette"]),
+        *_tikz_arfex_defs(data["palette"]),
         *_fpp_axis_lines(
             data,
             info["notation"],
@@ -2962,9 +2962,9 @@ def generate_edgeworth_fpp_2d(params: dict[str, Any]) -> str:
     info = _describe_edgeworth_fpp("edgeworth_fpp_2d", params)
     data = _compute_edgeworth_fpp_data(params)
     lines = [
-        f"% Macro Lumen Edgeworth + FPP: {info['homogeneity_label']}",
+        f"% Macro ArfeX Edgeworth + FPP: {info['homogeneity_label']}",
         "\\begin{tikzpicture}",
-        *_tikz_lumen_defs(data["palette"]),
+        *_tikz_arfex_defs(data["palette"]),
         *_edgeworth_axis_lines(
             data,
             info["notation"],
@@ -3005,7 +3005,7 @@ _EDGEWORTH_COMMON_PARAMS: tuple[MacroParam, ...] = (
     MacroParam("beta_y", "Exponente β_Y", 0.7, "float", 0.05, 5.0),
     MacroParam("K_x", "Asignación {vx}_X", 3.2, "float", 0.05, 999.0),
     MacroParam("L_x", "Asignación {vy}_X", 6.8, "float", 0.05, 999.0),
-    MacroParam("theme", "Tema Lumen (claro/sepia/noche)", "claro", "str"),
+    MacroParam("theme", "Tema ArfeX (claro/sepia/noche)", "claro", "str"),
     MacroParam("samples", "Muestras curva", 48, "int", 12, 140),
 )
 
@@ -3148,7 +3148,7 @@ MACROS: tuple[EconMacro, ...] = (
         macro_id="edgeworth_produccion_2d",
         title="Caja de Edgeworth (Producción)",
         dimension="2D",
-        description="Curva de contrato exacta, isocuantas, tangentes TMST y lente de mejora paretiana con paleta Lumen.",
+        description="Curva de contrato exacta, isocuantas, tangentes TMST y lente de mejora paretiana con paleta ArfeX.",
         params=(
             *_EDGEWORTH_COMMON_PARAMS,
             MacroParam("show_lens", "Mostrar lente paretiana", True, "bool"),
@@ -3171,9 +3171,9 @@ MACROS: tuple[EconMacro, ...] = (
     ),
     EconMacro(
         macro_id="edgeworth_fpp_2d",
-        title="Caja de Edgeworth + FPP (Lumen)",
+        title="Caja de Edgeworth + FPP (ArfeX)",
         dimension="2D",
-        description="Vista acoplada sin groupplots: Caja de Edgeworth y FPP sincronizadas con colores Lumen.",
+        description="Vista acoplada sin groupplots: Caja de Edgeworth y FPP sincronizadas con colores ArfeX.",
         params=(
             *_EDGEWORTH_COMMON_PARAMS,
             MacroParam("show_lens", "Mostrar lente paretiana", True, "bool"),

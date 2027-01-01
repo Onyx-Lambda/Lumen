@@ -1,5 +1,5 @@
 """
-Lógica pura de Lumen: no depende de Qt ni de PyMuPDF, así que se puede probar
+Lógica pura de ArfeX: no depende de Qt ni de PyMuPDF, así que se puede probar
 con pytest sin abrir ninguna ventana.
 
 Contiene:
@@ -19,7 +19,7 @@ import urllib.parse
 import urllib.request
 from datetime import date
 
-USER_AGENT = "Lumen/1.0 (lector académico personal)"
+USER_AGENT = "ArfeX/1.0 (lector académico personal)"
 
 # ───────────────────────────── Identificadores ─────────────────────────────
 DOI_RE = re.compile(r"^10\.\d{4,9}/\S+$")

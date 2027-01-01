@@ -1,4 +1,4 @@
-"""Delegate editorial para la vista de tarjetas verticales de Lumen."""
+"""Delegate editorial para la vista de tarjetas verticales de ArfeX."""
 from __future__ import annotations
 
 try:
@@ -14,9 +14,9 @@ from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPainterPath, Q
 from PySide6.QtWidgets import QStyle, QStyledItemDelegate, QStyleOptionViewItem
 
 try:
-    from theme import THEMES as _LUMEN_THEMES
+    from theme import THEMES as _ARFEX_THEMES
 except Exception:
-    _LUMEN_THEMES = {
+    _ARFEX_THEMES = {
         "night": {
             "bg": "#111214",
             "surface": "#181A1D",
@@ -63,12 +63,12 @@ class BookCardDelegate(QStyledItemDelegate):
 
     def __init__(self, theme: str = "night", parent=None):
         super().__init__(parent)
-        self._theme = theme if theme in _LUMEN_THEMES else "night"
+        self._theme = theme if theme in _ARFEX_THEMES else "night"
         self._cell_size = QSize(244, CARD_CELL_HEIGHT)
         self._bib_hover_row: int | None = None
 
     def set_theme(self, theme: str):
-        self._theme = theme if theme in _LUMEN_THEMES else "night"
+        self._theme = theme if theme in _ARFEX_THEMES else "night"
 
     def set_cell_width(self, width: int):
         w = max(CARD_MIN_CELL_W, min(CARD_MAX_CELL_W, int(width)))
@@ -85,7 +85,7 @@ class BookCardDelegate(QStyledItemDelegate):
         return self._cell_size
 
     def _palette(self) -> dict:
-        return _LUMEN_THEMES.get(self._theme, _LUMEN_THEMES["night"])
+        return _ARFEX_THEMES.get(self._theme, _ARFEX_THEMES["night"])
 
     def _ensure_perf_caches(self):
         if not hasattr(self, "_rounded_covers"):

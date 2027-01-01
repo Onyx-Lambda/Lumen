@@ -97,7 +97,7 @@ class TestEnvDialogHelpers(unittest.TestCase):
             cfg_path = Path(td) / "env_config.json"
             self.assertTrue(ed.should_show_first_run_wizard(cfg_path, environ={}))
             self.assertFalse(ed.should_show_first_run_wizard(cfg_path, opened_cli_file=True, environ={}))
-            self.assertFalse(ed.should_show_first_run_wizard(cfg_path, environ={"LUMEN_SKIP_SETUP": "1"}))
+            self.assertFalse(ed.should_show_first_run_wizard(cfg_path, environ={"ARFEX_SKIP_SETUP": "1"}))
             em.save_config(em.default_config_for_profile("base"), cfg_path)
             self.assertFalse(ed.should_show_first_run_wizard(cfg_path, environ={}))
 
@@ -109,7 +109,7 @@ class TestPhase3PatchesPresent(unittest.TestCase):
         self.assertIn("Asistente inicial…", mw)
         self.assertIn("reset_latex_engine_cache", mw)
 
-        entry = (REPO_ROOT / "Lumen.py").read_text(encoding="utf-8")
+        entry = (REPO_ROOT / "ArfeX.py").read_text(encoding="utf-8")
         self.assertIn("should_show_first_run_wizard", entry)
         self.assertIn("FirstRunSetupDialog", entry)
 

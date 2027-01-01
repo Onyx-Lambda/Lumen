@@ -1,4 +1,4 @@
-"""Diálogo discreto de apoyo / donaciones opcionales (BTC y SOL) para Lumen."""
+"""Diálogo discreto de apoyo / donaciones opcionales (BTC y SOL) para ArfeX."""
 from __future__ import annotations
 
 from dataclasses import dataclass

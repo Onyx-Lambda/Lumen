@@ -1,4 +1,4 @@
-"""Suite de casos borde y estabilidad (Fase 4) para paquetes .lumenpkg."""
+"""Suite de casos borde y estabilidad (Fase 4) para paquetes .arfexpkg."""
 from __future__ import annotations
 
 import json
@@ -116,7 +116,7 @@ def _make_two_book_pkg(tmp_path: Path, *, include_files: bool = True) -> tuple[P
     conn.commit()
     conn.close()
 
-    pkg = tmp_path / ("two_books_files.lumenpkg" if include_files else "two_books_meta.lumenpkg")
+    pkg = tmp_path / ("two_books_files.arfexpkg" if include_files else "two_books_meta.arfexpkg")
     export_package(
         src_db,
         pkg,
@@ -150,7 +150,7 @@ def test_virtual_ref_full_upgrade_cycle(tmp_path: Path) -> None:
     assert rep1.books_needing_local_file == 2
     assert all(is_virtual_path(p) for p in rep1.virtual_paths)
 
-    full_pkg = tmp_path / "full.lumenpkg"
+    full_pkg = tmp_path / "full.arfexpkg"
     export_package(src_db, full_pkg, PackageExportOptions(package_type="library", include_files=True))
 
     ins = inspect_package(full_pkg, dst_db)
@@ -189,7 +189,7 @@ def test_with_files_extract_false_creates_virtual_ref(tmp_path: Path) -> None:
 
 def test_sha256_mismatch_rolls_back_and_cleans_files(tmp_path: Path) -> None:
     _, pkg, _, _ = _make_two_book_pkg(tmp_path, include_files=True)
-    tampered = tmp_path / "tampered.lumenpkg"
+    tampered = tmp_path / "tampered.arfexpkg"
 
     def corrupt_second(entries: dict[str, bytes]) -> None:
         bundle = json.loads(entries["data/bundle.json"].decode("utf-8"))
@@ -219,7 +219,7 @@ def test_sha256_mismatch_rolls_back_and_cleans_files(tmp_path: Path) -> None:
 )
 def test_rejects_unsafe_zip_paths(tmp_path: Path, bad_name: str) -> None:
     _, pkg, _, _ = _make_two_book_pkg(tmp_path, include_files=False)
-    evil_pkg = tmp_path / "evil.lumenpkg"
+    evil_pkg = tmp_path / "evil.arfexpkg"
 
     def inject_bad_path(entries: dict[str, bytes]) -> None:
         bundle = json.loads(entries["data/bundle.json"].decode("utf-8"))
@@ -244,7 +244,7 @@ def test_rejects_null_byte_member_name() -> None:
 @pytest.mark.parametrize("symlink_target", ["manifest.json", "files/fake.pdf"])
 def test_rejects_symlink_members(tmp_path: Path, symlink_target: str) -> None:
     _, pkg, _, _ = _make_two_book_pkg(tmp_path, include_files=False)
-    sym_pkg = tmp_path / "symlink.lumenpkg"
+    sym_pkg = tmp_path / "symlink.arfexpkg"
 
     with zipfile.ZipFile(pkg, "r") as zin, zipfile.ZipFile(sym_pkg, "w") as zout:
         if symlink_target == "files/fake.pdf":
@@ -270,18 +270,18 @@ def test_rejects_symlink_members(tmp_path: Path, symlink_target: str) -> None:
 
 
 def test_rejects_bad_archive_and_manifest_versions(tmp_path: Path) -> None:
-    not_zip = tmp_path / "not_a_zip.lumenpkg"
+    not_zip = tmp_path / "not_a_zip.arfexpkg"
     not_zip.write_bytes(b"esto no es un zip")
     with pytest.raises(PackageError):
         inspect_package(not_zip)
 
-    missing_manifest = tmp_path / "no_manifest.lumenpkg"
+    missing_manifest = tmp_path / "no_manifest.arfexpkg"
     with zipfile.ZipFile(missing_manifest, "w") as zf:
         zf.writestr("data/bundle.json", "{}")
     with pytest.raises(PackageError, match="manifest.json"):
         inspect_package(missing_manifest)
 
-    missing_bundle = tmp_path / "no_bundle.lumenpkg"
+    missing_bundle = tmp_path / "no_bundle.arfexpkg"
     with zipfile.ZipFile(missing_bundle, "w") as zf:
         zf.writestr(
             "manifest.json",
@@ -290,21 +290,21 @@ def test_rejects_bad_archive_and_manifest_versions(tmp_path: Path) -> None:
     with pytest.raises(PackageError, match="bundle.json"):
         inspect_package(missing_bundle)
 
-    bad_format = tmp_path / "bad_fmt.lumenpkg"
+    bad_format = tmp_path / "bad_fmt.arfexpkg"
     with zipfile.ZipFile(bad_format, "w") as zf:
         zf.writestr("manifest.json", json.dumps({"format": "otro", "format_version": "1.0.0"}))
         zf.writestr("data/bundle.json", json.dumps({"books": []}))
     with pytest.raises(PackageError, match="Formato"):
         inspect_package(bad_format)
 
-    bad_version = tmp_path / "bad_ver.lumenpkg"
+    bad_version = tmp_path / "bad_ver.arfexpkg"
     with zipfile.ZipFile(bad_version, "w") as zf:
         zf.writestr("manifest.json", json.dumps({"format": PACKAGE_FORMAT, "format_version": "2.0.0"}))
         zf.writestr("data/bundle.json", json.dumps({"books": []}))
     with pytest.raises(PackageError, match="incompatible"):
         inspect_package(bad_version)
 
-    bad_books_type = tmp_path / "bad_books.lumenpkg"
+    bad_books_type = tmp_path / "bad_books.arfexpkg"
     with zipfile.ZipFile(bad_books_type, "w") as zf:
         zf.writestr("manifest.json", json.dumps({"format": PACKAGE_FORMAT, "format_version": "1.0.0"}))
         zf.writestr("data/bundle.json", json.dumps({"books": "no-es-lista"}))
@@ -340,13 +340,13 @@ def test_malformed_numeric_fields_raise_package_error(
     tmp_path: Path, section: str, field: str, bad_value
 ) -> None:
     src_db, _, _, _ = _make_two_book_pkg(tmp_path, include_files=False)
-    pkg = tmp_path / "personal.lumenpkg"
+    pkg = tmp_path / "personal.arfexpkg"
     export_package(
         src_db,
         pkg,
         PackageExportOptions(package_type="library", include_personal_state=True),
     )
-    corrupt = tmp_path / "bad_num.lumenpkg"
+    corrupt = tmp_path / "bad_num.arfexpkg"
 
     def mutate(entries: dict[str, bytes]) -> None:
         bundle = json.loads(entries["data/bundle.json"].decode("utf-8"))
@@ -408,7 +408,7 @@ def test_cyclic_and_case_insensitive_collections(tmp_path: Path) -> None:
         )
     assert not (tmp_path / "bk_none").exists()
 
-    cyclic_pkg = tmp_path / "cyclic.lumenpkg"
+    cyclic_pkg = tmp_path / "cyclic.arfexpkg"
 
     def make_cycle(entries: dict[str, bytes]) -> None:
         bundle = json.loads(entries["data/bundle.json"].decode("utf-8"))
@@ -436,7 +436,7 @@ def test_cyclic_and_case_insensitive_collections(tmp_path: Path) -> None:
 def test_empty_library_and_missing_files_export(tmp_path: Path) -> None:
     empty_db = tmp_path / "empty.db"
     _create_store_db(empty_db).close()
-    empty_pkg = tmp_path / "empty.lumenpkg"
+    empty_pkg = tmp_path / "empty.arfexpkg"
     exp = export_package(empty_db, empty_pkg, PackageExportOptions(package_type="library"))
     assert exp.books_count == 0
     imp = import_package(empty_pkg, tmp_path / "empty_dst.db")
@@ -446,7 +446,7 @@ def test_empty_library_and_missing_files_export(tmp_path: Path) -> None:
     conn = _create_store_db(miss_db)
     _seed_book(conn, str(tmp_path / "no_existe.pdf"), title="Fantasma", author="Anon", year="2020")
     conn.close()
-    miss_pkg = tmp_path / "miss.lumenpkg"
+    miss_pkg = tmp_path / "miss.arfexpkg"
     exp_m = export_package(miss_db, miss_pkg, PackageExportOptions(package_type="library", include_files=True))
     assert exp_m.missing_files == ["no_existe.pdf"]
     imp_m = import_package(miss_pkg, tmp_path / "miss_dst.db")
@@ -457,7 +457,7 @@ def test_empty_library_and_missing_files_export(tmp_path: Path) -> None:
 def test_privacy_and_non_destructive_merge(tmp_path: Path) -> None:
     src_db, _, _, _ = _make_two_book_pkg(tmp_path, include_files=False)
 
-    clean_pkg = tmp_path / "clean.lumenpkg"
+    clean_pkg = tmp_path / "clean.arfexpkg"
     export_package(src_db, clean_pkg, PackageExportOptions(package_type="library"))
     with zipfile.ZipFile(clean_pkg, "r") as zf:
         clean_bundle = json.loads(zf.read("data/bundle.json").decode("utf-8"))
@@ -465,7 +465,7 @@ def test_privacy_and_non_destructive_merge(tmp_path: Path) -> None:
     for hidden in ("original_path", "progress", "fontsize", "last_opened", "added", "task_desc", "task_done", "due_date"):
         assert hidden not in alpha_clean
 
-    full_personal_pkg = tmp_path / "personal.lumenpkg"
+    full_personal_pkg = tmp_path / "personal.arfexpkg"
     export_package(
         src_db,
         full_personal_pkg,
@@ -511,7 +511,7 @@ def test_unicode_bibtex_escaping_and_csv_injection(tmp_path: Path) -> None:
     _seed_book(conn, "/x/doc.pdf", title=weird_title, author="+Mal", year="2026")
     conn.close()
 
-    pkg = tmp_path / "uni.lumenpkg"
+    pkg = tmp_path / "uni.arfexpkg"
     export_package(src_db, pkg, PackageExportOptions(package_type="library"))
     with zipfile.ZipFile(pkg, "r") as zf:
         bib = zf.read("data/references.bib").decode("utf-8")
@@ -562,7 +562,7 @@ def test_import_dialog_escapes_html_metadata(tmp_path: Path) -> None:
 
     src_db = tmp_path / "html.db"
     _create_store_db(src_db).close()
-    pkg = tmp_path / "html.lumenpkg"
+    pkg = tmp_path / "html.arfexpkg"
     export_package(
         src_db,
         pkg,

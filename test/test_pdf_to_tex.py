@@ -92,7 +92,7 @@ class TestPdfToTex(unittest.TestCase):
     def test_table_excludes_overlapping_text_and_emits_booktabs(self) -> None:
         tbl = p2t.TableBlock(
             bbox=(60, 200, 400, 320),
-            rows=[["Modelo", "Puntaje"], ["Base", "12.5"], ["Lumen", "99.0%"]],
+            rows=[["Modelo", "Puntaje"], ["Base", "12.5"], ["ArfeX", "99.0%"]],
         )
         page = p2t.PageData(
             page_num=1,

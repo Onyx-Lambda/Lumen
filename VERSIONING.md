@@ -1,6 +1,6 @@
-# Convención de versionado de Lumen
+# Convención de versionado de ArfeX
 
-Lumen sigue **Semantic Versioning 2.0.0** (`vMAJOR.MINOR.PATCH[-prerelease]`), que corresponde directamente al esquema original `vN.F.SC-betaA`:
+ArfeX sigue **Semantic Versioning 2.0.0** (`vMAJOR.MINOR.PATCH[-prerelease]`), que corresponde directamente al esquema original `vN.F.SC-betaA`:
 
 - **`MAJOR` (`N` — Versión número):** cambios incompatibles o el salto a la primera versión madura (`v1.0.0`). Mientras se mantenga `0.x.y`, el proyecto sigue en evolución previa a estabilizar su API y formato definitivo.
 - **`MINOR` (`F` — Función):** nuevas funcionalidades compatibles con versiones anteriores (ej. `v0.3.0`).

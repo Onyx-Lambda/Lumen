@@ -1,8 +1,8 @@
-"""Constantes globales de la aplicación Lumen."""
+"""Constantes globales de la aplicación ArfeX."""
 from __future__ import annotations
 
 
-APP = "Lumen"
+APP = "ArfeX"
 VERSION = "0.2.9"
 
 PDF_EXTS = {".pdf"}

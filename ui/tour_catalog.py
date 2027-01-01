@@ -1,4 +1,4 @@
-"""Catálogo de recorridos guiados y guía buscable de botones para Lumen.
+"""Catálogo de recorridos guiados y guía buscable de botones para ArfeX.
 
 Importable sin PySide6: la definición de pasos, secciones y metadatos es
 Python puro. Los target_getter y prepare solo se ejecutan cuando el overlay
@@ -38,7 +38,7 @@ def tour_state_path() -> Path:
             base = Path.home() / "Library" / "Application Support"
         else:
             base = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share")
-        return base / "lumen" / "tour_state.json"
+        return base / "arfex" / "tour_state.json"
 
 
 def _tb_widget(host: Any, action_attr: str, tb_attr: str = "tb") -> Any:
@@ -238,7 +238,7 @@ def build_scopes() -> tuple[TourScope, ...]:
             section="Navegación",
             title="Editor LaTeX",
             description=(
-                "Abre Lumen Editor para archivos LaTeX y Markdown con vista previa lado a lado "
+                "Abre ArfeX Editor para archivos LaTeX y Markdown con vista previa lado a lado "
                 "(ventana aparte: Ctrl+Alt+E)."
             ),
             shortcut="Ctrl+Shift+E",
@@ -479,7 +479,7 @@ def build_scopes() -> tuple[TourScope, ...]:
             section="IDE cuantitativo",
             title="Macros TikZ de economía",
             description=(
-                "Genera gráficas 2D/3D, Caja de Edgeworth y FPP con paletas Lumen "
+                "Genera gráficas 2D/3D, Caja de Edgeworth y FPP con paletas ArfeX "
                 "(claro, sepia y noche), vista previa y compilación TeX real "
                 "para insertar directamente en tu proyecto."
             ),
@@ -516,7 +516,7 @@ def build_scopes() -> tuple[TourScope, ...]:
             scope=SCOPE_THESIS_STUDIO,
             section="Proyectos",
             title="Nuevo proyecto…",
-            description="Crea un proyecto con main.tex, referencias.bib, secciones/, figuras/, tablas/, reportes/ y lumen_project.json.",
+            description="Crea un proyecto con main.tex, referencias.bib, secciones/, figuras/, tablas/, reportes/ y arfex_project.json.",
             target_getter=lambda w: getattr(w, "btn_new", None),
             preferred_side="right",
         ),
@@ -591,7 +591,7 @@ def build_scopes() -> tuple[TourScope, ...]:
 
 
 def register_all_scopes() -> tuple[TourScope, ...]:
-    """Registra de forma idempotente los ámbitos de tutorial de Lumen."""
+    """Registra de forma idempotente los ámbitos de tutorial de ArfeX."""
     global _REGISTERED
     scopes = build_scopes()
     for sc in scopes:

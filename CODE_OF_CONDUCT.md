@@ -4,7 +4,7 @@ Este proyecto se adhiere a los principios del *Contributor Covenant* (versión 2
 
 ## Nuestro compromiso
 
-Queremos que la participación en Lumen sea una experiencia abierta, respetuosa y libre de acoso para cualquier persona, sin importar su edad, tamaño corporal, discapacidad visible o invisible, etnia, características sexuales, identidad y expresión de género, nivel de experiencia, educación, estatus socioeconómico, nacionalidad, apariencia personal, raza, religión o identidad y orientación sexual.
+Queremos que la participación en ArfeX sea una experiencia abierta, respetuosa y libre de acoso para cualquier persona, sin importar su edad, tamaño corporal, discapacidad visible o invisible, etnia, características sexuales, identidad y expresión de género, nivel de experiencia, educación, estatus socioeconómico, nacionalidad, apariencia personal, raza, religión o identidad y orientación sexual.
 
 ## Comportamiento esperado
 

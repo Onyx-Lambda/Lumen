@@ -1,4 +1,4 @@
-"""Motor local de diccionarios offline para Lumen (SQLite + FTS5 opcional).
+"""Motor local de diccionarios offline para ArfeX (SQLite + FTS5 opcional).
 
 Módulo sin dependencias externas ni acceso a red: permite importar glosarios o
 diccionarios propios del usuario (JSON, CSV o TSV), buscar términos normalizando

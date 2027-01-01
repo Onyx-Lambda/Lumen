@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """
-Lumen — lector de libros y documentos para Linux
+ArfeX — lector de libros y documentos para Linux
 PDF · EPUB · MOBI · FB2 · XPS · CBZ · TXT
 Dependencias:  pip install pymupdf PySide6
 Opcionales:    matplotlib (fórmulas sin LaTeX), TeX Live (xelatex/pdflatex, fórmulas con
                macros y entornos) y tesseract-ocr (OCR de PDFs escaneados)
-Uso:           python3 Lumen.py [archivo ...]
-               LUMEN_FONT_PX=15 python3 Lumen.py   (cambia tamaño base de fuente)
-Pruebas:       python3 -m pytest test          (la lógica pura vive en lumen_core.py)
+Uso:           python3 ArfeX.py [archivo ...]
+               ARFEX_FONT_PX=15 python3 ArfeX.py   (cambia tamaño base de fuente)
+Pruebas:       python3 -m pytest test          (la lógica pura vive en arfex_core.py)
 """
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ def load_bundled_fonts():
 
 
 def main():
-    try:  # [lumen-hardening-4a]
+    try:  # [arfex-hardening-4a]
         from crash_log import install_crash_logging  # noqa: PLC0415
         install_crash_logging()
     except Exception:
@@ -40,9 +40,9 @@ def main():
     app = QApplication(sys.argv)
     load_bundled_fonts()
     app.setApplicationName(APP)
-    app.setDesktopFileName("lumen")
+    app.setDesktopFileName("arfex")
     icon_path = None
-    for candidate in ("lumen_task.svg", "lumen_launcher.svg", "lumen_task.png"):
+    for candidate in ("arfex_task.svg", "arfex_launcher.svg", "arfex_task.png"):
         p_cand = ICONS_DIR / candidate
         if p_cand.exists():
             icon_path = p_cand
@@ -51,7 +51,7 @@ def main():
         app.setWindowIcon(QIcon(str(icon_path)))
     win = MainWindow()
     win.show()
-    opened_cli = False  # [lumen-env-phase3]
+    opened_cli = False  # [arfex-env-phase3]
     for arg in sys.argv[1:]:
         if Path(arg).is_file():
             win.open_path(arg)
@@ -63,7 +63,7 @@ def main():
             FirstRunSetupDialog(win).exec()
     except Exception:
         import logging  # noqa: PLC0415
-        logging.getLogger("lumen").exception("Error al abrir el asistente inicial")
+        logging.getLogger("arfex").exception("Error al abrir el asistente inicial")
     sys.exit(app.exec())
 
 

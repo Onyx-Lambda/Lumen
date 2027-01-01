@@ -1,13 +1,13 @@
 """Detección de Tesseract/tessdata y OCR no destructivo sobre PDFs."""
 from __future__ import annotations
 
-import logging  # [lumen-hardening-4b]
+import logging  # [arfex-hardening-4b]
 import os
 import sys
 import tempfile
 from pathlib import Path
 
-import env_manager  # [lumen-env-phase2]
+import env_manager  # [arfex-env-phase2]
 
 
 def _tesseract_exe(cfg=None) -> str | None:
@@ -18,7 +18,7 @@ def _tesseract_exe(cfg=None) -> str | None:
 def _missing_tesseract_message(cfg=None) -> str:
     config = cfg if cfg is not None else env_manager.load_config()
     if config.ocr.mode == "disabled":
-        return "El OCR está deshabilitado en la configuración de Lumen (env_config.json)."
+        return "El OCR está deshabilitado en la configuración de ArfeX (env_config.json)."
     plan = env_manager.build_ocr_plan(sys_platform=sys.platform)
     lines = [
         "No se encontró 'tesseract' en la ruta configurada ni en el sistema.",
@@ -99,7 +99,7 @@ def ocr_pdf_to_file(
 
     dst = Path(dst_path)
     dst.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp_name = tempfile.mkstemp(prefix=".lumen_ocr_", suffix=".pdf", dir=str(dst.parent))
+    fd, tmp_name = tempfile.mkstemp(prefix=".arfex_ocr_", suffix=".pdf", dir=str(dst.parent))
     os.close(fd)
     tmp_path = Path(tmp_name)
     src = None
@@ -170,7 +170,7 @@ def find_tessdata() -> tuple[str | None, list[str]]:
         if td:
             candidates.append(td)
     except Exception:
-        logging.getLogger("lumen.ocr").debug("pymupdf.get_tessdata() falló", exc_info=True)
+        logging.getLogger("arfex.ocr").debug("pymupdf.get_tessdata() falló", exc_info=True)
     if os.environ.get("TESSDATA_PREFIX"):
         candidates.append(os.environ["TESSDATA_PREFIX"])
     exe = _tesseract_exe(cfg)

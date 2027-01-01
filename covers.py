@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from PySide6.QtGui import QImage, QPixmap
 
-from lumen_core import USER_AGENT, find_identifier_in_text
+from arfex_core import USER_AGENT, find_identifier_in_text
 from paths import COVERS
 
 
@@ -24,7 +24,7 @@ def make_text_cover(path: str, title: str) -> QPixmap:
     pm = QPixmap(300, 420)
     pm.fill(QColor("#1E2228"))
     p = QPainter(pm)
-    # Franja lateral burdeos Lumen
+    # Franja lateral burdeos ArfeX
     p.fillRect(0, 0, 12, 420, QColor("#6E1423"))
     # Líneas sutiles estilo documento de código
     line_col = QColor(244, 241, 234, 24)
@@ -73,7 +73,7 @@ def _ensure_pdf_cover_file(path: str) -> Path:
     except OSError:
         needs_render = True
     if needs_render and Path(path).exists():
-        import logging as _logging, os as _os, tempfile as _tempfile  # [lumen-hardening-4b]
+        import logging as _logging, os as _os, tempfile as _tempfile  # [arfex-hardening-4b]
         tmp_cover = None
         doc = None
         try:
@@ -91,7 +91,7 @@ def _ensure_pdf_cover_file(path: str) -> Path:
             _os.replace(tmp_cover, f)
             tmp_cover = None
         except Exception:
-            _logging.getLogger("lumen.covers").debug("No se pudo generar portada para %s", path, exc_info=True)
+            _logging.getLogger("arfex.covers").debug("No se pudo generar portada para %s", path, exc_info=True)
         finally:
             if doc is not None:
                 doc.close()

@@ -453,13 +453,13 @@ class LibraryExporterIntegrationTests(unittest.TestCase):
             # Sin extensión .zip para verificar que export_library la añade
             report = le.export_library(
                 db_path,
-                tmp / "respaldo_lumen",
+                tmp / "respaldo_arfex",
                 options=opts,
                 progress_cb=lambda c, t, m: progress_events.append((c, t, m)),
             )
 
             self.assertEqual(report.mode, "full-zip")
-            self.assertEqual(report.output_path, tmp / "respaldo_lumen.zip")
+            self.assertEqual(report.output_path, tmp / "respaldo_arfex.zip")
             self.assertTrue(report.output_path.exists())
             self.assertEqual(report.files_copied, 2)   # pdf_a + pdf_a_dup deduped, + pdf_mismatch
             self.assertEqual(report.covers_copied, 1)  # cover_a + cover_a_dup deduped
@@ -474,7 +474,7 @@ class LibraryExporterIntegrationTests(unittest.TestCase):
                 self.assertIn("data/library.json", names)
                 self.assertIn("data/library.csv", names)
                 self.assertIn("data/references.bib", names)
-                self.assertIn("data/lumen_backup.sqlite", names)
+                self.assertIn("data/arfex_backup.sqlite", names)
                 self.assertEqual(len([n for n in names if n.startswith("files/")]), 2)
                 self.assertEqual(len([n for n in names if n.startswith("covers/")]), 1)
                 self.assertEqual(len([n for n in names if n.startswith("notes/")]), 4)
@@ -491,7 +491,7 @@ class LibraryExporterIntegrationTests(unittest.TestCase):
                 )
 
                 restored_db = tmp / "restored.sqlite"
-                restored_db.write_bytes(zf.read("data/lumen_backup.sqlite"))
+                restored_db.write_bytes(zf.read("data/arfex_backup.sqlite"))
                 with contextlib.closing(sqlite3.connect(restored_db)) as rconn:
                     chk = rconn.execute("PRAGMA integrity_check").fetchone()[0]
                     count = rconn.execute("SELECT COUNT(*) FROM books").fetchone()[0]
@@ -514,7 +514,7 @@ class LibraryExporterIntegrationTests(unittest.TestCase):
             self.assertEqual(report.hash_mismatches, [])
             with zipfile.ZipFile(report.output_path, "r") as zf:
                 names = set(zf.namelist())
-                self.assertNotIn("data/lumen_backup.sqlite", names)
+                self.assertNotIn("data/arfex_backup.sqlite", names)
                 self.assertEqual([n for n in names if n.startswith("covers/")], [])
 
     def test_legacy_minimal_schema_exports_cleanly(self) -> None:

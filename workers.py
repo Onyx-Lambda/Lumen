@@ -17,7 +17,7 @@ except ModuleNotFoundError as _exc:
 else:
     _HAS_QT = True
 
-from lumen_core import fetch_metadata_online
+from arfex_core import fetch_metadata_online
 from store import Store, compute_file_hash
 
 
@@ -45,8 +45,8 @@ if _HAS_QT:
                 if not self._cancelled:
                     self.finished_ok.emit(result)
             except Exception as ex:
-                import logging  # [lumen-hardening-4b]
-                logging.getLogger("lumen.workers").exception("Error en TaskWorker")
+                import logging  # [arfex-hardening-4b]
+                logging.getLogger("arfex.workers").exception("Error en TaskWorker")
                 if not self._cancelled:
                     self.failed.emit(str(ex))
 
@@ -823,7 +823,7 @@ def export_library_bg(
     emit_cb=None,
     cancel_cb=None,
 ) -> ExportReport:
-    # Exporta la biblioteca de Lumen en segundo plano (contrato de TaskWorker).
+    # Exporta la biblioteca de ArfeX en segundo plano (contrato de TaskWorker).
     opts = ExportOptions(
         include_files=include_files,
         include_covers=include_covers,

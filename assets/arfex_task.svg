@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-labelledby="lumen-title" aria-describedby="lumen-desc">
-  <title id="lumen-title">Lumen — Isotipo del cuervo</title>
-  <desc id="lumen-desc">Isotipo estilizado de un cuervo en tonos vino y hueso sobre fondo carbón profundo (#111214) con marco de anillo color hueso (#F4F1EA).</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-labelledby="arfex-title" aria-describedby="arfex-desc">
+  <title id="arfex-title">ArfeX — Isotipo del cuervo</title>
+  <desc id="arfex-desc">Isotipo estilizado de un cuervo en tonos vino y hueso sobre fondo carbón profundo (#111214) con marco de anillo color hueso (#F4F1EA).</desc>
 
   <rect id="fondo-marco" width="1024" height="1024" rx="224" fill="#111214" />
   <rect id="anillo-marco" x="36" y="36" width="952" height="952" rx="188" fill="none" stroke="#F4F1EA" stroke-width="24" />

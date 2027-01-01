@@ -36,8 +36,8 @@ def _fake_theme():
     return mod
 
 
-def _fake_lumen_core():
-    mod = types.ModuleType("lumen_core")
+def _fake_arfex_core():
+    mod = types.ModuleType("arfex_core")
     mod.split_math = lambda text: [("text", text)]
     return mod
 
@@ -129,7 +129,7 @@ class TestLatexIntegration(unittest.TestCase):
             {
                 "pymupdf": _fake_pymupdf(),
                 "theme": _fake_theme(),
-                "lumen_core": _fake_lumen_core(),
+                "arfex_core": _fake_arfex_core(),
             },
         )
         self.latex.reset_latex_engine_cache()
@@ -265,7 +265,7 @@ class TestQuantIdeScriptWorkerIntegration(unittest.TestCase):
             "QThread": _FakeQThread,
             "Signal": _FakeSignal,
             "_RUNNER_PREAMBLE": "",
-            "_LUMEN_PDF_COMPANION_HOOK": "",
+            "_ARFEX_PDF_COMPANION_HOOK": "",
             "_PLOT_TAG_RE": re.compile(r"^__PLOT__(.*)$"),
             "_LATEX_TAG_RE": re.compile(r"^__LATEX__(.*)$"),
         }
@@ -279,7 +279,7 @@ class TestQuantIdeScriptWorkerIntegration(unittest.TestCase):
         _resolve_script_python = ns["_resolve_script_python"]
 
         with tempfile.TemporaryDirectory() as td:
-            # 1. Deshabilitado -> emite ok=False sin escribir _lumen_run.py ni llamar Popen
+            # 1. Deshabilitado -> emite ok=False sin escribir _arfex_run.py ni llamar Popen
             events = []
             w_dis = ScriptWorker("print(1)", td)
             w_dis.finished_run.connect(events.append)
@@ -290,7 +290,7 @@ class TestQuantIdeScriptWorkerIntegration(unittest.TestCase):
             self.assertEqual(len(events), 1)
             self.assertFalse(events[0]["ok"])
             self.assertIn("deshabilitado", events[0]["stderr"].lower())
-            self.assertFalse((Path(td) / "_lumen_run.py").exists())
+            self.assertFalse((Path(td) / "_arfex_run.py").exists())
 
             # 2. Override explícito python_exe -> se usa ese intérprete exacto
             events2 = []

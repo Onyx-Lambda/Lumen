@@ -170,7 +170,7 @@ def resolve_index_workers(
         return 1
     if max_workers is not None:
         return max(1, min(16, int(max_workers)))
-    env_raw = (os.environ.get("LUMEN_INDEX_WORKERS") or "").strip()
+    env_raw = (os.environ.get("ARFEX_INDEX_WORKERS") or "").strip()
     if env_raw:
         try:
             return max(1, min(16, int(env_raw)))

@@ -1,4 +1,4 @@
-"""Diálogo no modal de Diccionario offline para Lumen."""
+"""Diálogo no modal de Diccionario offline para ArfeX."""
 from __future__ import annotations
 
 import html
@@ -145,7 +145,7 @@ def open_dictionary_dialog(
             self._current_term = ""
             self._saved_norms: set[str] = set()
 
-            self.setWindowTitle("Diccionario — Lumen")
+            self.setWindowTitle("Diccionario — ArfeX")
             self.resize(560, 480)
             self.setModal(False)
 

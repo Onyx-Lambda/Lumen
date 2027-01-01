@@ -66,7 +66,7 @@ class TestCitas(unittest.TestCase):
 
     def test_filter_sources_accepts_sqlite_row(self):
         con = sqlite3.connect(":memory:")
-        self.addCleanup(con.close)  # [lumen-hardening-4c]
+        self.addCleanup(con.close)  # [arfex-hardening-4c]
         con.row_factory = sqlite3.Row
         con.execute("CREATE TABLE books (path TEXT, title TEXT, author TEXT, year TEXT, subject TEXT, semester TEXT, tags TEXT)")
         con.execute("CREATE TABLE anns (path TEXT, text TEXT, note TEXT, page INTEGER, kind TEXT)")

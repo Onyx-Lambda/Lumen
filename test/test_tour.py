@@ -81,10 +81,10 @@ class TestTourLogic(unittest.TestCase):
             reloaded = tour.load_tour_state(p)
             self.assertEqual(reloaded.dismissed, {"quant_ide"})
             self.assertEqual(reloaded.completed, {"editor"})
-            self.assertEqual(list(p.parent.glob(".lumen_tour_*")), [])
+            self.assertEqual(list(p.parent.glob(".arfex_tour_*")), [])
 
             p.write_text("{corrupt", encoding="utf-8")
-            with self.assertLogs("lumen.tour", level="WARNING"):
+            with self.assertLogs("arfex.tour", level="WARNING"):
                 fallback = tour.load_tour_state(p)
             self.assertEqual(fallback.completed, set())
             self.assertEqual(fallback.dismissed, set())

@@ -1,4 +1,4 @@
-"""Rutas multiplataforma de datos, caché y recursos de Lumen."""
+"""Rutas multiplataforma de datos, caché y recursos de ArfeX."""
 from __future__ import annotations
 
 import os
@@ -15,11 +15,11 @@ def _resolve_base_dir() -> Path:
 
 
 BASE_DIR = _resolve_base_dir()
-ICONS_DIR = BASE_DIR / "assets"  # PNG de marca (lumen_task.png, lumen_desktop.png); los SVG de UI viven en assets/icons/ y se cargan vía icon_loader.py
+ICONS_DIR = BASE_DIR / "assets"  # PNG de marca (arfex_task.png, arfex_desktop.png); los SVG de UI viven en assets/icons/ y se cargan vía icon_loader.py
 FONTS_DIR = BASE_DIR / "fonts"
 
 
-def _app_data_dir(name: str = "lumen") -> Path:
+def _app_data_dir(name: str = "arfex") -> Path:
     if sys.platform == "win32":
         base = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
     elif sys.platform == "darwin":

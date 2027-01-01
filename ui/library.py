@@ -25,7 +25,7 @@ from config import (
 )
 from covers import load_cover_qimage, make_cover, make_fallback_cover, make_text_cover
 from icon_loader import load_brand_icon
-from lumen_core import (
+from arfex_core import (
     due_label,
     due_status,
     format_bibtex,
@@ -320,7 +320,7 @@ class Library(QWidget):
     def __init__(self, store: Store):
         super().__init__()
         self.store = store
-        self._settings = QSettings("lumen", "lumen")
+        self._settings = QSettings("arfex", "arfex")
         self._scaled_covers: OrderedDict[tuple, QPixmap] = OrderedDict()
         self._icon_covers: OrderedDict[tuple, QPixmap] = OrderedDict()
         self._icon_objs: OrderedDict[tuple, QIcon] = OrderedDict()
@@ -425,7 +425,7 @@ class Library(QWidget):
         self.editor_btn.setToolButtonStyle(Qt.ToolButtonIconOnly)
         self.editor_btn.setIconSize(QSize(16, 16))
         self.editor_btn.setFixedSize(30, 30)
-        self.editor_btn.setToolTip("Abrir el editor de texto integrado de Lumen (Ctrl+Shift+E)")
+        self.editor_btn.setToolTip("Abrir el editor de texto integrado de ArfeX (Ctrl+Shift+E)")
         self.editor_btn.clicked.connect(self.openTexRequested)
 
         self.ide_btn = QToolButton()
@@ -433,7 +433,7 @@ class Library(QWidget):
         self.ide_btn.setToolButtonStyle(Qt.ToolButtonIconOnly)
         self.ide_btn.setIconSize(QSize(16, 16))
         self.ide_btn.setFixedSize(30, 30)
-        self.ide_btn.setToolTip("Abrir el IDE cuantitativo de Lumen (Ctrl+Shift+I)")
+        self.ide_btn.setToolTip("Abrir el IDE cuantitativo de ArfeX (Ctrl+Shift+I)")
         self.ide_btn.clicked.connect(self.openIdeRequested)
 
         self.tex_btn = QToolButton()
@@ -2141,7 +2141,7 @@ class Library(QWidget):
             a_ren = m.addAction("Renombrar…")
             a_del = m.addAction("Eliminar carpeta")
             m.addSeparator()
-            a_export_pkg = m.addAction("Exportar carpeta como paquete (.lumenpkg)…")
+            a_export_pkg = m.addAction("Exportar carpeta como paquete (.arfexpkg)…")
         else:
             return
 
@@ -2899,9 +2899,9 @@ class Library(QWidget):
                 f"Editar en lote ({len(sel_paths)} libros)…",
             )
         pkg_label = (
-            f"Exportar {len(sel_paths)} libros como paquete (.lumenpkg)…"
+            f"Exportar {len(sel_paths)} libros como paquete (.arfexpkg)…"
             if len(sel_paths) > 1
-            else "Exportar como paquete (.lumenpkg)…"
+            else "Exportar como paquete (.arfexpkg)…"
         )
         a_export_pkg = m.addAction(pkg_label)
 

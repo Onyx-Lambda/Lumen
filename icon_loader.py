@@ -1,8 +1,8 @@
-"""Cargador de íconos SVG e identidad visual para Lumen (PySide6).
+"""Cargador de íconos SVG e identidad visual para ArfeX (PySide6).
 
 - Íconos UI (assets/icons/*.svg): monocromáticos recoloreados con
   QPainter.CompositionMode_SourceIn según tema Noche (por defecto) o Día.
-- Logotipo (lumen_desktop / lumen_task / lumen_launcher, SVG o PNG):
+- Logotipo (arfex_desktop / arfex_task / arfex_launcher, SVG o PNG):
   cuervo geométrico con ojo en rojo borgoña (#6E1423), cargado SIN SourceIn
   para preservar colores.
 """
@@ -126,11 +126,11 @@ ACTIVE_ICON_NAMES: frozenset[str] = frozenset({
 
 # Variantes de marca (se cargan SIEMPRE sin CompositionMode_SourceIn)
 BRAND_FILES = {
-    "full": ("lumen_desktop.svg", "lumen_desktop.png"),
-    "head": ("lumen_task.svg", "lumen_task.png"),
-    "desktop": ("lumen_desktop.svg", "lumen_desktop.png"),
-    "task": ("lumen_task.svg", "lumen_task.png"),
-    "launcher": ("lumen_launcher.svg",),
+    "full": ("arfex_desktop.svg", "arfex_desktop.png"),
+    "head": ("arfex_task.svg", "arfex_task.png"),
+    "desktop": ("arfex_desktop.svg", "arfex_desktop.png"),
+    "task": ("arfex_task.svg", "arfex_task.png"),
+    "launcher": ("arfex_launcher.svg",),
 }
 
 
@@ -339,9 +339,9 @@ def load_brand_icon(
 
     Busca primero en assets/ (y como respaldo en assets/brand/ y assets/icons/).
     variant:
-        "full" / "desktop" -> lumen_desktop.svg (fallback lumen_desktop.png)
-        "head" / "task"    -> lumen_task.svg (fallback lumen_task.png)
-        "launcher"         -> lumen_launcher.svg
+        "full" / "desktop" -> arfex_desktop.svg (fallback arfex_desktop.png)
+        "head" / "task"    -> arfex_task.svg (fallback arfex_task.png)
+        "launcher"         -> arfex_launcher.svg
     """
     asset_path = _find_brand_svg(variant)
     if asset_path is None:

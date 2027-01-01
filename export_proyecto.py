@@ -1,7 +1,7 @@
 """Utilidades puras para exportar figuras y tablas al proyecto LaTeX activo.
 
 No depende de Qt, PyMuPDF ni Matplotlib, por lo que puede probarse con unittest
-y reutilizarse desde ui/quant_ide.py o cualquier otra herramienta de Lumen.
+y reutilizarse desde ui/quant_ide.py o cualquier otra herramienta de ArfeX.
 """
 from __future__ import annotations
 
