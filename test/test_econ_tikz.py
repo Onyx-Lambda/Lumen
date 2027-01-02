@@ -423,4 +423,91 @@ def test_quasilineal_2d_interior_corner_and_sampling():
         )
         assert all(math.isfinite(v) for row in data["Z"] for v in row)
         assert all(math.isclose(v, 1.5) for row in data["V"] for v in row)
-        
+def _assert_finite_numbers(obj, path: str = "root") -> None:
+    if isinstance(obj, bool) or obj is None or isinstance(obj, str):
+        return
+    if isinstance(obj, (int, float)):
+        assert math.isfinite(obj), f"Valor no finito en {path}: {obj!r}"
+        return
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            _assert_finite_numbers(v, f"{path}[{k!r}]")
+        return
+    if isinstance(obj, (list, tuple)):
+        for idx, v in enumerate(obj):
+            _assert_finite_numbers(v, f"{path}[{idx}]")
+
+
+def test_catalog_describe_generate_and_sample_complete():
+    expected_ids = {
+        "cobb_douglas_2d",
+        "ces_2d",
+        "quadratic_2d",
+        "custom_2d",
+        "cobb_douglas_3d",
+        "ces_3d",
+        "quadratic_3d",
+        "custom_3d",
+        "edgeworth_produccion_2d",
+        "fpp_2d",
+        "edgeworth_fpp_2d",
+        "leontief_2d",
+        "quasilineal_2d",
+    }
+    catalog_ids = [m.macro_id for m in etm.MACROS]
+    assert len(catalog_ids) == len(set(catalog_ids))
+    assert set(catalog_ids) == set(etm.MACROS_BY_ID.keys())
+    assert expected_ids.issubset(etm.MACROS_BY_ID.keys())
+
+    for macro in etm.MACROS:
+        defaults = {p.key: p.default for p in macro.params}
+
+        info_none = etm.describe_macro(macro.macro_id)
+        assert isinstance(info_none, dict) and info_none
+        _assert_finite_numbers(info_none, f"describe_none:{macro.macro_id}")
+
+        info = etm.describe_macro(macro.macro_id, defaults)
+        assert isinstance(info, dict) and info
+        _assert_finite_numbers(info, f"describe:{macro.macro_id}")
+
+        code = etm.generate_macro(macro.macro_id, defaults)
+        assert isinstance(code, str)
+        assert r"\begin{tikzpicture}" in code and r"\end{tikzpicture}" in code
+
+        sampled = etm.sample_for_matplotlib(
+            macro.macro_id, defaults, grid_n=9, quiver_n=5
+        )
+        assert isinstance(sampled, dict) and sampled
+        _assert_finite_numbers(sampled, f"sample:{macro.macro_id}")
+
+
+def test_edgeworth_fpp_describe_and_sample_all_themes():
+    for macro_id in ("edgeworth_produccion_2d", "fpp_2d", "edgeworth_fpp_2d"):
+        for theme in ("claro", "sepia", "noche"):
+            params = {"theme": theme}
+            info = etm.describe_macro(macro_id, params)
+            assert isinstance(info, dict) and info
+            _assert_finite_numbers(info, f"describe:{macro_id}:{theme}")
+
+            code = etm.generate_macro(macro_id, params)
+            assert r"\begin{tikzpicture}" in code and r"\end{tikzpicture}" in code
+
+            sampled = etm.sample_for_matplotlib(
+                macro_id, params, grid_n=9, quiver_n=5
+            )
+            assert isinstance(sampled, dict) and sampled
+            _assert_finite_numbers(sampled, f"sample:{macro_id}:{theme}")
+
+
+def test_leontief_and_quasilineal_describe_macro():
+    leo = etm.describe_macro(
+        "leontief_2d",
+        {"a": 1.0, "b": 1.5, "px": 2.0, "py": 1.5, "income": 18.0},
+    )
+    assert isinstance(leo, dict) and leo
+    _assert_finite_numbers(leo, "describe:leontief_2d")
+
+    for g_kind in ("ln", "sqrt", "pow"):
+        ql = etm.describe_macro("quasilineal_2d", {"g_kind": g_kind})
+        assert isinstance(ql, dict) and ql
+        _assert_finite_numbers(ql, f"describe:quasilineal_2d:{g_kind}")

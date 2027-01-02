@@ -149,3 +149,81 @@ Dentro de **Proyectos**, abre la pestaña **Fuentes y citas** para conectar tus 
 - **Portapapeles:** Los botones **Copiar cita** y **Copiar bloque** te permiten llevar el código LaTeX a cualquier editor externo.
 
 ---
+
+## 6. IDE Cuantitativo (`ui/quant_ide.py`, `quant_r.py` y `ui/r_macros_panel.py`)
+
+El **IDE cuantitativo** permite ejecutar scripts de **Python** y **R**, resolver cálculos simbólicos, previsualizar gráficas y capturar bloques LaTeX sin salir de ArfeX.
+
+- **Acceso:** pulsa **IDE** en la barra principal o usa `Ctrl+Shift+I`. Para entrar directamente en la pestaña de **Macros TikZ**, usa `Ctrl+Shift+K`.
+- **Dependencias opcionales:**
+  - **Python (`requirements-quant.txt`):** `sympy>=1.12`, `numpy>=1.26`, `matplotlib>=3.8`, `scipy>=1.11`, `pandas>=2.1` y `statsmodels>=0.14`.
+  - **R:** requiere `Rscript` instalado en el sistema (detectado automáticamente) y los paquetes opcionales que pida cada plantilla o macro.
+
+### 6.1. Pestañas del IDE
+
+1. **Consola:** muestra la salida estándar y errores de la ejecución en Python o R.
+2. **Simbólico:** en modo Python ofrece el panel de cálculo simbólico con `SymPy`; en modo R muestra el panel de opciones de R (`ROptionsPanel`).
+3. **Gráficas:** presenta las figuras generadas durante la ejecución, con soporte para exportarlas al proyecto activo.
+4. **LaTeX:** acumula los bloques LaTeX generados por el script para copiarlos o insertarlos en el editor.
+5. **Macros TikZ:** aloja el panel visual **Macros TikZ** (`ui/tikz_panel.py`) en modo Python y el panel de macros de R (`RMacroPanel`, `ui/r_macros_panel.py`) en modo R.
+
+### 6.2. Helpers en Python
+
+Dentro de los scripts Python del IDE tienes disponibles dos utilidades integradas:
+
+- `arfex_latex(expr)`: envía un bloque o expresión a la pestaña **LaTeX**.
+- `arfex_plot(fig=None)`: captura una figura de Matplotlib para mostrarla en la pestaña **Gráficas**.
+
+### 6.3. Plantillas económicas integradas
+
+- **Python (4):**
+  - `Cobb-Douglas (Lagrangiano)`
+  - `Oferta y demanda (gráfica)`
+  - `Regresión OLS rápida`
+  - `Modelo IS-LM`
+- **R (8):**
+  - `Regresión OLS + gráfica y LaTeX`
+  - `Importar datos (CSV / TSV / Excel / Stata / RDS)`
+  - `Regresión múltiple y diagnóstico`
+  - `Gráfica económica y exportación`
+  - `Cobb-Douglas (optimización y tabla LaTeX)`
+  - `Oferta y demanda (equilibrio y excedentes)`
+  - `Modelo IS-LM (equilibrio y política fiscal)`
+  - `Series de tiempo (ADF, ARIMA y pronóstico)`
+
+Las figuras y tablas generadas se pueden exportar directamente al proyecto activo de **Thesis Studio**.
+
+## 7. Macros TikZ de Economía (`ui/tikz_panel.py` y `econ_tikz_macros.py`)
+
+El panel **ArfeX — Macros TikZ de Economía** genera código TikZ/pgfplots listo para compilar en LaTeX, con vista previa rápida y compilación TeX real.
+
+- **Acceso:** desde la pestaña **Macros TikZ** del IDE o con `Ctrl+Shift+K`.
+
+### 7.1. Pestañas de salida y controles
+
+- **Código TikZ / LaTeX:** muestra el código generado con botones para **Copiar código** e **Insertar en editor**.
+- **Vista previa rápida:** renderizado inmediato con Matplotlib (requiere `matplotlib`).
+- **TeX compilado:** ejecuta **Compilar vista previa TeX** con el motor TeX disponible en el equipo (usa `dvisvgm` si está disponible para SVG con `xelatex`, o `PyMuPDF` para PDF).
+- **Notación, derivadas y términos extra:**
+  - Preajustes y campos editables de notación para variables, exponentes, precios y presupuesto.
+  - Botón **Copiar LaTeX** (copia la ecuación de la función y derivadas si están activadas), botón **+ Añadir las 2 derivadas** y opción para incluir un bloque `align*` debajo de `\end{tikzpicture}`.
+  - Atajos rápidos de términos extra (`+ 2`, `+ 0.5·x`, `+ 0.5·y`, `+ g·Z`, **Limpiar**) y botón **+ Añadir variable extra (ceteris paribus)**.
+- **Paleta ArfeX:** en las macros de equilibrio general (`edgeworth_produccion_2d`, `fpp_2d`, `edgeworth_fpp_2d`) se puede elegir entre las paletas `claro`, `sepia` y `noche`, usar **Usar tema de ArfeX** para sincronizar con la aplicación, personalizar cada token de color o pulsar **Restablecer**.
+
+### 7.2. Catálogo de macros (13)
+
+| ID | Título | Dim. | Descripción |
+| :--- | :--- | :---: | :--- |
+| `cobb_douglas_2d` | Cobb-Douglas 2D + Gradiente | 2D | Curvas de indiferencia/isocuantas, campo gradiente y óptimo con recta presupuestaria. |
+| `ces_2d` | CES 2D + Gradiente | 2D | Utilidad/producción con elasticidad de sustitución constante ($\sigma = 1/(1-\rho)$). |
+| `quadratic_2d` | Cuadrática / Beneficio 2D | 2D | Curvas de nivel, gradiente y punto crítico estacionario. |
+| `custom_2d` | Personalizada 2D + Gradiente | 2D | Función libre con tus variables y términos extra. |
+| `leontief_2d` | Leontief 2D (Proporciones fijas) | 2D | Curvas en L exactas, senda de expansión y óptimo en el vértice. |
+| `quasilineal_2d` | Cuasilineal 2D + Esquinas | 2D | Curvas exactas $A\cdot g(x) + b\cdot y$ (`ln`/`sqrt`/`pow`) con óptimo interior o de esquina. |
+| `cobb_douglas_3d` | Cobb-Douglas 3D + Plano tangente | 3D | Superficie de utilidad/producción 3D, plano tangente y vector gradiente. |
+| `ces_3d` | CES 3D + Plano tangente | 3D | Superficie CES 3D con plano tangente y proyección del gradiente en la base. |
+| `quadratic_3d` | Cuadrática / Beneficio 3D | 3D | Paraboloide o punto silla 3D con plano tangente y gradiente. |
+| `custom_3d` | Personalizada 3D + Plano tangente | 3D | Superficie libre con tus variables, términos extra y derivadas simbólicas. |
+| `edgeworth_produccion_2d` | Caja de Edgeworth (Producción) | 2D | Curva de contrato exacta, isocuantas, tangentes TMST y lente de mejora paretiana. |
+| `fpp_2d` | FPP (Frontera de Posibilidades) | 2D | FPP exacta derivada de la curva de contrato, proyección radial de eficiencia y TMT. |
+| `edgeworth_fpp_2d` | Caja de Edgeworth + FPP (ArfeX) | 2D | Vista acoplada sin `groupplots`: Caja de Edgeworth y FPP sincronizadas con colores ArfeX. |
