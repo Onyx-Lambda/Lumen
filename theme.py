@@ -267,6 +267,188 @@ def get_theme_palette(theme: str = "night") -> dict[str, str]:
     return dict(THEMES.get(key, THEMES["night"]))
 
 
+SYNTAX_TOKEN_KEYS: tuple[str, ...] = (
+    "heading",
+    "bold",
+    "italic",
+    "code",
+    "success",
+    "comment",
+    "link",
+    "command",
+    "math",
+    "keyword",
+    "brace",
+    "strike",
+)
+
+
+def _hue_dist(a: float, b: float) -> float:
+    d = abs((a % 1.0) - (b % 1.0))
+    return min(d, 1.0 - d)
+
+
+def _shift_hex(hx: str, *, dh: float = 0.0, dl: float = 0.0, ds: float = 0.0) -> str:
+    import colorsys
+
+    r, g, b = _hex_to_rgb(hx)
+    h, l, s = colorsys.rgb_to_hls(r / 255.0, g / 255.0, b / 255.0)
+    nr, ng, nb = colorsys.hls_to_rgb(
+        (h + dh) % 1.0,
+        max(0.0, min(1.0, l + dl)),
+        max(0.0, min(1.0, s + ds)),
+    )
+    return f"#{round(nr * 255):02x}{round(ng * 255):02x}{round(nb * 255):02x}"
+
+
+def _hex_hue(hx: str) -> float:
+    import colorsys
+
+    r, g, b = _hex_to_rgb(hx)
+    return colorsys.rgb_to_hls(r / 255.0, g / 255.0, b / 255.0)[0]
+
+
+def _ensure_contrast(hx: str, bg: str, fg: str, min_ratio: float) -> str:
+    if _contrast_ratio(hx, bg) >= min_ratio:
+        return hx
+    for step in range(1, 21):
+        cand = _mix_hex(hx, fg, step / 20.0)
+        if _contrast_ratio(cand, bg) >= min_ratio:
+            return cand
+    return fg
+
+
+def get_syntax_palette(
+    theme: str = "night",
+    palette: dict[str, str] | None = None,
+) -> dict[str, str]:
+    """Devuelve colores de sintaxis (LaTeX/Markdown) derivados del tema activo.
+
+    Garantiza contraste >= 4.5 para tokens principales y >= 3.6 para tokens
+    secundarios (comment/brace/strike) contra el fondo del tema.
+    """
+    key = str(theme or "night").strip().lower()
+    if key == "dark":
+        key = "night"
+    elif key == "light":
+        key = "day"
+
+    pal = dict(palette) if palette is not None else get_theme_palette(key)
+    bg = pal["bg"]
+    fg = pal["text"]
+    muted = pal["text_muted"]
+    accent_fg = pal.get("accent_fg", pal.get("accent", fg))
+    dark = _rel_lum(bg) < 0.35
+
+    if key == "night":
+        raw = {
+            "heading": accent_fg,
+            "keyword": "#E07A8A",
+            "command": "#E09AA6",
+            "bold": "#E6C48C",
+            "italic": "#C9B3D6",
+            "code": "#9FC9A2",
+            "math": "#E5B286",
+            "link": "#8FB4DC",
+            "comment": _mix_hex(muted, bg, 0.16),
+            "brace": _mix_hex(muted, fg, 0.08),
+        }
+    elif key == "day":
+        raw = {
+            "heading": accent_fg,
+            "keyword": "#570F1B",
+            "command": "#8F2638",
+            "bold": "#6E4715",
+            "italic": "#5D3B6E",
+            "code": "#1F5E3B",
+            "math": "#8A4414",
+            "link": "#1D4F7A",
+            "comment": _mix_hex(muted, bg, 0.06),
+            "brace": _mix_hex(muted, fg, 0.08),
+        }
+    elif key == "sepia":
+        raw = {
+            "heading": accent_fg,
+            "keyword": "#4E121B",
+            "command": "#872B36",
+            "bold": "#6B410F",
+            "italic": "#5B385C",
+            "code": "#265336",
+            "math": "#8C4115",
+            "link": "#224E69",
+            "comment": _mix_hex(muted, bg, 0.05),
+            "brace": _mix_hex(muted, fg, 0.10),
+        }
+    elif key == NEVERMORE_THEME:
+        raw = {
+            "heading": accent_fg,
+            "keyword": "#C792EA",
+            "command": "#E39CB0",
+            "bold": "#E2BE8A",
+            "italic": "#B8A9D6",
+            "code": "#8EC4A8",
+            "math": "#E5A77E",
+            "link": "#93B4E0",
+            "comment": _mix_hex(muted, bg, 0.16),
+            "brace": _mix_hex(muted, fg, 0.06),
+        }
+    else:
+        # Catppuccin (4 bases x 4 acentos) y cualquier tema futuro en THEMES.
+        import colorsys
+
+        h_head = _hex_hue(accent_fg)
+        def _tone(hue: float, lum: float, sat: float) -> str:
+            r, g, b = colorsys.hls_to_rgb(hue % 1.0, lum, sat)
+            return f"#{round(r * 255):02x}{round(g * 255):02x}{round(b * 255):02x}"
+
+        if dark:
+            # Tono pastel suave armonizado con el fondo de cada flavor oscuro
+            bg_l = colorsys.rgb_to_hls(*[c / 255.0 for c in _hex_to_rgb(bg)])[1]
+            syn_l = min(0.80, max(0.70, bg_l + 0.58))
+            syn_s = 0.62
+            math_h = 0.50 if _hue_dist(h_head, 0.07) < 0.09 else 0.07
+            italic_h = 0.87 if _hue_dist(h_head, 0.76) < 0.08 else 0.76
+            link_h = 0.59 if _hue_dist(h_head, 0.59) >= 0.07 else 0.52
+            raw = {
+                "heading": accent_fg,
+                "keyword": _shift_hex(accent_fg, dh=-0.07, dl=0.03),
+                "command": _mix_hex(_shift_hex(accent_fg, dh=0.08, dl=0.04), fg, 0.18),
+                "bold": _tone(0.11, syn_l + 0.02, syn_s),
+                "italic": _tone(italic_h, syn_l + 0.01, 0.52),
+                "code": _tone(0.34, syn_l - 0.01, 0.45),
+                "math": _tone(math_h, syn_l, syn_s),
+                "link": _tone(link_h, syn_l - 0.01, 0.60),
+                "comment": _mix_hex(muted, bg, 0.14),
+                "brace": _mix_hex(muted, fg, 0.12),
+            }
+        else:
+            # Tinta de alto contraste para Latte u otros temas claros
+            math_h = 0.50 if _hue_dist(h_head, 0.07) < 0.09 else 0.07
+            italic_h = 0.86 if _hue_dist(h_head, 0.76) < 0.08 else 0.76
+            link_h = 0.59 if _hue_dist(h_head, 0.59) >= 0.07 else 0.52
+            raw = {
+                "heading": accent_fg,
+                "keyword": _shift_hex(accent_fg, dh=-0.07, dl=-0.04),
+                "command": _mix_hex(_shift_hex(accent_fg, dh=0.08, dl=-0.03), fg, 0.15),
+                "bold": _tone(0.09, 0.30, 0.72),
+                "italic": _tone(italic_h, 0.38, 0.55),
+                "code": _tone(0.36, 0.27, 0.58),
+                "math": _tone(math_h, 0.33, 0.70),
+                "link": _tone(link_h, 0.34, 0.66),
+                "comment": _mix_hex(muted, bg, 0.04),
+                "brace": _mix_hex(muted, fg, 0.10),
+            }
+
+    out: dict[str, str] = {}
+    for k in ("heading", "keyword", "command", "bold", "italic", "code", "math", "link"):
+        out[k] = _ensure_contrast(raw[k], bg, fg, 4.5)
+    out["success"] = out["code"]
+    out["comment"] = _ensure_contrast(raw["comment"], bg, fg, 3.8)
+    out["brace"] = _ensure_contrast(raw["brace"], bg, fg, 3.6)
+    out["strike"] = out["comment"]
+    return out
+
+
 def is_dark_theme(theme: str) -> bool:
     """Devuelve True si el fondo del tema es oscuro (derivado de su luminancia)."""
     pal = THEMES.get(theme, THEMES["night"])

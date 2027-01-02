@@ -173,11 +173,13 @@ _DARK_SYNTAX: dict[str, str] = {
     "italic": "#C9B3D6",
     "code": "#9FC9A2",
     "success": "#9FC9A2",
-    "comment": "#7D7872",
-    "link": "#D06073",
+    "comment": "#8E8982",
+    "link": "#8FB4DC",
     "command": "#E09AA6",
     "math": "#E5B286",
-    "keyword": "#D06073",
+    "keyword": "#E07A8A",
+    "brace": "#ADA79E",
+    "strike": "#8E8982",
 }
 
 _LIGHT_SYNTAX: dict[str, str] = {
@@ -186,16 +188,24 @@ _LIGHT_SYNTAX: dict[str, str] = {
     "italic": "#5D3B6E",
     "code": "#1F5E3B",
     "success": "#1F5E3B",
-    "comment": "#6E6962",
-    "link": "#6E1423",
-    "command": "#84192B",
+    "comment": "#605B55",
+    "link": "#1D4F7A",
+    "command": "#8F2638",
     "math": "#8A4414",
     "keyword": "#570F1B",
+    "brace": "#514E49",
+    "strike": "#605B55",
 }
 
 
 def _arfex_theme_label(theme: str) -> str:
     return _ARFEX_THEME_NAMES.get(theme, theme.replace("_", " ").title())
+
+
+try:
+    from theme import get_syntax_palette as _get_arfex_syntax_palette
+except Exception:
+    _get_arfex_syntax_palette = None
 
 
 def _resolve_editor_theme(theme: bool | str) -> tuple[str, bool, dict[str, str]]:
@@ -215,20 +225,22 @@ def _resolve_editor_theme(theme: bool | str) -> tuple[str, bool, dict[str, str]]
         dark = _is_arfex_dark(name)
 
     pal = _get_arfex_palette(name)
-    syntax = dict(_DARK_SYNTAX if dark else _LIGHT_SYNTAX)
-    if name not in ("night", "day", "sepia"):
-        accent_fg = pal.get("accent_fg", pal.get("accent", syntax["heading"]))
-        syntax["heading"] = accent_fg
-        syntax["link"] = accent_fg
-        syntax["keyword"] = accent_fg
-        syntax["command"] = accent_fg
-        syntax["comment"] = pal.get("text_muted", syntax["comment"])
+    if _get_arfex_syntax_palette is not None:
+        syntax = _get_arfex_syntax_palette(name, pal)
+    else:
+        syntax = dict(_DARK_SYNTAX if dark else _LIGHT_SYNTAX)
+        if name not in ("night", "day"):
+            accent_fg = pal.get("accent_fg", pal.get("accent", syntax["heading"]))
+            syntax["heading"] = accent_fg
+            syntax["comment"] = pal.get("text_muted", syntax["comment"])
+            syntax["brace"] = pal.get("text_muted", syntax["brace"])
+            syntax["strike"] = syntax["comment"]
     return name, dark, _derive_editor_theme(pal, syntax)
 
 
 THEMES: dict[str, dict[str, str]] = {
-    "dark": _derive_editor_theme(_ARFEX_THEMES["night"], _DARK_SYNTAX),
-    "light": _derive_editor_theme(_ARFEX_THEMES["day"], _LIGHT_SYNTAX),
+    "dark": _resolve_editor_theme("night")[2],
+    "light": _resolve_editor_theme("day")[2],
 }
 
 # ---------------------------------------------------------------------------
@@ -1286,7 +1298,12 @@ def write_text_file(
 
 
 def _make_format(
-    color: str, *, bold: bool = False, italic: bool = False, bg: str | None = None
+    color: str,
+    *,
+    bold: bool = False,
+    italic: bool = False,
+    strike: bool = False,
+    bg: str | None = None,
 ) -> QTextCharFormat:
     fmt = QTextCharFormat()
     fmt.setForeground(QColor(color))
@@ -1294,6 +1311,8 @@ def _make_format(
         fmt.setFontWeight(QFont.Weight.Bold)
     if italic:
         fmt.setFontItalic(True)
+    if strike:
+        fmt.setFontStrikeOut(True)
     if bg:
         fmt.setBackground(QColor(bg))
     return fmt
@@ -1390,10 +1409,181 @@ def _toggle_comment_lines(lines: list[str], lang: str) -> list[str]:
 # Resaltado sintáctico ligero (Markdown y LaTeX)
 # ---------------------------------------------------------------------------
 
+_SYNTAX_SIG_KEYS: tuple[str, ...] = (
+    "bg",
+    "fg",
+    "accent",
+    "accent_bg",
+    "muted",
+    "current_line",
+    "heading",
+    "bold",
+    "italic",
+    "code",
+    "success",
+    "comment",
+    "link",
+    "command",
+    "math",
+    "keyword",
+    "brace",
+    "strike",
+)
+
+
+def _is_escaped(text: str, pos: int) -> bool:
+    bs = 0
+    k = pos - 1
+    while k >= 0 and text[k] == "\\":
+        bs += 1
+        k -= 1
+    return (bs % 2) == 1
+
+
+def _in_spans(pos: int, spans: list[tuple[int, int]]) -> int:
+    for start, end in spans:
+        if start <= pos < end:
+            return end
+    return -1
+
+
+def _scan_tex_verb_and_comment(text: str) -> tuple[list[tuple[int, int]], int]:
+    verb_spans: list[tuple[int, int]] = []
+    n = len(text)
+    i = 0
+    while i < n:
+        if text.startswith("\\verb", i) and not _is_escaped(text, i):
+            j = i + 5
+            if j < n and text[j] == "*":
+                j += 1
+            if j < n and not text[j].isalpha() and not text[j].isspace():
+                delim = text[j]
+                end = text.find(delim, j + 1)
+                if end >= 0:
+                    verb_spans.append((i, end + 1))
+                    i = end + 1
+                    continue
+        if text[i] == "%" and not _is_escaped(text, i):
+            return verb_spans, i
+        i += 1
+    return verb_spans, n
+
+
+def _scan_tex_display_math(
+    code_part: str,
+    prev_state: int,
+    verb_spans: list[tuple[int, int]],
+) -> tuple[list[tuple[int, int]], int]:
+    spans: list[tuple[int, int]] = []
+    state = prev_state if prev_state in (2, 3) else 0
+    cur_start = 0 if state else -1
+    m = len(code_part)
+    i = 0
+    while i < m:
+        skip_end = _in_spans(i, verb_spans)
+        if skip_end >= 0:
+            i = skip_end
+            continue
+        if state == 0:
+            if code_part.startswith("$$", i) and not _is_escaped(code_part, i):
+                state = 2
+                cur_start = i
+                i += 2
+                continue
+            if code_part.startswith("\\[", i) and not _is_escaped(code_part, i):
+                state = 3
+                cur_start = i
+                i += 2
+                continue
+        elif state == 2:
+            if code_part.startswith("$$", i) and not _is_escaped(code_part, i):
+                spans.append((cur_start, i + 2))
+                state = 0
+                cur_start = -1
+                i += 2
+                continue
+        elif state == 3:
+            if code_part.startswith("\\]", i) and not _is_escaped(code_part, i):
+                spans.append((cur_start, i + 2))
+                state = 0
+                cur_start = -1
+                i += 2
+                continue
+        i += 1
+    if state != 0 and cur_start >= 0:
+        spans.append((cur_start, m))
+    return spans, state
+
+
+def _scan_inline_dollar_math(
+    code_part: str,
+    skip_spans: list[tuple[int, int]],
+    *,
+    require_tight: bool,
+) -> list[tuple[int, int]]:
+    spans: list[tuple[int, int]] = []
+    m = len(code_part)
+    i = 0
+    while i < m:
+        skip_end = _in_spans(i, skip_spans)
+        if skip_end >= 0:
+            i = skip_end
+            continue
+        if code_part.startswith("$$", i) and not _is_escaped(code_part, i):
+            if require_tight:
+                j = i + 2
+                found = -1
+                while j < m - 1:
+                    if _in_spans(j, skip_spans) >= 0:
+                        break
+                    if code_part.startswith("$$", j) and not _is_escaped(code_part, j):
+                        found = j
+                        break
+                    j += 1
+                if found >= 0:
+                    spans.append((i, found + 2))
+                    i = found + 2
+                    continue
+            i += 2
+            continue
+        if code_part[i] == "$" and not _is_escaped(code_part, i):
+            if require_tight and (i + 1 >= m or code_part[i + 1].isspace()):
+                i += 1
+                continue
+            j = i + 1
+            found = -1
+            while j < m:
+                if _in_spans(j, skip_spans) >= 0:
+                    break
+                if code_part.startswith("$$", j) and not _is_escaped(code_part, j):
+                    j += 2
+                    continue
+                if code_part[j] == "$" and not _is_escaped(code_part, j):
+                    found = j
+                    break
+                j += 1
+            if found > i and (not require_tight or not code_part[found - 1].isspace()):
+                spans.append((i, found + 1))
+                i = found + 1
+                continue
+        i += 1
+    return spans
+
+
 class LightHighlighter(QSyntaxHighlighter):
-    """Resaltador ligero basado en regex para Markdown y LaTeX."""
+    """Resaltador basado en regex y estados de bloque para Markdown y LaTeX."""
+
+    _STATE_MD_FENCE_BT = 1
+    _STATE_TEX_DOLLAR_MATH = 2
+    _STATE_TEX_BRACKET_MATH = 3
+    _STATE_TEX_VERBATIM = 4
+    _STATE_MD_FENCE_TILDE = 5
 
     _MD_FENCE = re.compile(r"^\s*(```|~~~)")
+    _MD_INLINE_CODE = re.compile(r"`[^`\n]+`")
+    _TEX_VERB_BEGIN = re.compile(r"\\begin\s*\{(?:verbatim|lstlisting|minted)\*?\}")
+    _TEX_VERB_END = re.compile(r"\\end\s*\{(?:verbatim|lstlisting|minted)\*?\}")
+    _TEX_INLINE_PAREN = re.compile(r"\\\((?:\\.ert{}[^\\])*?\\\)")
 
     def __init__(
         self,
@@ -1409,8 +1599,11 @@ class LightHighlighter(QSyntaxHighlighter):
             theme if theme is not None else dark
         )
         self._palette_sig: tuple[str, ...] = ()
-        self._rules: list[tuple[re.Pattern[str], QTextCharFormat]] = []
+        self._rules: list[tuple[re.Pattern[str], QTextCharFormat, int]] = []
         self._code_fmt = QTextCharFormat()
+        self._math_fmt = QTextCharFormat()
+        self._comment_fmt = QTextCharFormat()
+        self._keyword_fmt = QTextCharFormat()
         self._rebuild_rules(p)
 
     def set_config(
@@ -1419,14 +1612,7 @@ class LightHighlighter(QSyntaxHighlighter):
         theme_name, is_dark, p = _resolve_editor_theme(
             theme if theme is not None else dark
         )
-        sig = (
-            p["bg"],
-            p["fg"],
-            p["accent"],
-            p["accent_bg"],
-            p["muted"],
-            p["current_line"],
-        )
+        sig = tuple(p[k] for k in _SYNTAX_SIG_KEYS)
         if lang != self._lang or theme_name != self._theme_name or sig != self._palette_sig:
             self._lang = lang
             self._theme_name = theme_name
@@ -1436,60 +1622,166 @@ class LightHighlighter(QSyntaxHighlighter):
 
     def _rebuild_rules(self, palette: dict[str, str] | None = None) -> None:
         p = palette if palette is not None else _resolve_editor_theme(self._theme_name)[2]
-        self._palette_sig = (
-            p["bg"],
-            p["fg"],
-            p["accent"],
-            p["accent_bg"],
-            p["muted"],
-            p["current_line"],
-        )
+        self._palette_sig = tuple(p[k] for k in _SYNTAX_SIG_KEYS)
         self._rules = []
         self._code_fmt = _make_format(p["code"], bg=p["current_line"])
+        self._math_fmt = _make_format(p["math"])
+        self._comment_fmt = _make_format(p["comment"], italic=True)
+        self._keyword_fmt = _make_format(p["keyword"], bold=True)
 
         if self._lang == "markdown":
             self._rules = [
-                (re.compile(r"^\s*(?:[-*+]|\d+\.)\s+"), _make_format(p["accent"], bold=True)),
-                (re.compile(r"^\s*>.*$"), _make_format(p["muted"], italic=True)),
-                (re.compile(r"!?\[[^\]]*\]\([^)]+\)"), _make_format(p["link"])),
-                (re.compile(r"\*\*[^*\n]+\*\*|__[^_\n]+__"), _make_format(p["bold"], bold=True)),
-                (re.compile(r"(?<!\*)\*(?!\s)[^*\n]+(?<!\s)\*(?!\*)"), _make_format(p["italic"], italic=True)),
-                (re.compile(r"^#{1,6}\s.*$"), _make_format(p["heading"], bold=True)),
-                (re.compile(r"`[^`\n]+`"), self._code_fmt),
-                (re.compile(r"<!--.*?-->"), _make_format(p["comment"], italic=True)),
+                (re.compile(r"^\s*(?:[-*_]\s*){3,}$"), _make_format(p["brace"]), 0),
+                (re.compile(r"^\s*>.*$"), _make_format(p["muted"], italic=True), 0),
+                (re.compile(r"^\s*(?:[-*+]|\d+\.)\s+"), self._keyword_fmt, 0),
+                (re.compile(r"^\s*[-*+]\s+(\[ \])"), _make_format(p["accent"], bold=True), 1),
+                (re.compile(r"^\s*[-*+]\s+(\[[xX]\])"), _make_format(p["code"], bold=True), 1),
+                (re.compile(r"^#{1,6}\s.*$"), _make_format(p["heading"], bold=True), 0),
+                (re.compile(r"!?\[[^\]]*\]\([^)]+\)"), _make_format(p["link"]), 0),
+                (re.compile(r"~~[^~\n]+~~"), _make_format(p["strike"], strike=True), 0),
+                (
+                    re.compile(r"\*\*(?!\s)[^*\n]+(?<!\s)\*\*|__(?!\s)[^_\n]+(?<!\s)__"),
+                    _make_format(p["bold"], bold=True),
+                    0,
+                ),
+                (
+                    re.compile(r"\*\*\*(?!\s)[^*\n]+(?<!\s)\*\*\*|___(?!\s)[^_\n]+(?<!\s)___"),
+                    _make_format(p["bold"], bold=True, italic=True),
+                    0,
+                ),
+                (
+                    re.compile(
+                        r"(?<!\*)\*(?!\s)[^*\n]+(?<!\s)\*(?!\*)"
+                        r"|(?<!\w)_(?!\s)[^_\n]+(?<!\s)_(?!\w)"
+                    ),
+                    _make_format(p["italic"], italic=True),
+                    0,
+                ),
             ]
+            self._md_comment_rx = re.compile(r"<!--.*?-->")
         elif self._lang == "latex":
             self._rules = [
-                (re.compile(r"\\[A-Za-z@]+\*?"), _make_format(p["command"])),
+                (re.compile(r"\\[A-Za-z@]+\*?"), _make_format(p["command"]), 0), (re.compile(r"[{}[\]]"), _make_format(p["brace"]), 0),
                 (
-                    re.compile(r"(?<!\\)\$(?!\$)[^$\n]+(?<!\\)\$|\\\([^\n]+\\\)|\\\[[^\n]+\\\]"),
-                    _make_format(p["math"]),
+                    re.compile(
+                        r"\\(?:part|chapter|section|subsection|subsubsection|paragraph|subparagraph)"
+                        r"\*?(?:\s*\[[^\]]*\])?(?:\s*\{[^}]*\})?"
+                    ),
+                    _make_format(p["heading"], bold=True),
+                    0,
                 ),
-                (re.compile(r"\\(?:begin|end)\s*\{[^}]+\}"), _make_format(p["keyword"], bold=True)),
-                (re.compile(r"(?<!\\)%.*$"), _make_format(p["comment"], italic=True)),
+                (
+                    re.compile(
+                        r"\\(?:cite[tp]?|citeauthor|citeyear|textcite|parencite|autocite"
+                        r"|ref|eqref|pageref|autoref|cref|Cref|label|url|href)"
+                        r"\*?(?:\s*\[[^\]]*\])?(?:\s*\{[^}]*\})?"
+                    ),
+                    _make_format(p["link"]),
+                    0,
+                ),
+                (re.compile(r"\\(?:begin|end)\s*\{[^}]+\}"), self._keyword_fmt, 0),
             ]
+
+    def _apply_span(self, text: str, start: int, end: int, fmt: QTextCharFormat) -> None:
+        if end > start:
+            u_start, u_len = utf16_span(text, start, end)
+            if u_len > 0:
+                self.setFormat(u_start, u_len, fmt)
+
+    def _apply_rules(self, text: str) -> None:
+        for pattern, fmt, group in self._rules:
+            for match in pattern.finditer(text):
+                self._apply_span(text, match.start(group), match.end(group), fmt)
 
     def highlightBlock(self, text: str) -> None:
         if self._lang == "plain":
             return
 
-        if self._lang == "markdown":
-            in_fence = self.previousBlockState() == 1
-            if self._MD_FENCE.match(text):
-                self.setFormat(0, utf16_len(text), self._code_fmt)
-                self.setCurrentBlockState(0 if in_fence else 1)
-                return
-            if in_fence:
-                self.setFormat(0, utf16_len(text), self._code_fmt)
-                self.setCurrentBlockState(1)
-                return
-            self.setCurrentBlockState(0)
+        prev = self.previousBlockState()
 
-        for pattern, fmt in self._rules:
-            for match in pattern.finditer(text):
-                start, length = utf16_span(text, match.start(), match.end())
-                if length > 0:
-                    self.setFormat(start, length, fmt)
+        if self._lang == "markdown":
+            in_bt = prev == self._STATE_MD_FENCE_BT
+            in_tilde = prev == self._STATE_MD_FENCE_TILDE
+            fence_m = self._MD_FENCE.match(text)
+            if fence_m:
+                delim = fence_m.group(1)
+                self.setFormat(0, utf16_len(text), self._code_fmt)
+                if in_bt:
+                    self.setCurrentBlockState(0 if delim == "```" else self._STATE_MD_FENCE_BT)
+                elif in_tilde:
+                    self.setCurrentBlockState(0 if delim == "~~~" else self._STATE_MD_FENCE_TILDE)
+                else:
+                    self.setCurrentBlockState(
+                        self._STATE_MD_FENCE_BT if delim == "```" else self._STATE_MD_FENCE_TILDE
+                    )
+                return
+            if in_bt or in_tilde:
+                self.setFormat(0, utf16_len(text), self._code_fmt)
+                self.setCurrentBlockState(prev)
+                return
+
+            self.setCurrentBlockState(0)
+            self._apply_rules(text)
+
+            code_spans = [m.span() for m in self._MD_INLINE_CODE.finditer(text)]
+            for s, e in _scan_inline_dollar_math(text, code_spans, require_tight=True):
+                self._apply_span(text, s, e, self._math_fmt)
+            for s, e in code_spans:
+                self._apply_span(text, s, e, self._code_fmt)
+            for match in self._md_comment_rx.finditer(text):
+                self._apply_span(text, match.start(), match.end(), self._comment_fmt)
+            return
+
+        if self._lang == "latex":
+            if prev == self._STATE_TEX_VERBATIM:
+                end_m = self._TEX_VERB_END.search(text)
+                if end_m:
+                    self._apply_span(text, 0, end_m.start(), self._code_fmt)
+                    self._apply_span(text, end_m.start(), end_m.end(), self._keyword_fmt)
+                    self.setCurrentBlockState(0)
+                else:
+                    self.setFormat(0, utf16_len(text), self._code_fmt)
+                    self.setCurrentBlockState(self._STATE_TEX_VERBATIM)
+                return
+
+            verb_spans, comment_start = _scan_tex_verb_and_comment(text)
+            code_part = text[:comment_start]
+
+            beg_m = self._TEX_VERB_BEGIN.search(code_part)
+            if beg_m and not _is_escaped(code_part, beg_m.start()):
+                end_m = self._TEX_VERB_END.search(code_part, beg_m.end())
+                self._apply_rules(code_part)
+                if end_m:
+                    self._apply_span(text, beg_m.end(), end_m.start(), self._code_fmt)
+                    self._apply_span(text, end_m.start(), end_m.end(), self._keyword_fmt)
+                    self.setCurrentBlockState(0)
+                else:
+                    self._apply_span(text, beg_m.end(), comment_start, self._code_fmt)
+                    self.setCurrentBlockState(self._STATE_TEX_VERBATIM)
+                if comment_start < len(text):
+                    self._apply_span(text, comment_start, len(text), self._comment_fmt)
+                return
+
+            self._apply_rules(code_part)
+            for s, e in verb_spans:
+                self._apply_span(text, s, e, self._code_fmt)
+
+            display_spans, next_state = _scan_tex_display_math(code_part, prev, verb_spans)
+            skip_spans = sorted(verb_spans + display_spans)
+            for s, e in _scan_inline_dollar_math(code_part, skip_spans, require_tight=False):
+                self._apply_span(text, s, e, self._math_fmt)
+            for m in self._TEX_INLINE_PAREN.finditer(code_part):
+                if (
+                    not _is_escaped(code_part, m.start())
+                    and _in_spans(m.start(), skip_spans) < 0
+                ):
+                    self._apply_span(text, m.start(), m.end(), self._math_fmt)
+            for s, e in display_spans:
+                self._apply_span(text, s, e, self._math_fmt)
+
+            if comment_start < len(text):
+                self._apply_span(text, comment_start, len(text), self._comment_fmt)
+            self.setCurrentBlockState(next_state)
 
 
 # ---------------------------------------------------------------------------

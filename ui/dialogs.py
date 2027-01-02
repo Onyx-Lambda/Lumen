@@ -131,10 +131,26 @@ class NoteDialog(QDialog):
 
 
 class _TexSourceHighlighter(QSyntaxHighlighter):
-    """Resaltado ligero de sintaxis LaTeX compatible con temas Noche y Día."""
+    """Resaltado ligero de sintaxis LaTeX sincronizado con el tema activo."""
 
-    def __init__(self, doc, day_mode: bool = False):
+    def __init__(
+        self,
+        doc,
+        day_mode: bool | None = None,
+        *,
+        theme: str | None = None,
+    ):
         super().__init__(doc)
+        from theme import get_syntax_palette
+
+        if theme is not None:
+            theme_name = str(theme).strip().lower() or "night"
+        elif day_mode is not None:
+            theme_name = "day" if day_mode else "night"
+        else:
+            theme_name = "night"
+
+        syn = get_syntax_palette(theme_name)
         self._rules: list[tuple[re.Pattern, QTextCharFormat, str | None]] = []
 
         def fmt(hex_color: str, bold: bool = False, italic: bool = False) -> QTextCharFormat:
@@ -146,23 +162,30 @@ class _TexSourceHighlighter(QSyntaxHighlighter):
                 f.setFontItalic(True)
             return f
 
-        if day_mode:
-            pal = THEMES["day"]
-            c_cmd, c_com, c_math, c_brace = pal["accent_fg"], pal["text_muted"], "#9A5B13", "#1E6073"
-        else:
-            pal = THEMES["night"]
-            c_cmd, c_com, c_math, c_brace = "#E08E9C", pal["text_muted"], "#E5C07B", "#7FB5B5"
-
-        self._rules.append((re.compile(r"\\[a-zA-Z@]+\*?"), fmt(c_cmd, bold=True), None))
-        # Matemáticas respetando \$ y \\$ antes del delimitador
+        self._rules.append((re.compile(r"\\[a-zA-Z@]+\*?"), fmt(syn["command"]), None))
+        self._rules.append((re.compile(r"[{}[\]]"), fmt(syn["brace"]), None))
+        self._rules.append((
+            re.compile(
+                r"\\(?:part|chapter|section|subsection|subsubsection|paragraph)"
+                r"\*?(?:\s*\[[^\]]*\])?(?:\s*\{[^}]*\})?"
+            ),
+            fmt(syn["heading"], bold=True),
+            None,
+        ))
+        self._rules.append((
+            re.compile(
+                r"\\(?:cite[tp]?|ref|eqref|label|url|href)\*?(?:\s*\[[^\]]*\])?(?:\s*\{[^}]*\})?"
+            ),
+            fmt(syn["link"]),
+            None,
+        ))
+        self._rules.append((re.compile(r"\\(?:begin|end)\s*\{[^}]+\}"), fmt(syn["keyword"], bold=True), None))
         self._rules.append((
             re.compile(r"\$\$(?:\\.|[^$\\])*\$\$|(?<!\\)(?:\\\\)*\$(?:\\.|[^$\\])+\$"),
-            fmt(c_math),
+            fmt(syn["math"]),
             "dollar",
         ))
-        self._rules.append((re.compile(r"[{}]"), fmt(c_brace), None))
-        # Comentarios % al final de línea (respetando \% y \\% correctamente)
-        self._rules.append((re.compile(r"(?<!\\)(?:\\\\)*%.*$"), fmt(c_com, italic=True), "comment"))
+        self._rules.append((re.compile(r"(?<!\\)(?:\\\\)*%.*$"), fmt(syn["comment"], italic=True), "comment"))
 
     def highlightBlock(self, text: str):
         for rx, tf, marker in self._rules:
@@ -435,7 +458,7 @@ class BookDetailDialog(QDialog):
             if app_theme is None:
                 app_theme = getattr(getattr(parent, "library", None), "_theme", "night")
             self._highlighter = _TexSourceHighlighter(
-                self.source_view.document(), day_mode=(not _is_dark_theme(app_theme))
+                self.source_view.document(), theme=app_theme
             )
 
             code_lay.addLayout(code_hdr)
