@@ -244,7 +244,10 @@ ArfeX/
 │   ├── manual_de_uso_de_arfex.md # Manual detallado de usuario
 │   └── VERSIONING.md             # Convención de versionado (SemVer 2.0.0)
 ├── packaging/
-│   └── arfex.desktop             # Lanzador de escritorio para Linux
+│   ├── ArfeX.spec                # Especificación única de PyInstaller (Linux y Windows)
+│   ├── arfex.desktop             # Lanzador de escritorio para Linux
+│   ├── arfex.ico                 # Ícono multisize nativo para Windows
+│   └── install_linux.sh          # Registro local de .desktop e ícono en Linux
 ├── src/
 │   ├── annotations.py            # Gestión de anotaciones
 │   ├── arfex_core.py             # Lógica pura (DOI, BibTeX, fórmulas, utilidades)
