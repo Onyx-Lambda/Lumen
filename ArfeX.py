@@ -14,6 +14,10 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+_SRC_DIR = Path(__file__).resolve().parent / "src"
+if _SRC_DIR.is_dir() and str(_SRC_DIR) not in sys.path:
+    sys.path.insert(0, str(_SRC_DIR))
+
 def load_bundled_fonts():
     """Registra las fuentes de ./fonts. Debe llamarse DESPUÉS de crear la QApplication:
     usar QFontDatabase antes provoca un cierre brusco (segfault) en Qt 6 recientes."""

@@ -21,7 +21,7 @@ def _sha256_bytes(data: bytes) -> str:
 
 def _load_workers_export_symbols():
     """Extrae _ExportCancelled y export_library_bg de workers.py sin importar Qt/PyMuPDF."""
-    workers_path = Path(__file__).resolve().parent.parent / "workers.py"
+    workers_path = Path(__file__).resolve().parent.parent / "src" / "workers.py"
     source = workers_path.read_text(encoding="utf-8")
     tree = ast.parse(source, filename=str(workers_path))
     wanted_names = {"_ExportCancelled", "export_library_bg"}

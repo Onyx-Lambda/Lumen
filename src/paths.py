@@ -11,7 +11,8 @@ def _resolve_base_dir() -> Path:
     meipass = getattr(sys, "_MEIPASS", None)
     if meipass:
         return Path(meipass)
-    return Path(__file__).resolve().parent
+    here = Path(__file__).resolve().parent
+    return here if (here / "assets").is_dir() else here.parent
 
 
 BASE_DIR = _resolve_base_dir()

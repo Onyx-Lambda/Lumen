@@ -255,7 +255,7 @@ def _load_arfex_fonts() -> None:
     if _FONTS_LOADED:
         return
     _FONTS_LOADED = True
-    root = Path(__file__).resolve().parent.parent
+    root = Path(__file__).resolve().parents[2]
     for folder in (root / "assets" / "fonts", root / "fonts"):
         if not folder.is_dir():
             continue
