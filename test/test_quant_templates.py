@@ -6,8 +6,9 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
+SRC_DIR = ROOT / "src"
+if str(SRC_DIR) not in sys.path:
+    sys.path.insert(0, str(SRC_DIR))
 
 import quant_r
 
@@ -28,7 +29,7 @@ def _extract_dict_literal(py_path: Path, var_name: str) -> dict[str, str]:
 
 
 def test_python_economics_templates_parse_and_cover_catalog():
-    templates = _extract_dict_literal(ROOT / "ui" / "quant_ide.py", "ECONOMICS_TEMPLATES")
+    templates = _extract_dict_literal(SRC_DIR / "ui" / "quant_ide.py", "ECONOMICS_TEMPLATES")
     expected = {
         "Cobb-Douglas (Lagrangiano)",
         "Oferta y demanda (gráfica)",
@@ -58,7 +59,7 @@ def test_r_economics_templates_cover_catalog():
 
 
 def test_quant_modules_define_expected_helpers_and_parse():
-    quant_ide_path = ROOT / "ui" / "quant_ide.py"
+    quant_ide_path = SRC_DIR / "ui" / "quant_ide.py"
     source = quant_ide_path.read_text(encoding="utf-8")
     tree = ast.parse(source, filename=str(quant_ide_path))
 
@@ -75,10 +76,10 @@ def test_quant_modules_define_expected_helpers_and_parse():
     assert {"arfex_latex", "arfex_plot"}.issubset(found_defs)
 
     for rel in ("ui/tikz_panel.py", "ui/r_macros_panel.py"):
-        path = ROOT / rel
+        path = SRC_DIR / rel
         ast.parse(path.read_text(encoding="utf-8"), filename=rel)
 def _load_data_path_helpers() -> dict[str, object]:
-    src = (ROOT / "ui" / "quant_ide.py").read_text(encoding="utf-8")
+    src = (SRC_DIR / "ui" / "quant_ide.py").read_text(encoding="utf-8")
     start = src.index("# BEGIN_DATA_PATH_HELPERS")
     end = src.index("# END_DATA_PATH_HELPERS")
     ns: dict[str, object] = {}
@@ -173,7 +174,7 @@ def test_new_econometrics_templates_python_execute():
     pytest.importorskip("matplotlib")
 
     os.environ.setdefault("MPLBACKEND", "Agg")
-    templates = _extract_dict_literal(ROOT / "ui" / "quant_ide.py", "ECONOMICS_TEMPLATES")
+    templates = _extract_dict_literal(SRC_DIR / "ui" / "quant_ide.py", "ECONOMICS_TEMPLATES")
     targets = (
         ("Variables instrumentales (IV / 2SLS)", "beta_iv", 1, 0.10, 0.08),
         ("Datos de panel (efectos fijos y errores agrupados)", "res_tw", "beta", 0.50, 0.12),

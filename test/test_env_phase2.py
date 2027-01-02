@@ -11,8 +11,9 @@ from pathlib import Path
 from unittest import mock
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-if str(REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(REPO_ROOT))
+SRC_DIR = REPO_ROOT / "src"
+if str(SRC_DIR) not in sys.path:
+    sys.path.insert(0, str(SRC_DIR))
 
 import env_manager as em  # noqa: E402
 
@@ -231,7 +232,7 @@ class TestQuantIdeScriptWorkerIntegration(unittest.TestCase):
         import subprocess
         import time
 
-        src = (REPO_ROOT / "ui" / "quant_ide.py").read_text(encoding="utf-8")
+        src = (SRC_DIR / "ui" / "quant_ide.py").read_text(encoding="utf-8")
         tree = ast.parse(src)
         wanted = []
         for node in tree.body:

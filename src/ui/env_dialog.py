@@ -205,7 +205,7 @@ def plan_for_capability(
     if capability == "quant_python":
         has_uv = bool(report.tools.get("uv")) if report is not None else False
         req_path = Path(requirements_path) if requirements_path is not None else (
-            Path(__file__).resolve().parent.parent / "requirements-quant.txt"
+            Path(__file__).resolve().parents[2] / "requirements-quant.txt"
         )
         return env_manager.build_quant_python_plan(
             sys_platform=plat,

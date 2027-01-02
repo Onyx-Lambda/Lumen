@@ -19,7 +19,7 @@ from index_worker import (
 
 class TestIndexWorker(unittest.TestCase):
     def test_no_pyside6_imported_by_index_worker(self) -> None:
-        repo_root = str(Path(__file__).resolve().parent.parent)
+        repo_root = str(Path(__file__).resolve().parent.parent / "src")
         probe = (
             "import sys; sys.path.insert(0, sys.argv[1]); "
             "import index_worker; "

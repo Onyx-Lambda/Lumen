@@ -7,8 +7,9 @@ import unittest
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-if str(REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(REPO_ROOT))
+SRC_DIR = REPO_ROOT / "src"
+if str(SRC_DIR) not in sys.path:
+    sys.path.insert(0, str(SRC_DIR))
 
 import env_manager as em  # noqa: E402
 from ui import env_dialog as ed  # noqa: E402
@@ -29,7 +30,7 @@ class TestEnvDialogMetadataAndColors(unittest.TestCase):
                 self.assertTrue(col.startswith("#"))
                 self.assertNotIn(col.upper(), ("#FFFFFF", "#000000"))
 
-        src = (REPO_ROOT / "ui" / "env_dialog.py").read_text(encoding="utf-8")
+        src = (SRC_DIR / "ui" / "env_dialog.py").read_text(encoding="utf-8")
         self.assertNotIn("#FFFFFF", src.upper())
         self.assertNotIn("#000000", src.upper())
 
@@ -104,7 +105,7 @@ class TestEnvDialogHelpers(unittest.TestCase):
 
 class TestPhase3PatchesPresent(unittest.TestCase):
     def test_hooks_present_in_main_window_and_entry(self) -> None:
-        mw = (REPO_ROOT / "ui" / "main_window.py").read_text(encoding="utf-8")
+        mw = (SRC_DIR / "ui" / "main_window.py").read_text(encoding="utf-8")
         self.assertIn("Entorno y motores…", mw)
         self.assertIn("Asistente inicial…", mw)
         self.assertIn("reset_latex_engine_cache", mw)

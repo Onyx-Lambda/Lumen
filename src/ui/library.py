@@ -1679,7 +1679,7 @@ class Library(QWidget):
         raw_doc = str(data.get("doc_path") or "").strip()
         doc_file = None
         if raw_doc:
-            cand = _Path(__file__).resolve().parent.parent / raw_doc
+            cand = _Path(__file__).resolve().parents[2] / raw_doc
             if cand.is_file():
                 doc_file = cand
 

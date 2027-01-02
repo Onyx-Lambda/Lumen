@@ -93,6 +93,7 @@ jobs:
             --name ArfeX \
             --add-data "assets:assets" \
             --add-data "fonts:fonts" \
+            --paths src \
             --hidden-import PySide6.QtSvg \
             --hidden-import ui.quant_ide \
             --hidden-import PySide6.QtSvgWidgets \
@@ -184,6 +185,7 @@ jobs:
             "--name", "ArfeX",
             "--add-data", "assets;assets",
             "--add-data", "fonts;fonts",
+            "--paths", "src",
             "--hidden-import", "PySide6.QtSvg",
             "--hidden-import", "ui.quant_ide",
             "--hidden-import", "PySide6.QtSvgWidgets",
