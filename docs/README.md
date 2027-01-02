@@ -2,12 +2,12 @@
 
 **Menos pestañas abiertas, más foco.**
 
-Estudio personal de escritorio para Linux y Windows: biblioteca local, lector con notas y fórmulas, proyectos LaTeX/BibTeX, IDE cuantitativo en Python y macros TikZ para economía.
+Estudio personal de escritorio para Linux y Windows: biblioteca local, lector con notas y fórmulas, proyectos LaTeX/BibTeX, IDE cuantitativo en Python y R, macros TikZ para economía y paquetes portables .arfexpkg.
 
 - **Sitio web:** <https://onyx-lambda.github.io/ArfeX/>
 - **Última versión:** [v0.2.10 en GitHub Releases](https://github.com/Onyx-Lambda/ArfeX/releases/latest) (Linux `.tar.gz` y Windows `.zip`, con su archivo `.sha256`)
 - **Contacto:** [onyxlambda@proton.me](mailto:onyxlambda@proton.me)
-- **Licencia:** [GNU AGPL-3.0](LICENSE) · Copyright © 2026 Onyx Lambda
+- **Licencia:** [GNU AGPL-3.0](../LICENSE) · Copyright © 2026 Onyx Lambda
 
 <p align="center">
   <img src="ss/main_page.png" alt="Ventana principal de ArfeX con la biblioteca de documentos" width="900">
@@ -17,7 +17,7 @@ Estudio personal de escritorio para Linux y Windows: biblioteca local, lector co
 
 ## Qué es
 
-ArfeX es una aplicación de escritorio de código abierto (Python, PySide6, PyMuPDF, SymPy y Matplotlib) para **leer, organizar y estudiar libros y documentos académicos en tu propio equipo**. Todo permanece en local: sin cuentas, sin nube obligatoria, sin anuncios y sin funciones bloqueadas. Funciona en **Linux y Windows**; los binarios se compilan automáticamente con GitHub Actions.
+ArfeX es una aplicación de escritorio de código abierto (Python, PySide6, PyMuPDF, SymPy, Matplotlib y soporte opcional para R/Rscript) para **leer, organizar y estudiar libros y documentos académicos en tu propio equipo**. Todo permanece en local: sin cuentas, sin nube obligatoria, sin anuncios y sin funciones bloqueadas. Funciona en **Linux y Windows**; los binarios se compilan automáticamente con GitHub Actions.
 
 ## Galería
 
@@ -63,13 +63,13 @@ ArfeX es una aplicación de escritorio de código abierto (Python, PySide6, PyMu
 - Modo de estudio/repaso de anotaciones.
 
 **Escritura y tesis**
-- Editor LaTeX/Markdown integrado con vista previa PDF/MD, proyectos BibTeX/Biber y diagnósticos clicables de errores/avisos en español (`-file-line-error` en `TexLogPanel`).
+- Editor LaTeX/Markdown integrado con vista previa PDF/MD, resaltado de sintaxis derivado del tema activo, conversión de texto/PDF a `.tex`, proyectos BibTeX/Biber y diagnósticos clicables de errores/avisos en español (`-file-line-error` en `TexLogPanel`).
 - Selector de motor: `auto`, `pdflatex`, `xelatex`, `lualatex`, `latexmk` y `tectonic`.
 - Modo presentación (pantalla completa, láser, lápiz, resaltador y cronómetro).
 
 **Cómputo cuantitativo**
-- **IDE cuantitativo en Python** con SymPy y Matplotlib.
-- **11 macros TikZ / PGFPlots para economía**: 2D, 3D y **Caja de Edgeworth + FPP**, con vista previa en Matplotlib y código TikZ autocontenido alineado con la paleta oficial de ArfeX.
+- **IDE cuantitativo en Python y R (`Rscript`)** con SymPy, Matplotlib, carga de datos **CSV/TSV**, **10 plantillas R** y plantillas Python (OLS, IV/2SLS, Panel FE, DiD, IS-LM, ARIMA y lagrangianos), además del panel de **Macros R** (OLS, GLM, RLM, descriptivos, correlaciones y gráficas).
+- **16 macros TikZ / PGFPlots para economía**: 2D, 3D, **Caja de Edgeworth + FPP**, **Leontief**, **cuasilineal**, **Cournot/Stackelberg**, **curva de Phillips** y **Slutsky/Hicks**, con vista previa en Matplotlib y código TikZ autocontenido alineado con la paleta oficial de ArfeX.
 
 ---
 
@@ -116,11 +116,13 @@ La ventana incluye casillas de selección, avisos de red y UAC, barra de progres
 
 ### Dependencias opcionales
 
-La lectura, la biblioteca, las anotaciones y la presentación funcionan sin nada más. Para compilar `.tex` necesitas una distribución LaTeX (TeX Live o TinyTeX) y para OCR, Tesseract.
+La lectura, la biblioteca, las anotaciones y la presentación funcionan sin nada más. Para compilar `.tex` necesitas una distribución LaTeX (TeX Live o TinyTeX), para OCR necesitas Tesseract, y para el IDE cuantitativo puedes instalar `requirements-quant.txt` (`sympy`, `matplotlib`, `statsmodels`, etc.) y opcionalmente `R` (`Rscript`).
 
 ---
 
 ## Para desarrolladores: ejecutar desde el código fuente
+
+Requiere **Python 3.11+** (`>=3.11,<3.16`).
 
 ```bash
 git clone https://github.com/Onyx-Lambda/ArfeX.git
@@ -142,24 +144,29 @@ pip install -r requirements.txt
 Arranque:
 
 ```bash
-python3 <archivo_principal>.py   # sustituye por el punto de entrada de la aplicación
+python3 ArfeX.py
 ```
 
 **Dependencias opcionales** (Debian/Ubuntu):
 
 ```bash
 sudo apt install tesseract-ocr tesseract-ocr-spa texlive-latex-recommended
+# Opcional para el IDE cuantitativo:
+pip install -r requirements-quant.txt
+# Opcional para el motor R:
+sudo apt install r-base
 ```
 
 **Pruebas**
 
 ```bash
-python3 -m unittest discover -s test          # 97 pruebas
-python3 -m pytest -q test/test_econ_tikz.py   # 16 pruebas (macros TikZ)
+python3 -m pytest                              # Suite completa (incluye pruebas Qt si está PySide6)
+python3 -m unittest discover -s test           # Pruebas puras con unittest
+python3 -m pytest -q test/test_econ_tikz.py    # Macros TikZ/pgfplots
 ```
 
 **Integración continua** (GitHub Actions)
-- `ci.yml`: pruebas puras en `main`, `feat/**` y pull requests.
+- `ci.yml`: pruebas puras y pruebas Qt separadas en `main`, `feat/**` y pull requests.
 - `release.yml`: ejecuta las pruebas y compila/empaqueta los binarios de Linux y Windows al subir un tag `v*` (o con `workflow_dispatch`).
 
 ---
@@ -168,15 +175,14 @@ python3 -m pytest -q test/test_econ_tikz.py   # 16 pruebas (macros TikZ)
 
 - **Reportar un fallo o proponer una mejora:** abre un [Issue](https://github.com/Onyx-Lambda/ArfeX/issues) indicando tu sistema (Linux o Windows), la versión y cómo reproducirlo.
 - **Enviar un Pull Request:** crea una rama descriptiva (`feat/mi-mejora`, `fix/visor-pdf`), ejecuta las pruebas y explica qué resuelve y cómo probarlo.
-- **Versiones y cambios:** el proyecto sigue [SemVer 2.0.0](VERSIONING.md) y registra los cambios en [`CHANGELOG.md`](CHANGELOG.md) (formato *Keep a Changelog*).
-- **Importante:** no modifiques las direcciones de donación de la web en un PR sin avisar; se revisan manualmente.
+- **Versiones y cambios:** el proyecto sigue [SemVer 2.0.0](../VERSIONING.md) y registra los cambios en [`CHANGELOG.md`](../CHANGELOG.md) (formato *Keep a Changelog*).
 - **Contacto:** [onyxlambda@proton.me](mailto:onyxlambda@proton.me)
 
 ---
 
 ## Licencia y terceros
 
-ArfeX se distribuye bajo la **[GNU Affero General Public License v3.0](LICENSE)** (AGPL-3.0), elegida por compatibilidad con **PyMuPDF** (doble licencia AGPL-3.0 / comercial). Si distribuyes binarios, debes poner a disposición de sus destinatarios el código fuente correspondiente.
+ArfeX se distribuye bajo la **[GNU Affero General Public License v3.0](../LICENSE)** (AGPL-3.0), elegida por compatibilidad con **PyMuPDF** (doble licencia AGPL-3.0 / comercial). Si distribuyes binarios, debes poner a disposición de sus destinatarios el código fuente correspondiente.
 
 - **PyMuPDF:** AGPL-3.0 o licencia comercial.
 - **PySide6:** LGPLv3, enlazado dinámicamente.

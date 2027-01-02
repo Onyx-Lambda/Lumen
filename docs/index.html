@@ -6,7 +6,7 @@
   <title>ArfeX — Menos pestañas abiertas, más foco.</title>
   <!-- Google Search Console: pega aquí la etiqueta de verificación (debe quedar dentro de los primeros 2 MB del archivo):
        <meta name="google-site-verification" content="TU_CODIGO" /> -->
-  <meta name="description" content="Estudio personal de escritorio para Linux y Windows: biblioteca local, lector con notas y fórmulas, proyectos LaTeX/BibTeX, IDE cuantitativo en Python y R, macros TikZ para economía y paquetes portables .arfexpkg." />
+  <meta name="description" content="Estudio local para Linux y Windows: biblioteca SQLite, lector con fórmulas, LaTeX/BibTeX, IDE en Python y R, macros TikZ y paquetes .arfexpkg." />
 
   <!-- ═══ Vista previa social (Open Graph + Twitter) ═══
        Las URLs deben ser absolutas (https://…): WhatsApp, LinkedIn y X no resuelven rutas relativas.
@@ -19,7 +19,7 @@
   <meta property="og:locale" content="es_MX" />
   <meta property="og:url" content="https://onyx-lambda.github.io/ArfeX/" />
   <meta property="og:title" content="ArfeX — Menos pestañas abiertas, más foco." />
-  <meta property="og:description" content="Estudio personal de escritorio para Linux y Windows: biblioteca local, lector con notas y fórmulas, proyectos LaTeX/BibTeX, IDE cuantitativo en Python y R, macros TikZ para economía y paquetes portables .arfexpkg." />
+  <meta property="og:description" content="Estudio local para Linux y Windows: biblioteca SQLite, lector con fórmulas, LaTeX/BibTeX, IDE en Python y R, macros TikZ y paquetes .arfexpkg." />
   <meta property="og:image" content="https://onyx-lambda.github.io/ArfeX/og-arfex.png" />
   <meta property="og:image:type" content="image/png" />
   <meta property="og:image:width" content="1200" />
@@ -27,7 +27,7 @@
   <meta property="og:image:alt" content="Ventana principal de ArfeX, estudio personal de escritorio para Linux y Windows." />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="ArfeX — Menos pestañas abiertas, más foco." />
-  <meta name="twitter:description" content="Estudio personal de escritorio para Linux y Windows: biblioteca local, lector con notas y fórmulas, proyectos LaTeX/BibTeX, IDE cuantitativo en Python y R, macros TikZ para economía y paquetes portables .arfexpkg." />
+  <meta name="twitter:description" content="Estudio local para Linux y Windows: biblioteca SQLite, lector con fórmulas, LaTeX/BibTeX, IDE en Python y R, macros TikZ y paquetes .arfexpkg." />
   <meta name="twitter:image" content="https://onyx-lambda.github.io/ArfeX/og-arfex.png" />
   <meta name="twitter:image:alt" content="Ventana principal de ArfeX, estudio personal de escritorio para Linux y Windows." />
   <meta name="theme-color" content="#111214" />
@@ -40,7 +40,7 @@
     "operatingSystem": ["Linux", "Windows"],
     "softwareVersion": "0.2.10",
     "inLanguage": "es",
-    "description": "Estudio personal de escritorio para Linux y Windows: biblioteca local, lector con notas y fórmulas, proyectos LaTeX/BibTeX, IDE cuantitativo en Python y R, macros TikZ para economía y paquetes portables .arfexpkg.",
+    "description": "Estudio local para Linux y Windows: biblioteca SQLite, lector con fórmulas, LaTeX/BibTeX, IDE en Python y R, macros TikZ y paquetes .arfexpkg.",
     "url": "https://onyx-lambda.github.io/ArfeX/",
     "image": "https://onyx-lambda.github.io/ArfeX/og-arfex.png",
     "license": "https://www.gnu.org/licenses/agpl-3.0.html",
@@ -3588,10 +3588,10 @@ Sin errores ni advertencias críticas.</pre>
                   <div>
                     <h3 class="module-intro-title">Quant IDE: cómputo simbólico y estática comparativa con exportación a LaTeX</h3>
                     <p class="module-intro-desc">
-                      Ajusta los parámetros de un modelo Cobb-Douglas, inspecciona derivadas y lagrangianos simbólicos (SymPy/Matplotlib) y copia la expresión en LaTeX.
+                      Ajusta los parámetros de un modelo Cobb-Douglas y copia la expresión en LaTeX (simulador en el navegador; la app incluye Python/SymPy/Matplotlib y R/Rscript con carga CSV/TSV).
                     </p>
                   </div>
-                  <span class="badge-mono">Python · SymPy · NumPy · Matplotlib</span>
+                  <span class="badge-mono">Python · SymPy · Matplotlib · R</span>
                 </div>
 
                 <div class="quant-grid">
@@ -4841,7 +4841,7 @@ Sin errores ni advertencias críticas.</pre>
                     <strong style="color:var(--text);">Opcionales:</strong> <code class="mono">TeX Live</code> o <code class="mono">TinyTeX</code> (compilar .tex), <code class="mono">matplotlib</code> / <code class="mono">sympy</code> y <code class="mono">R</code> / <code class="mono">Rscript</code> (IDE cuantitativo), y <code class="mono">tesseract-ocr</code> (OCR de PDFs escaneados).
                   </p>
                   <p class="cap-body" style="font-size:0.8rem;">
-                    <strong style="color:var(--text);">Nota de versión:</strong> el soporte de R, las plantillas IV/2SLS, Panel FE y DiD, la carga CSV/TSV, las 5 macros TikZ nuevas y el resaltado derivado del tema ya están en <code class="mono">main</code> (disponibles desde código fuente y en el siguiente lanzamiento tras <code class="mono">v0.2.10</code>).
+                    <strong style="color:var(--text);">Nota de versión:</strong> el soporte de R, las plantillas IV/2SLS, Panel FE y DiD, la carga CSV/TSV, las 3 macros TikZ nuevas (Cournot/Stackelberg, Phillips y Slutsky/Hicks) y el resaltado derivado del tema ya están en <code class="mono">main</code> (disponibles desde código fuente y en el siguiente lanzamiento tras <code class="mono">v0.2.10</code>).
                   </p>
                 </div>
 
@@ -5014,7 +5014,7 @@ pip install -r requirements.txt</pre>
           </div>
           <h1 class="hero-title" style="font-size:clamp(2rem,1.4rem + 2.4vw,3.15rem);">Por qué existe ArfeX</h1>
           <p class="hero-lede" style="max-width:68ch;">
-            Leer un libro técnico, subrayar un argumento, organizar citas BibTeX, probar un cálculo en Python y redactar
+            Leer un libro técnico, subrayar un argumento, organizar citas BibTeX, probar un cálculo en Python o R y redactar
             en LaTeX forman parte del mismo pensamiento. Sin embargo, casi siempre terminan repartidos en cinco programas
             distintos y decenas de pestañas abiertas.
           </p>

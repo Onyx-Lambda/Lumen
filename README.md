@@ -2,9 +2,9 @@
 
 **Menos pestañas abiertas, más foco.**
 
-ArfeX es una aplicación de escritorio para **Linux y Windows** pensada como un estudio personal de lectura, escritura académica y cómputo cuantitativo. Reúne en una sola ventana tu biblioteca local, lectura atenta con notas y fórmulas, gestión de proyectos de tesis y artículos (**Thesis Studio**) con citas BibTeX/Biber, edición de archivos LaTeX y Markdown con vista previa lado a lado, conversión de texto/PDF a borrador LaTeX, un IDE cuantitativo en Python con exportación directa de figuras y tablas, OCR para PDFs escaneados, diccionario sin conexión, un modo de presentación y un panel visual de macros TikZ/pgfplots para economía (incluyendo Caja de Edgeworth, FPP y paletas editables).
+ArfeX es una aplicación de escritorio para **Linux y Windows** pensada como un estudio personal de lectura, escritura académica y cómputo cuantitativo. Reúne en una sola ventana tu biblioteca local, lectura atenta con notas y fórmulas, gestión de proyectos de tesis y artículos (**Thesis Studio**) con citas BibTeX/Biber, edición de archivos LaTeX y Markdown con vista previa lado a lado, conversión de texto/PDF a borrador LaTeX, un IDE cuantitativo en Python y R con carga CSV/TSV, plantillas econométricas y exportación directa de figuras y tablas, OCR para PDFs escaneados, diccionario sin conexión, un modo de presentación y un panel visual de 16 macros TikZ/pgfplots para economía (incluyendo Caja de Edgeworth, FPP, Leontief, cuasilineal, Cournot/Stackelberg, curva de Phillips, Slutsky/Hicks y paletas editables).
 
-![Versión: v0.2.9](https://img.shields.io/badge/versi%C3%B3n-v0.2.9-6E1423)
+![Versión: v0.2.10](https://img.shields.io/badge/versi%C3%B3n-v0.2.10-6E1423)
 ![Plataformas: Linux | Windows](https://img.shields.io/badge/plataformas-Linux%20%7C%20Windows-181A1D)
 ![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-2E3238)
 ![UI: PySide6](https://img.shields.io/badge/UI-PySide6-2E3238)
@@ -101,10 +101,11 @@ Get-FileHash <archivo>.zip -Algorithm SHA256
 - **Proyectos de escritura — Thesis Studio (`ui/thesis_studio.py`, `proyectos.py`):** asistente para crear y gestionar proyectos de tesis, artículos (APA/IEEE) y reportes rápidos (`reportes.py`) con estructura estandarizada (`main.tex`, `referencias.bib`, `secciones/`, `figuras/`, `tablas/`, `reportes/` y manifiesto `arfex_project.json`), creación de secciones y sincronización de bibliografía con claves congeladas.
 - **Panel de fuentes y citas (`ui/sources_panel.py`, `citas.py`):** conecta tus lecturas y anotaciones con el proyecto activo; ofrece búsqueda tolerante a acentos, indicador de sincronización con `referencias.bib`, inserción de citas simples o múltiples adaptadas a `bibtex` (`\citep`/`\citet`) o `biber` (`\parencite`/`\textcite`), y bloques `quote` desde subrayados preservando fórmulas matemáticas (`$...$`).
 - **ArfeX Editor (LaTeX y Markdown):** ventana independiente con vista previa `PDF` o `MD` lado a lado, compilación con `F5` (`-file-line-error`), lista clicable de errores y avisos en español con salto directo a la línea y acceso al `.log` crudo, opción de `Auto-compilar`, selector de motor LaTeX (`Automático`, `pdflatex`, `xelatex`, `lualatex`), sincronización de tema y barra de estado (`UTF-8`, `LF`, conteo de palabras y caracteres).
-- **IDE cuantitativo (Python) y exportación al proyecto (`ui/quant_ide.py`, `export_proyecto.py`, `ui/export_dialogs.py`):** ventana independiente orientada a matemáticas y economía con editor con numeración de líneas y resaltado de sintaxis, ejecución en subproceso aislado con límite de tiempo, cálculo simbólico con **SymPy**, gráficas vectoriales (`.pdf` acompañante) y rasterizadas con **Matplotlib** (`Agg`), plantillas predefinidas de economía, sincronización de tema/íconos/vista previa LaTeX y exportación directa de figuras a `figuras/` y tablas (`booktabs`) a `tablas/` con inserción automática en el Editor LaTeX.
-- **Panel de macros TikZ para economía (`ui/tikz_panel.py`, `econ_tikz_macros.py`):** generador interactivo de **11 macros** 2D y 3D en TikZ/pgfplots sin dependencias de Qt en el núcleo puro.
+- **IDE cuantitativo (Python y R) y exportación al proyecto (`ui/quant_ide.py`, `quant_r.py`, `ui/r_macros_panel.py`, `export_proyecto.py`, `ui/export_dialogs.py`):** ventana independiente orientada a matemáticas y economía con editor con numeración de líneas y resaltado de sintaxis, ejecución en subproceso aislado con límite de tiempo, cálculo simbólico con **SymPy**, gráficas vectoriales (`.pdf` acompañante) y rasterizadas con **Matplotlib** (`Agg`), motor **R (`Rscript`)** con panel de **Macros R** (OLS, GLM, RLM, descriptivos, correlaciones y gráficas), botón de carga **CSV/TSV**, **10 plantillas R** y plantillas Python (incluyendo OLS, IV/2SLS, Panel FE, DiD, IS-LM y ARIMA), sincronización de tema/íconos/vista previa LaTeX y exportación directa de figuras a `figuras/` y tablas (`booktabs`) a `tablas/` con inserción automática en el Editor LaTeX.
+- **Panel de macros TikZ para economía (`ui/tikz_panel.py`, `econ_tikz_macros.py`):** generador interactivo de **16 macros** 2D y 3D en TikZ/pgfplots sin dependencias de Qt en el núcleo puro.
   - **Catálogo 2D/3D (8 macros):** funciones `Cobb-Douglas`, `CES`, cuadrática y personalizada, con notación editable (`U(x, y)`, `Y(K, L)`, `π(q₁, q₂)` o personalizada), términos extra no homogéneos y variables exógenas (*ceteris paribus*) evaluados y derivados mediante AST seguro (sin `eval()`), más curvas de nivel por Marching Squares puro.
   - **Caja de Edgeworth y FPP (3 macros: `edgeworth_produccion_2d`, `fpp_2d`, `edgeworth_fpp_2d`):** curva de contrato exacta ($\text{TMST}^X = \text{TMST}^Y$), isocuantas, lente paretiana opcional, tangentes `TMST`/`TMT`, proyección radial, FPP de referencia, eficiencia radial y vista acoplada de ambos ejes lado a lado (sin `groupplots` ni `gnuplot`).
+  - **Microeconomía, OI y macroeconomía (5 macros: `leontief_2d`, `quasilineal_2d`, `cournot_stackelberg_2d`, `phillips_2d`, `slutsky_hicks_2d`):** preferencias Leontief y cuasilineales, duopolio de Cournot/Stackelberg, curva de Phillips y descomposición de Slutsky/Hicks.
   - **Paletas ArfeX editables:** tres temas (`claro`, `sepia`, `noche`), sincronización por luminancia con el tema activo de la app, edición individual de los 11 tokens de color (`bg`, `surface`, `border`, `text`, `muted`, `sector_x`, `sector_y`, `contract`, `lens`, `accent`, `efficient`) con selector visual y exportación a `\definecolor{...}{HTML}{...}` en TikZ.
   - **Vista previa doble y bloque analítico:** renderizado instantáneo con **Matplotlib** (superficies 3D, contornos/gradiente, Edgeworth y FPP con paleta ArfeX), compilación TeX real en segundo plano (`pdflatex`, `xelatex`, `lualatex`) con `-no-shell-escape`, caché por hash y salida PDF (`PyMuPDF`) o SVG (`dvisvgm`), y bloque opcional `align*` con derivadas parciales o resumen numérico (`TMST`, `TMT` y eficiencia radial).
 - **Exportación y respaldo local (`library_exporter.py`):** accesible desde **Configuración → Respaldo → Exportar biblioteca…** o con `Ctrl+Shift+B`, en segundo plano y cancelable. Incluye **exportación ligera** en carpeta (`manifest.json`, `library.json`, `library.csv` con neutralización de fórmulas, `references.bib` y `notes/*.md`) y **respaldo completo portable** (`.zip` con archivos originales deduplicados por `SHA-256`, verificación opcional de integridad, portadas personalizadas y copia consistente de la base de datos).
@@ -158,6 +159,7 @@ Get-FileHash <archivo>.zip -Algorithm SHA256
 - **TeX Live:** compilación de documentos `.tex` y bibliografía (`pdflatex`, `xelatex`, `lualatex`, `bibtex`, `biber`).
 - **`dvisvgm`:** vista previa SVG embebida en el panel de macros TikZ cuando se compila con `xelatex`.
 - **`tesseract-ocr`:** OCR para PDFs escaneados (`tesseract-ocr-spa` y `tesseract-ocr-eng` recomendados).
+- **`R` (`Rscript`):** motor opcional para scripts y el panel de **Macros R** dentro del IDE cuantitativo.
 
 ### 1. Instalar herramientas del sistema (Debian/Ubuntu)
 
@@ -231,7 +233,7 @@ ArfeX/
 ├── covers.py                     # Generación y caché de portadas
 ├── crash_log.py                  # Registro de errores y cierres inesperados
 ├── dictionary.py                 # Diccionario sin conexión
-├── econ_tikz_macros.py           # Catálogo puro de 11 macros TikZ/pgfplots (2D/3D, Edgeworth, FPP) y paletas ArfeX
+├── econ_tikz_macros.py           # Catálogo puro de 16 macros TikZ/pgfplots (2D/3D, Edgeworth, FPP, Leontief, cuasilineal, Cournot/Stackelberg, Phillips, Slutsky/Hicks) y paletas ArfeX
 ├── env_manager.py                # Detección y gestión de herramientas externas
 ├── export_proyecto.py            # Exportación pura de figuras y tablas al proyecto activo
 ├── icon_loader.py                # Carga y tintado de íconos SVG e identidad visual
@@ -247,6 +249,7 @@ ArfeX/
 ├── pdf_engine.py                 # Capa centralizada de acceso a PyMuPDF y vista previa PDF unificada
 ├── pdf_health.py                 # Clasificación de salud y defectos de PDFs a partir de avisos de MuPDF
 ├── proyectos.py                  # Creación y gestión de proyectos LaTeX (Thesis Studio)
+├── quant_r.py                    # Soporte puro del motor R y 10 plantillas para el IDE cuantitativo
 ├── reportes.py                   # Generación pura de reportes/reseñas/fichas en LaTeX
 ├── store.py                      # Persistencia SQLite, FTS5 (fts_page_map), carpetas vigiladas, salud, favoritos y SHA-256
 ├── text_to_tex.py                # Pipeline puro y CLI para limpiar texto/PDF hacia LaTeX (.tex)
@@ -276,7 +279,8 @@ ArfeX/
 │   ├── editor.py                 # ArfeX Editor (LaTeX y Markdown) con lista clicable de diagnósticos (TexLogPanel)
 │   ├── latex_tools.py            # Herramientas auxiliares de LaTeX
 │   ├── presentation.py           # Modo presentación
-│   ├── quant_ide.py              # IDE cuantitativo en Python
+│   ├── quant_ide.py              # IDE cuantitativo en Python y R
+│   ├── r_macros_panel.py         # Paneles de Opciones R y Macros R para el IDE cuantitativo
 │   ├── thesis_studio.py          # Panel de proyectos de escritura (Thesis Studio)
 │   ├── sources_panel.py          # Panel de fuentes, citas y bloques desde anotaciones
 │   ├── export_dialogs.py         # Diálogos de exportación de figuras y tablas
@@ -298,7 +302,7 @@ ArfeX/
 │   ├── test_text_to_tex.py       # Pruebas del conversor texto/PDF a LaTeX
 │   ├── test_pdf_to_tex.py        # Pruebas de extracción estructurada PDF a LaTeX y auditoría de calidad
 │   ├── test_win_installer.py     # Pruebas del instalador guiado de Windows
-│   └── ...                       # Resto de pruebas unitarias (26 módulos, 238 pruebas en total)
+│   └── ...                       # Resto de pruebas unitarias (29 módulos en test/)
 ├── assets/                       # Recursos gráficos de marca e íconos SVG (assets/icons/)
 ├── fonts/                        # Tipografías Plus Jakarta Sans, Space Grotesk y licencias OFL
 └── docs/ss/                      # Capturas de pantalla usadas en este README
