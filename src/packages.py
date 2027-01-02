@@ -1531,6 +1531,7 @@ def import_package(
                         nonlocal total_extracted_bytes
                         if not (opts.extract_files and arc_file):
                             return None, ""
+                        _validate_zip_member_name(str(arc_file), allowed_prefixes=("files/",))
                         if not has_embedded_file:
                             report.warnings.append(f"Falta archivo empaquetado '{arc_file}' para '{title}'.")
                             return None, ""
