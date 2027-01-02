@@ -98,18 +98,18 @@ Get-FileHash <archivo>.zip -Algorithm SHA256
 - **Tutorial guiado y guía de botones (`F1`):** recorrido interactivo bajo demanda en la ventana principal (compatible con todos los temas), mini-tours de primera vez con opción *Saltar* o *No volver a mostrar* en **Editor**, **IDE cuantitativo** y **Thesis Studio**, y guía buscable de controles y atajos.
 - **Navegación unificada e identidad visual:** barra superior para moverse entre **Biblioteca**, **Lector y notas**, **Proyectos (Thesis Studio)**, **Editor LaTeX**, **IDE** y **Presentación**, con barra contextual unificada y controles de lectura más a la mano. El tema activo (`Noche`, `Día` y soporte `Sepia`) y los íconos se sincronizan en toda la aplicación (incluido **ArfeX Editor**, el **IDE cuantitativo**, la vista previa LaTeX y el tutorial guiado), junto con 118 íconos SVG y las tipografías **Space Grotesk** y **Plus Jakarta Sans** empaquetadas en los releases.
 - **Lector de escritorio y diccionario sin conexión:** renderizado de páginas en segundo plano para no congelar la interfaz con PDFs pesados, desplazamiento continuo, vista de doble página, panel lateral (índice, marcadores, búsqueda interna y anotaciones), tema de lectura independiente, marcadores, subrayados, notas con renderizado de fórmulas y diccionario offline (`Ctrl+Shift+D`).
-- **Proyectos de escritura — Thesis Studio (`ui/thesis_studio.py`, `proyectos.py`):** asistente para crear y gestionar proyectos de tesis, artículos (APA/IEEE) y reportes rápidos (`reportes.py`) con estructura estandarizada (`main.tex`, `referencias.bib`, `secciones/`, `figuras/`, `tablas/`, `reportes/` y manifiesto `arfex_project.json`), creación de secciones y sincronización de bibliografía con claves congeladas.
-- **Panel de fuentes y citas (`ui/sources_panel.py`, `citas.py`):** conecta tus lecturas y anotaciones con el proyecto activo; ofrece búsqueda tolerante a acentos, indicador de sincronización con `referencias.bib`, inserción de citas simples o múltiples adaptadas a `bibtex` (`\citep`/`\citet`) o `biber` (`\parencite`/`\textcite`), y bloques `quote` desde subrayados preservando fórmulas matemáticas (`$...$`).
+- **Proyectos de escritura — Thesis Studio (`src/ui/thesis_studio.py`, `src/proyectos.py`):** asistente para crear y gestionar proyectos de tesis, artículos (APA/IEEE) y reportes rápidos (`reportes.py`) con estructura estandarizada (`main.tex`, `referencias.bib`, `secciones/`, `figuras/`, `tablas/`, `reportes/` y manifiesto `arfex_project.json`), creación de secciones y sincronización de bibliografía con claves congeladas.
+- **Panel de fuentes y citas (`src/ui/sources_panel.py`, `src/citas.py`):** conecta tus lecturas y anotaciones con el proyecto activo; ofrece búsqueda tolerante a acentos, indicador de sincronización con `referencias.bib`, inserción de citas simples o múltiples adaptadas a `bibtex` (`\citep`/`\citet`) o `biber` (`\parencite`/`\textcite`), y bloques `quote` desde subrayados preservando fórmulas matemáticas (`$...$`).
 - **ArfeX Editor (LaTeX y Markdown):** ventana independiente con vista previa `PDF` o `MD` lado a lado, compilación con `F5` (`-file-line-error`), lista clicable de errores y avisos en español con salto directo a la línea y acceso al `.log` crudo, opción de `Auto-compilar`, selector de motor LaTeX (`Automático`, `pdflatex`, `xelatex`, `lualatex`), sincronización de tema y barra de estado (`UTF-8`, `LF`, conteo de palabras y caracteres).
-- **IDE cuantitativo (Python y R) y exportación al proyecto (`ui/quant_ide.py`, `quant_r.py`, `ui/r_macros_panel.py`, `export_proyecto.py`, `ui/export_dialogs.py`):** ventana independiente orientada a matemáticas y economía con editor con numeración de líneas y resaltado de sintaxis, ejecución en subproceso aislado con límite de tiempo, cálculo simbólico con **SymPy**, gráficas vectoriales (`.pdf` acompañante) y rasterizadas con **Matplotlib** (`Agg`), motor **R (`Rscript`)** con panel de **Macros R** (OLS, GLM, RLM, descriptivos, correlaciones y gráficas), botón de carga **CSV/TSV**, **10 plantillas R** y plantillas Python (incluyendo OLS, IV/2SLS, Panel FE, DiD, IS-LM y ARIMA), sincronización de tema/íconos/vista previa LaTeX y exportación directa de figuras a `figuras/` y tablas (`booktabs`) a `tablas/` con inserción automática en el Editor LaTeX.
-- **Panel de macros TikZ para economía (`ui/tikz_panel.py`, `econ_tikz_macros.py`):** generador interactivo de **16 macros** 2D y 3D en TikZ/pgfplots sin dependencias de Qt en el núcleo puro.
+- **IDE cuantitativo (Python y R) y exportación al proyecto (`src/ui/quant_ide.py`, `src/quant_r.py`, `src/ui/r_macros_panel.py`, `src/export_proyecto.py`, `src/ui/export_dialogs.py`):** ventana independiente orientada a matemáticas y economía con editor con numeración de líneas y resaltado de sintaxis, ejecución en subproceso aislado con límite de tiempo, cálculo simbólico con **SymPy**, gráficas vectoriales (`.pdf` acompañante) y rasterizadas con **Matplotlib** (`Agg`), motor **R (`Rscript`)** con panel de **Macros R** (OLS, GLM, RLM, descriptivos, correlaciones y gráficas), botón de carga **CSV/TSV**, **10 plantillas R** y plantillas Python (incluyendo OLS, IV/2SLS, Panel FE, DiD, IS-LM y ARIMA), sincronización de tema/íconos/vista previa LaTeX y exportación directa de figuras a `figuras/` y tablas (`booktabs`) a `tablas/` con inserción automática en el Editor LaTeX.
+- **Panel de macros TikZ para economía (`src/ui/tikz_panel.py`, `src/econ_tikz_macros.py`):** generador interactivo de **16 macros** 2D y 3D en TikZ/pgfplots sin dependencias de Qt en el núcleo puro.
   - **Catálogo 2D/3D (8 macros):** funciones `Cobb-Douglas`, `CES`, cuadrática y personalizada, con notación editable (`U(x, y)`, `Y(K, L)`, `π(q₁, q₂)` o personalizada), términos extra no homogéneos y variables exógenas (*ceteris paribus*) evaluados y derivados mediante AST seguro (sin `eval()`), más curvas de nivel por Marching Squares puro.
   - **Caja de Edgeworth y FPP (3 macros: `edgeworth_produccion_2d`, `fpp_2d`, `edgeworth_fpp_2d`):** curva de contrato exacta ($\text{TMST}^X = \text{TMST}^Y$), isocuantas, lente paretiana opcional, tangentes `TMST`/`TMT`, proyección radial, FPP de referencia, eficiencia radial y vista acoplada de ambos ejes lado a lado (sin `groupplots` ni `gnuplot`).
   - **Microeconomía, OI y macroeconomía (5 macros: `leontief_2d`, `quasilineal_2d`, `cournot_stackelberg_2d`, `phillips_2d`, `slutsky_hicks_2d`):** preferencias Leontief y cuasilineales, duopolio de Cournot/Stackelberg, curva de Phillips y descomposición de Slutsky/Hicks.
   - **Paletas ArfeX editables:** tres temas (`claro`, `sepia`, `noche`), sincronización por luminancia con el tema activo de la app, edición individual de los 11 tokens de color (`bg`, `surface`, `border`, `text`, `muted`, `sector_x`, `sector_y`, `contract`, `lens`, `accent`, `efficient`) con selector visual y exportación a `\definecolor{...}{HTML}{...}` en TikZ.
   - **Vista previa doble y bloque analítico:** renderizado instantáneo con **Matplotlib** (superficies 3D, contornos/gradiente, Edgeworth y FPP con paleta ArfeX), compilación TeX real en segundo plano (`pdflatex`, `xelatex`, `lualatex`) con `-no-shell-escape`, caché por hash y salida PDF (`PyMuPDF`) o SVG (`dvisvgm`), y bloque opcional `align*` con derivadas parciales o resumen numérico (`TMST`, `TMT` y eficiencia radial).
 - **Exportación y respaldo local (`library_exporter.py`):** accesible desde **Configuración → Respaldo → Exportar biblioteca…** o con `Ctrl+Shift+B`, en segundo plano y cancelable. Incluye **exportación ligera** en carpeta (`manifest.json`, `library.json`, `library.csv` con neutralización de fórmulas, `references.bib` y `notes/*.md`) y **respaldo completo portable** (`.zip` con archivos originales deduplicados por `SHA-256`, verificación opcional de integridad, portadas personalizadas y copia consistente de la base de datos).
-- **Paquetes portables `.arfexpkg` (`packages.py`, `ui/package_dialogs.py`):** exportación selectiva de colecciones o biblioteca completa (metadatos, archivos y portadas deduplicados por `SHA-256`, marcadores, anotaciones y formatos opcionales `.bib`/`.csv`), inspección previa e importación con fusión segura y límites de tamaño. Los favoritos locales se mantienen fuera del paquete compartido por defecto.
+- **Paquetes portables `.arfexpkg` (`src/packages.py`, `src/ui/package_dialogs.py`):** exportación selectiva de colecciones o biblioteca completa (metadatos, archivos y portadas deduplicados por `SHA-256`, marcadores, anotaciones y formatos opcionales `.bib`/`.csv`), inspección previa e importación con fusión segura y límites de tamaño. Los favoritos locales se mantienen fuera del paquete compartido por defecto.
 - **Metadatos y citas BibTeX:** detección automática de ISBN/DOI, búsqueda en línea, portada personalizada, exportación e importación de archivos `.bib` y copia rápida de citas BibTeX.
 - **OCR en segundo plano:** reconocimiento de texto con `tesseract-ocr` para buscar y subrayar documentos escaneados sin congelar la interfaz (`Ctrl+Shift+O`).
 - **Modo presentación:** barra flotante con navegación entre diapositivas, puntero láser, lápiz, resaltador, borrador, selector de color, deshacer/limpiar, pantalla negra o blanca, exportación a `PNG` y cronómetro (`F5`).
@@ -225,71 +225,83 @@ python3 -m unittest discover -s test
 
 ```text
 ArfeX/
-├── ArfeX.py                      # Punto de entrada de la aplicación
-├── annotations.py                # Gestión de anotaciones
-├── citas.py                      # Motor de búsqueda de fuentes y formateo de citas LaTeX
-├── command_palette.py            # Motor puro de filtrado y ranking para la paleta rápida (Ctrl+K)
-├── config.py                     # Constantes, versión y extensiones soportadas
-├── covers.py                     # Generación y caché de portadas
-├── crash_log.py                  # Registro de errores y cierres inesperados
-├── dictionary.py                 # Diccionario sin conexión
-├── econ_tikz_macros.py           # Catálogo puro de 16 macros TikZ/pgfplots (2D/3D, Edgeworth, FPP, Leontief, cuasilineal, Cournot/Stackelberg, Phillips, Slutsky/Hicks) y paletas ArfeX
-├── env_manager.py                # Detección y gestión de herramientas externas
-├── export_proyecto.py            # Exportación pura de figuras y tablas al proyecto activo
-├── icon_loader.py                # Carga y tintado de íconos SVG e identidad visual
-├── index_worker.py               # Worker ligero de extracción y SHA-256 (sin PySide6) para indexación paralela
-├── latex.py                      # Utilidades y compilación LaTeX
-├── latex_errors.py               # Parser puro en español de errores y avisos de LaTeX
-├── library_exporter.py           # Exportación y respaldo local (carpeta / .zip)
-├── arfex_core.py                 # Lógica pura (DOI, BibTeX, fórmulas, utilidades)
-├── nevermore_cards.py            # Tarjetas Nevermore integradas en la cuadrícula de la biblioteca
-├── ocr.py                        # Integración con Tesseract OCR
-├── packages.py                   # Paquetes portables .arfexpkg (exportación/importación segura)
-├── paths.py                      # Rutas multiplataforma de datos y recursos (soporta PyInstaller)
-├── pdf_engine.py                 # Capa centralizada de acceso a PyMuPDF y vista previa PDF unificada
-├── pdf_health.py                 # Clasificación de salud y defectos de PDFs a partir de avisos de MuPDF
-├── proyectos.py                  # Creación y gestión de proyectos LaTeX (Thesis Studio)
-├── quant_r.py                    # Soporte puro del motor R y 10 plantillas para el IDE cuantitativo
-├── reportes.py                   # Generación pura de reportes/reseñas/fichas en LaTeX
-├── store.py                      # Persistencia SQLite, FTS5 (fts_page_map), carpetas vigiladas, salud, favoritos y SHA-256
-├── text_to_tex.py                # Pipeline puro y CLI para limpiar texto/PDF hacia LaTeX (.tex)
-├── theme.py                      # Temas, paletas centralizadas (get_theme_palette) y estilos QSS
-├── workers.py                    # Tareas en segundo plano, sincronización incremental e indexación paralela por lotes
-├── win_installer.py              # Instalación guiada por perfil en Windows
+├── ArfeX.py                      # Lanzador principal (agrega src/ a sys.path)
+├── pyproject.toml                # Configuración de pytest (pythonpath = ["src"])
 ├── requirements.txt              # Dependencias base (PySide6, PyMuPDF)
 ├── requirements-quant.txt        # Dependencias opcionales del IDE cuantitativo
+├── README.md                     # Documentación principal del repositorio
 ├── CHANGELOG.md                  # Historial de cambios por versión
-├── VERSIONING.md                 # Convención de versionado (SemVer 2.0.0)
 ├── ROADMAP.md                    # Futuras actualizaciones, pendientes y hito v0.3.0 (manga)
-├── manual_de_uso_de_arfex.md     # Manual detallado de usuario
-├── CONTRIBUTING.md               # Guía de contribución y flujo de PRs
-├── SECURITY.md                   # Política de reporte de vulnerabilidades
-├── CODE_OF_CONDUCT.md            # Código de conducta (Contributor Covenant 2.1)
 ├── LICENSE                       # Licencia GNU AGPL-3.0
-├── .github/workflows/            # Flujos de CI/CD y compilación (Linux y Windows)
-├── ui/
-│   ├── main_window.py            # Ventana principal, barra contextual unificada y controles de lectura
-│   ├── library.py                # Biblioteca virtualizada, barra rápida solo-icono, menú .tex y filtro por autores
-│   ├── card_delegate.py          # Pintado de tarjetas horizontales e indicador de salud de PDFs (vista Tarjetas)
-│   ├── page_view.py              # Visor de páginas del lector con renderizado en segundo plano
-│   ├── dialogs.py                # Diálogos, ficha del documento y ajustes
-│   ├── command_palette.py        # Diálogo flotante de la paleta rápida (Ctrl+K)
-│   ├── env_dialog.py             # Diálogo del gestor de entorno
-│   ├── win_setup_dialog.py       # Asistente de instalación por perfil en Windows
-│   ├── editor.py                 # ArfeX Editor (LaTeX y Markdown) con lista clicable de diagnósticos (TexLogPanel)
-│   ├── latex_tools.py            # Herramientas auxiliares de LaTeX
-│   ├── presentation.py           # Modo presentación
-│   ├── quant_ide.py              # IDE cuantitativo en Python y R
-│   ├── r_macros_panel.py         # Paneles de Opciones R y Macros R para el IDE cuantitativo
-│   ├── thesis_studio.py          # Panel de proyectos de escritura (Thesis Studio)
-│   ├── sources_panel.py          # Panel de fuentes, citas y bloques desde anotaciones
-│   ├── export_dialogs.py         # Diálogos de exportación de figuras y tablas
-│   ├── package_dialogs.py        # Diálogos de exportación/importación .arfexpkg
-│   ├── tikz_panel.py             # Panel interactivo de macros TikZ y vista previa Matplotlib/TeX
-│   ├── tour.py                   # Motor de recorridos guiados
-│   ├── text_to_tex_dialog.py     # Diálogos para convertir texto/PDF a borrador .tex
-│   ├── tour_catalog.py           # Catálogo de tutoriales y guía de botones (F1)
-│   └── ...                       # Otros módulos auxiliares de interfaz
+├── .gitignore                    # Exclusiones locales de Git
+├── .github/
+│   ├── workflows/                # Flujos de CI/CD y compilación (Linux y Windows)
+│   ├── FUNDING.yml               # Configuración de patrocinios
+│   ├── CONTRIBUTING.md           # Guía de contribución y flujo de PRs
+│   ├── SECURITY.md               # Política de reporte de vulnerabilidades
+│   └── CODE_OF_CONDUCT.md        # Código de conducta (Contributor Covenant 2.1)
+├── guides/
+│   ├── manual_de_uso_de_arfex.md # Manual detallado de usuario
+│   └── VERSIONING.md             # Convención de versionado (SemVer 2.0.0)
+├── packaging/
+│   └── arfex.desktop             # Lanzador de escritorio para Linux
+├── src/
+│   ├── annotations.py            # Gestión de anotaciones
+│   ├── arfex_core.py             # Lógica pura (DOI, BibTeX, fórmulas, utilidades)
+│   ├── citas.py                  # Motor de búsqueda de fuentes y formateo de citas LaTeX
+│   ├── command_palette.py        # Motor puro de filtrado y ranking para la paleta rápida (Ctrl+K)
+│   ├── config.py                 # Constantes, versión y extensiones soportadas
+│   ├── covers.py                 # Generación y caché de portadas
+│   ├── crash_log.py              # Registro de errores y cierres inesperados
+│   ├── db_schema.py              # Esquema SQLite compartido
+│   ├── dictionary.py             # Diccionario sin conexión
+│   ├── econ_tikz_macros.py       # Catálogo puro de 16 macros TikZ/pgfplots (2D/3D, Edgeworth, FPP, Leontief, cuasilineal, Cournot/Stackelberg, Phillips, Slutsky/Hicks) y paletas ArfeX
+│   ├── env_manager.py            # Detección y gestión de herramientas externas
+│   ├── export_proyecto.py        # Exportación pura de figuras y tablas al proyecto activo
+│   ├── icon_loader.py            # Carga y tintado de íconos SVG e identidad visual
+│   ├── index_worker.py           # Worker ligero de extracción y SHA-256 (sin PySide6) para indexación paralela
+│   ├── latex.py                  # Utilidades y compilación LaTeX
+│   ├── latex_errors.py           # Parser puro en español de errores y avisos de LaTeX
+│   ├── library_exporter.py       # Exportación y respaldo local (carpeta / .zip)
+│   ├── nevermore_cards.py        # Tarjetas Nevermore integradas en la cuadrícula de la biblioteca
+│   ├── ocr.py                    # Integración con Tesseract OCR
+│   ├── packages.py               # Paquetes portables .arfexpkg (exportación/importación segura)
+│   ├── paths.py                  # Rutas multiplataforma de datos y recursos (soporta PyInstaller)
+│   ├── pdf_engine.py             # Capa centralizada de acceso a PyMuPDF y vista previa PDF unificada
+│   ├── pdf_health.py             # Clasificación de salud y defectos de PDFs a partir de avisos de MuPDF
+│   ├── pdf_to_tex.py             # Extracción estructurada de PDF a LaTeX
+│   ├── proyectos.py              # Creación y gestión de proyectos LaTeX (Thesis Studio)
+│   ├── quant_r.py                # Soporte puro del motor R y 10 plantillas para el IDE cuantitativo
+│   ├── render_worker.py          # Renderizado de páginas en segundo plano
+│   ├── reportes.py               # Generación pura de reportes/reseñas/fichas en LaTeX
+│   ├── store.py                  # Persistencia SQLite, FTS5 (fts_page_map), carpetas vigiladas, salud, favoritos y SHA-256
+│   ├── text_to_tex.py            # Pipeline puro y CLI para limpiar texto/PDF hacia LaTeX (.tex)
+│   ├── theme.py                  # Temas, paletas centralizadas (get_theme_palette) y estilos QSS
+│   ├── win_installer.py          # Instalación guiada por perfil en Windows
+│   ├── workers.py                # Tareas en segundo plano, sincronización incremental e indexación paralela por lotes
+│   └── ui/
+│       ├── main_window.py        # Ventana principal, barra contextual unificada y controles de lectura
+│       ├── library.py            # Biblioteca virtualizada, barra rápida solo-icono, menú .tex y filtro por autores
+│       ├── card_delegate.py      # Pintado de tarjetas horizontales e indicador de salud de PDFs (vista Tarjetas)
+│       ├── page_view.py          # Visor de páginas del lector con renderizado en segundo plano
+│       ├── dialogs.py            # Diálogos, ficha del documento y ajustes
+│       ├── command_palette.py    # Diálogo flotante de la paleta rápida (Ctrl+K)
+│       ├── env_dialog.py         # Diálogo del gestor de entorno
+│       ├── win_setup_dialog.py   # Asistente de instalación por perfil en Windows
+│       ├── editor.py             # ArfeX Editor (LaTeX y Markdown) con lista clicable de diagnósticos (TexLogPanel)
+│       ├── latex_tools.py        # Herramientas auxiliares de LaTeX
+│       ├── presentation.py       # Modo presentación
+│       ├── quant_ide.py          # IDE cuantitativo en Python y R
+│       ├── r_macros_panel.py     # Paneles de Opciones R y Macros R para el IDE cuantitativo
+│       ├── thesis_studio.py      # Panel de proyectos de escritura (Thesis Studio)
+│       ├── sources_panel.py      # Panel de fuentes, citas y bloques desde anotaciones
+│       ├── export_dialogs.py     # Diálogos de exportación de figuras y tablas
+│       ├── package_dialogs.py    # Diálogos de exportación/importación .arfexpkg
+│       ├── tikz_panel.py         # Panel interactivo de macros TikZ y vista previa Matplotlib/TeX
+│       ├── tour.py               # Motor de recorridos guiados
+│       ├── text_to_tex_dialog.py # Diálogos para convertir texto/PDF a borrador .tex
+│       ├── tour_catalog.py       # Catálogo de tutoriales y guía de botones (F1)
+│       └── ...                   # Otros módulos auxiliares de interfaz
 ├── test/
 │   ├── test_arfex_core.py        # Pruebas unitarias de arfex_core
 │   ├── test_proyectos.py         # Pruebas de gestión de proyectos y bibliografía
@@ -305,7 +317,8 @@ ArfeX/
 │   └── ...                       # Resto de pruebas unitarias (29 módulos en test/)
 ├── assets/                       # Recursos gráficos de marca e íconos SVG (assets/icons/)
 ├── fonts/                        # Tipografías Plus Jakarta Sans, Space Grotesk y licencias OFL
-└── docs/ss/                      # Capturas de pantalla usadas en este README
+└── docs/                         # Sitio web en GitHub Pages (index.html, sitemap.xml, og-arfex-v2.png)
+    └── ss/                       # Capturas de pantalla usadas en este README
 ```
 
 ---

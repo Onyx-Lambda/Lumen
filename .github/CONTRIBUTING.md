@@ -28,7 +28,7 @@ Si modificas interfaz gráfica, incluye capturas breves en la descripción del P
 
 - **Ramas y commits:** crea una rama específica por cambio y describe qué problema resuelve.
 - **Alcance:** los PRs pequeños y enfocados se revisan más rápido. Antes de proponer funciones nuevas ajenas al flujo principal de lectura, anotación, búsqueda o citas, abre un *issue* para evaluarlas con el **criterio de entrada al núcleo** en `ROADMAP.md`.
-- **Versionado:** seguimos SemVer (`MAJOR.MINOR.PATCH[-prerelease]`, por ejemplo `0.2.8-beta.1`) según `VERSIONING.md`.
+- **Versionado:** seguimos SemVer (`MAJOR.MINOR.PATCH[-prerelease]`, por ejemplo `0.2.8-beta.1`) según [`guides/VERSIONING.md`](../guides/VERSIONING.md).
 - **Documentación y sitio:** en `docs/` las capturas se referencian relativas a `docs/` (`ss/...`, salvo `og:image`, `twitter:image` y `"image"` en JSON-LD que llevan URL absoluta). En el `README.md` raíz sí se usa `docs/ss/...`.
 - **Direcciones de donación:** no modifiques las direcciones de donación de `README.md`, `docs/README.md` ni `docs/index.html` en un PR sin avisar; se revisan manualmente.
 - **Archivos locales:** no subas bases de datos (`library.db`, `-wal`, `-shm`), portadas cacheadas (`covers/`), entornos virtuales ni PDFs personales.

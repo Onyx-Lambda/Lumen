@@ -68,7 +68,7 @@ En la barra superior de ArfeX encontrarás las secciones principales del entorno
 - **Presentación:** Modo de visualización de diapositivas con anotaciones y cronómetro para el documento activo (`F5`).
 - **Paleta rápida (`Ctrl+K`) y ayuda (`F1`):** Buscador flotante (también en el menú `?`) para saltar a módulos, filtros, temas, exportaciones y libros; tutorial interactivo (incluyendo pasos de **Respaldo** y **Macros TikZ**) y guía buscable de controles y atajos.
 
-Además, ArfeX incluye el **Panel de macros TikZ de economía** (`ui/tikz_panel.py`), integrado como la pestaña **Macros TikZ** dentro del **IDE** (acceso directo con `Ctrl+Shift+K`), para generar gráficas 2D/3D, Caja de Edgeworth y FPP con vista previa instantánea y compilación TeX real.
+Además, ArfeX incluye el **Panel de macros TikZ de economía** (`src/ui/tikz_panel.py`), integrado como la pestaña **Macros TikZ** dentro del **IDE** (acceso directo con `Ctrl+Shift+K`), para generar gráficas 2D/3D, Caja de Edgeworth y FPP con vista previa instantánea y compilación TeX real.
 
 *(Tip: Puedes alternar entre los temas **Día** y **Noche** desde la barra de herramientas; los cambios se sincronizan automáticamente con el Editor LaTeX y el Quant IDE. Aunque el tema **Sepia** está desactivado temporalmente en la interfaz general, el panel TikZ sí incluye las tres paletas de exportación: `claro`, `sepia` y `noche`. En **Ajustes** también encontrarás el botón **Exportar biblioteca…** dentro de **Respaldo** y un diálogo opcional de apoyo BTC/SOL.)*
 
@@ -136,7 +136,7 @@ Al compilar con `F5` (o desde la biblioteca), ArfeX ejecuta el motor con `-file-
 
 ---
 
-## 5. Fuentes y Citas (`ui/sources_panel.py`)
+## 5. Fuentes y Citas (`src/ui/sources_panel.py`)
 
 Dentro de **Proyectos**, abre la pestaña **Fuentes y citas** para conectar tus lecturas con tu escritura en LaTeX:
 
@@ -150,7 +150,7 @@ Dentro de **Proyectos**, abre la pestaña **Fuentes y citas** para conectar tus 
 
 ---
 
-## 6. IDE Cuantitativo (`ui/quant_ide.py`, `quant_r.py` y `ui/r_macros_panel.py`)
+## 6. IDE Cuantitativo (`src/ui/quant_ide.py`, `src/quant_r.py` y `src/ui/r_macros_panel.py`)
 
 El **IDE cuantitativo** permite ejecutar scripts de **Python** y **R**, resolver cálculos simbólicos, previsualizar gráficas y capturar bloques LaTeX sin salir de ArfeX.
 
@@ -166,7 +166,7 @@ El **IDE cuantitativo** permite ejecutar scripts de **Python** y **R**, resolver
 2. **Simbólico:** en modo Python ofrece el panel de cálculo simbólico con `SymPy`; en modo R muestra el panel de opciones de R (`ROptionsPanel`).
 3. **Gráficas:** presenta las figuras generadas durante la ejecución, con soporte para exportarlas al proyecto activo.
 4. **LaTeX:** acumula los bloques LaTeX generados por el script para copiarlos o insertarlos en el editor.
-5. **Macros TikZ:** aloja el panel visual **Macros TikZ** (`ui/tikz_panel.py`) en modo Python y el panel de macros de R (`RMacroPanel`, `ui/r_macros_panel.py`) en modo R.
+5. **Macros TikZ:** aloja el panel visual **Macros TikZ** (`src/ui/tikz_panel.py`) en modo Python y el panel de macros de R (`RMacroPanel`, `src/ui/r_macros_panel.py`) en modo R.
 
 ### 6.2. Helpers en Python
 
@@ -200,7 +200,7 @@ Dentro de los scripts Python del IDE tienes disponibles dos utilidades integrada
 
 Las figuras y tablas generadas se pueden exportar directamente al proyecto activo de **Thesis Studio**.
 
-## 7. Macros TikZ de Economía (`ui/tikz_panel.py` y `econ_tikz_macros.py`)
+## 7. Macros TikZ de Economía (`src/ui/tikz_panel.py` y `src/econ_tikz_macros.py`)
 
 El panel **ArfeX — Macros TikZ de Economía** genera código TikZ/pgfplots listo para compilar en LaTeX, con vista previa rápida y compilación TeX real.
 
