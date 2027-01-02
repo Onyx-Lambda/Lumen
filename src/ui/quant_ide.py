@@ -145,6 +145,7 @@ R_ECONOMICS_TEMPLATES: dict[str, str] = (
 from quant_python import (  # noqa: E402
     ECONOMICS_TEMPLATES,
     _ARFEX_PDF_COMPANION_HOOK,
+    _DataPath,
     _PY_PATH_WRAP_RE,
     _PY_RUTA_DATOS_RE,
     _RUNNER_PREAMBLE,
