@@ -46,12 +46,18 @@ from PySide6.QtWidgets import (
     QPushButton,
     QScrollArea,
     QSplitter,
+    QStackedWidget,
     QTabWidget,
     QTextEdit,
     QToolBar,
     QVBoxLayout,
     QWidget,
 )
+
+if __package__ in (None, "") and not getattr(sys, "frozen", False):
+    _repo_root = str(Path(__file__).resolve().parent.parent)
+    if _repo_root not in sys.path:
+        sys.path.insert(0, _repo_root)
 
 # Paleta de respaldo idéntica a theme.py para permitir ejecución independiente.
 _FALLBACK_THEMES = {
@@ -126,6 +132,15 @@ OPTIONAL_PACKAGES = ("sympy", "numpy", "matplotlib", "scipy", "pandas", "statsmo
 
 _PLOT_TAG_RE = re.compile(r"^\[\[ARFEX_PLOT:(.+)\]\]$")
 _LATEX_TAG_RE = re.compile(r"^\[\[ARFEX_LATEX:(.+)\]\]$")
+
+try:
+    import quant_r as _quant_r
+except Exception:
+    _quant_r = None
+
+R_ECONOMICS_TEMPLATES: dict[str, str] = (
+    dict(_quant_r.R_ECONOMICS_TEMPLATES) if _quant_r is not None else {}
+)
 
 _RUNNER_PREAMBLE = r'''
 import atexit as _arfex_atexit
@@ -553,6 +568,268 @@ def compute_symbolic(
                 "preview_lines": [tex],
             }
 
+        if mode == "elasticity":
+            expr = _parse(expr_str)
+            syms = [sp.Symbol(v) for v in raw_vars] or sorted(expr.free_symbols, key=lambda s: s.name)
+            if not syms:
+                return {"ok": False, "error": "Indica al menos una variable (ej. x, y)."}
+            if sp.simplify(expr) == 0:
+                return {"ok": False, "error": "La función no puede ser idénticamente cero."}
+            lines_txt = []
+            lines_tex = []
+            elasts = []
+            for s in syms:
+                el = sp.simplify(sp.diff(expr, s) * s / expr)
+                elasts.append(el)
+                lines_txt.append(f"E(f, {s}) = {el}")
+                lines_tex.append(rf"\varepsilon_{{f,{sp.latex(s)}}} = {sp.latex(el)}")
+            if len(elasts) >= 2:
+                etot = sp.simplify(sum(elasts))
+                lines_txt.append(f"\nSuma (elasticidad de escala) = {etot}")
+                lines_tex.append(rf"\sum \varepsilon_{{f,i}} = {sp.latex(etot)}")
+            return {
+                "ok": True,
+                "text": "\n".join(lines_txt),
+                "latex": " \\\\\n".join(lines_tex),
+                "preview_lines": lines_tex[:6],
+            }
+
+        if mode == "mrs":
+            expr = _parse(expr_str)
+            syms = [sp.Symbol(v) for v in raw_vars] or sorted(expr.free_symbols, key=lambda s: s.name)
+            if len(syms) < 2:
+                return {"ok": False, "error": "Indica 2 variables (ej. x, y)."}
+            x_s, y_s = syms[0], syms[1]
+            fx = sp.simplify(sp.diff(expr, x_s))
+            fy = sp.simplify(sp.diff(expr, y_s))
+            if fy == 0:
+                return {"ok": False, "error": f"La derivada respecto a {y_s} es cero; no se puede calcular TMS."}
+            tms = sp.simplify(fx / fy)
+            txt = (
+                f"df/d{x_s} = {fx}\n"
+                f"df/d{y_s} = {fy}\n\n"
+                f"TMS({x_s}, {y_s}) = f_{x_s} / f_{y_s} = {tms}\n"
+                f"Pendiente d{y_s}/d{x_s} = -{tms}"
+            )
+            tex = (
+                rf"\text{{TMS}}_{{{sp.latex(x_s)},{sp.latex(y_s)}}} = "
+                rf"\frac{{f_{{{sp.latex(x_s)}}}}}{{f_{{{sp.latex(y_s)}}}}} = {sp.latex(tms)} \\"
+                "\n"
+                rf"\frac{{d{sp.latex(y_s)}}}{{d{sp.latex(x_s)}}}\bigg|_{{f=\bar{{f}}}} = {sp.latex(-tms)}"
+            )
+            return {
+                "ok": True,
+                "text": txt,
+                "latex": tex,
+                "preview_lines": [rf"\mathrm{{TMS}}_{{{sp.latex(x_s)},{sp.latex(y_s)}}} = {sp.latex(tms)}"],
+            }
+
+        if mode == "homogeneity":
+            expr = _parse(expr_str)
+            syms = [sp.Symbol(v) for v in raw_vars] or sorted(expr.free_symbols, key=lambda s: s.name)
+            if not syms:
+                return {"ok": False, "error": "Indica las variables de escala (ej. K, L o x, y)."}
+            if sp.simplify(expr) == 0:
+                return {"ok": False, "error": "La función no puede ser idénticamente cero."}
+            euler_sum = sum(s * sp.diff(expr, s) for s in syms)
+            k_expr = sp.simplify(euler_sum / expr)
+            is_hom = k_expr.free_symbols.isdisjoint(set(syms))
+            if is_hom:
+                nota = ""
+                if k_expr.is_number and k_expr.is_real:
+                    try:
+                        kv = float(k_expr.evalf())
+                        if abs(kv - 1.0) < 1e-12:
+                            nota = " → Rendimientos constantes a escala (CRS)."
+                        elif kv > 1.0:
+                            nota = " → Rendimientos crecientes a escala (IRS)."
+                        else:
+                            nota = " → Rendimientos decrecientes a escala (DRS)."
+                    except Exception:
+                        pass
+                txt = (
+                    f"Teorema de Euler: suma(x_i * f_i) / f = {k_expr}\n"
+                    f"Homogénea de grado k = {k_expr}{nota}"
+                )
+                tex = rf"\frac{{\sum x_i f_{{x_i}}}}{{f}} = {sp.latex(k_expr)} \implies k = {sp.latex(k_expr)}"
+            else:
+                txt = (
+                    f"Teorema de Euler: suma(x_i * f_i) / f = {k_expr}\n"
+                    "No homogénea (el grado de escala depende de las variables)."
+                )
+                tex = rf"\frac{{\sum x_i f_{{x_i}}}}{{f}} = {sp.latex(k_expr)}"
+            return {
+                "ok": True,
+                "text": txt,
+                "latex": tex,
+                "preview_lines": [rf"k = {sp.latex(k_expr)}" if is_hom else tex],
+            }
+
+        if mode == "bordered_hessian":
+            if not (constraint_str or "").strip():
+                return {"ok": False, "error": "Escribe la restricción g(x, y) = 0 (ej. px*x + py*y - m)."}
+            obj = _parse(expr_str)
+            cons = _parse(constraint_str)
+            syms = [sp.Symbol(v) for v in raw_vars] or sorted(obj.free_symbols, key=lambda s: s.name)
+            if len(syms) < 2:
+                return {"ok": False, "error": "Indica al menos 2 variables (ej. x, y)."}
+            lam = sp.Symbol("lambda")
+            L = obj - lam * cons
+            g_grad = [sp.simplify(sp.diff(cons, s)) for s in syms]
+            L_hess = sp.hessian(L, syms)
+            n = len(syms)
+            rows = [[sp.Integer(0)] + g_grad]
+            for i in range(n):
+                rows.append([g_grad[i]] + [sp.simplify(L_hess[i, j]) for j in range(n)])
+            Hbar = sp.Matrix(rows)
+            minors_txt = []
+            minors_tex = []
+            for r in range(2, n + 1):
+                sub = Hbar[: r + 1, : r + 1]
+                dr = sp.simplify(sub.det())
+                minors_txt.append(f"|H_orlada({r})| = {dr}")
+                minors_tex.append(rf"|\bar{{H}}_{r}| = {sp.latex(dr)}")
+            txt = (
+                f"Variables: {syms} (restricción g = {cons})\n"
+                f"Hessiana orlada:\n{sp.pretty(Hbar)}\n\n"
+                + "\n".join(minors_txt)
+                + "\n\nCriterio (1 restricción): Máx. local si |H2|>0, |H3|<0, ... (signos alternos). Mín. local si todos <0."
+            )
+            tex = rf"\bar{{H}} = {sp.latex(Hbar)} \\ " + " \\\\ ".join(minors_tex)
+            return {
+                "ok": True,
+                "text": txt,
+                "latex": tex,
+                "preview_lines": minors_tex[:4],
+            }
+
+        if mode == "jacobian":
+            eq_chunks = [c.strip() for c in re.split(r"[;\n]+", expr_str) if c.strip()]
+            funcs = [_parse(c) for c in eq_chunks]
+            syms = [sp.Symbol(v) for v in raw_vars] or sorted(
+                set().union(*(f.free_symbols for f in funcs)), key=lambda s: s.name
+            )
+            if not syms:
+                return {"ok": False, "error": "Indica las variables (ej. x, y)."}
+            J = sp.Matrix(funcs).jacobian(syms).applyfunc(sp.simplify)
+            txt = f"Variables: {syms}\nJacobiana:\n{sp.pretty(J)}"
+            tex = rf"J = {sp.latex(J)}"
+            preview = [rf"J \in \mathbb{{R}}^{{{J.rows}\times {J.cols}}}"]
+            if J.rows == J.cols:
+                det_j = sp.simplify(J.det())
+                txt += f"\n\ndet(J) = {det_j}"
+                tex += rf" \\ \det(J) = {sp.latex(det_j)}"
+                preview = [rf"\det(J) = {sp.latex(det_j)}"]
+            return {
+                "ok": True,
+                "text": txt,
+                "latex": tex,
+                "preview_lines": preview,
+            }
+
+        if mode == "surplus":
+            if not (constraint_str or "").strip():
+                return {"ok": False, "error": "Escribe la oferta inversa P_s(q) en 'Restricción g=0' (ej. 20 + 2*q)."}
+
+            def _parse_price(raw: str):
+                t = raw.strip()
+                if "=" in t:
+                    parts = t.split("=")
+                    if len(parts) == 2 and parts[0].strip().lower() in {"p", "pd", "p_d", "ps", "p_s"}:
+                        return _parse(parts[1])
+                return _parse(t)
+
+            pd_expr = _parse_price(expr_str)
+            ps_expr = _parse_price(constraint_str)
+            if raw_vars and raw_vars[0].isidentifier():
+                q_sym = sp.Symbol(raw_vars[0])
+            else:
+                free = sorted((pd_expr - ps_expr).free_symbols, key=lambda s: s.name)
+                if not free:
+                    return {"ok": False, "error": "Indica la variable de cantidad (ej. q)."}
+                q_sym = free[0]
+            if len(raw_vars) >= 2:
+                q_star = _parse(raw_vars[1])
+            else:
+                sols = sp.solve(pd_expr - ps_expr, q_sym)
+                if not sols:
+                    return {"ok": False, "error": "No se encontró equilibrio P_d(q) = P_s(q). Indica q, q*."}
+                chosen = None
+                for s in sols:
+                    if s.is_number and s.is_real is True:
+                        try:
+                            if float(s.evalf()) > 0:
+                                chosen = s
+                                break
+                        except Exception:
+                            pass
+                q_star = sp.simplify(chosen if chosen is not None else sols[0])
+            p_star = sp.simplify(pd_expr.subs(q_sym, q_star))
+            cs = sp.simplify(sp.integrate(pd_expr - p_star, (q_sym, 0, q_star)))
+            ps = sp.simplify(sp.integrate(p_star - ps_expr, (q_sym, 0, q_star)))
+            ts = sp.simplify(cs + ps)
+            txt = (
+                f"Equilibrio: {q_sym}* = {q_star},  p* = {p_star}\n"
+                f"Excedente del consumidor (EC) = {cs}\n"
+                f"Excedente del productor  (EP) = {ps}\n"
+                f"Excedente total          (ET) = {ts}"
+            )
+            tex = (
+                rf"{sp.latex(q_sym)}^* = {sp.latex(q_star)}, \quad p^* = {sp.latex(p_star)} \\"
+                "\n"
+                rf"EC = {sp.latex(cs)}, \quad EP = {sp.latex(ps)}, \quad ET = {sp.latex(ts)}"
+            )
+            preview = [
+                rf"{sp.latex(q_sym)}^* = {sp.latex(q_star)}, \quad p^* = {sp.latex(p_star)}",
+                rf"EC = {sp.latex(cs)}, \quad EP = {sp.latex(ps)}",
+            ]
+            return {
+                "ok": True,
+                "text": txt,
+                "latex": tex,
+                "preview_lines": preview,
+            }
+
+        if mode == "limit":
+            expr = _parse(expr_str)
+            var = sp.Symbol(raw_vars[0]) if raw_vars else (
+                sorted(expr.free_symbols, key=lambda s: s.name)[0]
+                if expr.free_symbols else sp.Symbol("x")
+            )
+            pt = _parse(raw_vars[1]) if len(raw_vars) >= 2 else sp.oo
+            if pt == sp.oo:
+                res = sp.limit(expr, var, pt, dir="+")
+                tex = rf"\lim_{{{sp.latex(var)} \to \infty}} {sp.latex(expr)} = {sp.latex(res)}"
+                txt = f"lim({var}->oo) = {res}"
+            elif pt == -sp.oo:
+                res = sp.limit(expr, var, pt, dir="-")
+                tex = rf"\lim_{{{sp.latex(var)} \to -\infty}} {sp.latex(expr)} = {sp.latex(res)}"
+                txt = f"lim({var}->-oo) = {res}"
+            else:
+                l_pos = sp.limit(expr, var, pt, dir="+")
+                l_neg = sp.limit(expr, var, pt, dir="-")
+                same = (l_pos == l_neg)
+                if not same:
+                    try:
+                        same = sp.simplify(l_pos - l_neg) == 0
+                    except Exception:
+                        same = False
+                if same:
+                    tex = rf"\lim_{{{sp.latex(var)} \to {sp.latex(pt)}}} {sp.latex(expr)} = {sp.latex(l_pos)}"
+                    txt = f"lim({var}->{pt}) = {l_pos}"
+                else:
+                    tex = (
+                        rf"\lim_{{{sp.latex(var)} \to {sp.latex(pt)}^+}} = {sp.latex(l_pos)}, \quad "
+                        rf"\lim_{{{sp.latex(var)} \to {sp.latex(pt)}^-}} = {sp.latex(l_neg)}"
+                    )
+                    txt = f"Límites laterales distintos:\n  lim+ = {l_pos}\n  lim- = {l_neg}"
+            return {
+                "ok": True,
+                "text": txt,
+                "latex": tex,
+                "preview_lines": [tex],
+            }
+
         return {"ok": False, "error": f"Modo no soportado: {mode}"}
     except Exception as ex:
         return {"ok": False, "error": str(ex)}
@@ -679,6 +956,91 @@ class PythonHighlighter(QSyntaxHighlighter):
                 self.setFormat(m.start(), m.end() - m.start(), fmt)
 
 
+class RHighlighter(QSyntaxHighlighter):
+    """Resaltado de sintaxis R ligero y adaptado al tema activo de ArfeX."""
+
+    def __init__(self, document, dark: bool = True, *, theme: str | None = None):
+        super().__init__(document)
+        self._rules: list[tuple[re.Pattern, QTextCharFormat]] = []
+        self._theme_name = ""
+        self._dark = bool(dark)
+        self._palette_sig: tuple[str, ...] = ()
+        self.set_theme(theme if theme is not None else dark)
+
+    def set_dark(self, dark: bool | str):
+        self.set_theme(dark)
+
+    def set_theme(self, theme: bool | str):
+        theme_name, dark, pal = _resolve_ide_theme(theme)
+        if theme_name == "night":
+            kw_col = pal.get("accent_fg", "#D06073")
+            bi_col = "#8AB4F8"
+            op_col = "#C5A3FF"
+            st_col = "#A7D49B"
+            cm_col = "#7C8087"
+            nm_col = "#E6B873"
+        elif dark:
+            kw_col = pal.get("accent_fg", "#D06073")
+            bi_col = "#8AB4F8"
+            op_col = "#C5A3FF"
+            st_col = "#A7D49B"
+            cm_col = pal.get("text_muted", "#7C8087")
+            nm_col = "#E6B873"
+        else:
+            kw_col = pal.get("accent_fg", "#6E1423")
+            bi_col = "#1D4ED8"
+            op_col = "#6D28D9"
+            st_col = "#166534"
+            cm_col = "#6B7280" if theme_name == "day" else pal.get("text_muted", "#6B7280")
+            nm_col = "#9A3412"
+
+        sig = (theme_name, pal["bg"], pal["text"], kw_col, cm_col)
+        if sig == self._palette_sig and self._rules:
+            return
+        self._theme_name = theme_name
+        self._dark = dark
+        self._palette_sig = sig
+
+        def _fmt(color: str, bold: bool = False, italic: bool = False) -> QTextCharFormat:
+            f = QTextCharFormat()
+            f.setForeground(QColor(color))
+            if bold:
+                f.setFontWeight(QFont.Weight.Bold)
+            if italic:
+                f.setFontItalic(True)
+            return f
+
+        kws = (
+            r"\b(?:if|else|repeat|while|function|for|in|next|break|return|"
+            r"TRUE|FALSE|NULL|Inf|NaN|NA|NA_integer_|NA_real_|NA_complex_|"
+            r"NA_character_|library|require|source)\b"
+        )
+        builtins = (
+            r"\b(?:c|data\.frame|lm|glm|summary|predict|plot|lines|points|"
+            r"abline|legend|barplot|hist|boxplot|polygon|text|par|grid|rgb|"
+            r"print|cat|sprintf|mean|sd|var|median|sum|min|max|seq|rep|"
+            r"length|nrow|ncol|head|tail|order|subset|merge|aggregate|"
+            r"read\.csv|read\.csv2|read\.table|read\.delim|readRDS|saveRDS|"
+            r"write\.csv|write\.table|set\.seed|rnorm|runif|factor|matrix|"
+            r"list|apply|sapply|lapply|ggplot|aes|"
+            r"arfex_latex|arfex_plot|arfex_read_data)\b"
+        )
+        self._rules = [
+            (re.compile(kws), _fmt(kw_col, bold=True)),
+            (re.compile(builtins), _fmt(bi_col)),
+            (re.compile(r"<<?-|->>?|\|>|%[^%\s]+%|~"), _fmt(op_col, bold=True)),
+            (re.compile(r"\b\d+(?:\.\d+)?(?:[eE][+-]?\d+)?L?\b"), _fmt(nm_col)),
+            (re.compile(r'(?:"[^"\\]*(?:\\.[^"\\]*)*"|\'[^\'\\]*(?:\\.[^\'\\]*)*\')'), _fmt(st_col)),
+            (re.compile(r"#[^\n]*"), _fmt(cm_col, italic=True)),
+        ]
+        self.rehighlight()
+
+    def highlightBlock(self, text: str):
+        for pat, fmt in self._rules:
+            for m in pat.finditer(text):
+                self.setFormat(m.start(), m.end() - m.start(), fmt)
+
+
 class _LineNumberArea(QWidget):
     def __init__(self, editor: "CodeEditor"):
         super().__init__(editor)
@@ -694,11 +1056,19 @@ class _LineNumberArea(QWidget):
 class CodeEditor(QPlainTextEdit):
     runRequested = Signal()
 
-    def __init__(self, dark: bool = True, parent=None, *, theme: str | None = None):
+    def __init__(
+        self,
+        dark: bool = True,
+        parent=None,
+        *,
+        theme: str | None = None,
+        language: str = "python",
+    ):
         super().__init__(parent)
         self._theme_name, self._dark, self._theme_pal = _resolve_ide_theme(
             theme if theme is not None else dark
         )
+        self._language = "r" if str(language).strip().lower() == "r" else "python"
         self._gutter = _LineNumberArea(self)
 
         font = QFont("JetBrains Mono")
@@ -707,12 +1077,26 @@ class CodeEditor(QPlainTextEdit):
         self.setFont(font)
         self.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
 
-        self._highlighter = PythonHighlighter(self.document(), dark=self._dark, theme=self._theme_name)
+        hl_cls = RHighlighter if self._language == "r" else PythonHighlighter
+        self._highlighter = hl_cls(self.document(), dark=self._dark, theme=self._theme_name)
         self.blockCountChanged.connect(self._update_gutter_width)
         self.updateRequest.connect(self._update_gutter)
         self.cursorPositionChanged.connect(self._highlight_current_line)
         self._update_gutter_width(0)
         self._highlight_current_line()
+
+    def language(self) -> str:
+        return self._language
+
+    def set_language(self, language: str):
+        lang = "r" if str(language).strip().lower() == "r" else "python"
+        if lang == self._language:
+            return
+        self._language = lang
+        if self._highlighter is not None:
+            self._highlighter.setDocument(None)
+        hl_cls = RHighlighter if lang == "r" else PythonHighlighter
+        self._highlighter = hl_cls(self.document(), dark=self._dark, theme=self._theme_name)
 
     def set_dark(self, dark: bool | str):
         self.set_theme(dark)
@@ -861,6 +1245,16 @@ def _resolve_script_python() -> tuple[str | None, str | None]:  # [arfex-env-pha
     return py_exe, None
 
 
+def _resolve_script_r() -> tuple[str | None, str | None]:
+    """Resuelve el ejecutable Rscript para ScriptWorker usando quant_r/env_manager."""
+    if _quant_r is not None:
+        return _quant_r.resolve_rscript_executable()
+    exe = shutil.which("Rscript")
+    if exe:
+        return exe, None
+    return None, "No se encontró 'Rscript' en el sistema."
+
+
 _ACTIVE_QUANT_WORKERS: set = set()  # [arfex-hardening-4c]
 _QUANT_QUIT_HOOK_INSTALLED = False
 
@@ -918,6 +1312,8 @@ class ScriptWorker(QThread):
         timeout: float = 20.0,
         parent=None,
         python_exe: str | None = None,
+        language: str = "python",
+        rscript_exe: str | None = None,
     ):
         super().__init__(parent)
         self._code = code
@@ -925,6 +1321,8 @@ class ScriptWorker(QThread):
         self._cwd = cwd
         self._timeout = timeout
         self._python_exe = python_exe
+        self._language = "r" if str(language).strip().lower() == "r" else "python"
+        self._rscript_exe = rscript_exe
         import threading as _threading
         self._proc: subprocess.Popen | None = None
         self._cancelled = False
@@ -955,21 +1353,45 @@ class ScriptWorker(QThread):
 
     def run(self):
         t0 = time.perf_counter()
-        if self._python_exe:
-            py_exe, py_err = self._python_exe, None
+        _qr = globals().get("_quant_r")
+        if _qr is None:
+            try:
+                import quant_r as _qr  # noqa: PLC0415
+            except Exception:
+                _qr = None
+        lang = self._language
+        if lang == "r":
+            if self._rscript_exe:
+                exe, exe_err = self._rscript_exe, None
+            else:
+                _res_r = globals().get("_resolve_script_r")
+                if callable(_res_r):
+                    exe, exe_err = _res_r()
+                elif _qr is not None:
+                    exe, exe_err = _qr.resolve_rscript_executable()
+                else:
+                    exe = shutil.which("Rscript")
+                    exe_err = None if exe else "No se encontró 'Rscript' en el sistema."
+            missing_msg = exe_err or "El motor R está deshabilitado o 'Rscript' no está disponible."
         else:
-            py_exe, py_err = _resolve_script_python()
-        if not py_exe:
+            if self._python_exe:
+                exe, exe_err = self._python_exe, None
+            else:
+                exe, exe_err = _resolve_script_python()
+            missing_msg = exe_err or "El motor cuantitativo Python está deshabilitado o no disponible."
+        if not exe:
             self.finished_run.emit({
                 "ok": False,
                 "cancelled": False,
                 "timed_out": False,
                 "returncode": -1,
                 "stdout": "",
-                "stderr": py_err or "El motor cuantitativo Python está deshabilitado o no disponible.",
+                "stderr": missing_msg,
                 "latex_blocks": [],
                 "plot_paths": [],
                 "elapsed_ms": (time.perf_counter() - t0) * 1000.0,
+                "language": lang,
+                "timeout_s": self._timeout,
             })
             return
         if self._cancelled:
@@ -983,18 +1405,39 @@ class ScriptWorker(QThread):
                 "latex_blocks": [],
                 "plot_paths": [],
                 "elapsed_ms": (time.perf_counter() - t0) * 1000.0,
+                "language": lang,
+                "timeout_s": self._timeout,
             })
             return
-        script_path = Path(self._plot_dir) / "_arfex_run.py"
-        script_path.write_text(
-            _RUNNER_PREAMBLE + "\n\n" + _ARFEX_PDF_COMPANION_HOOK + "\n\n" + self._code + "\n",
-            encoding="utf-8",
-        )
-
         env = os.environ.copy()
-        env["MPLBACKEND"] = "Agg"
-        env["PYTHONIOENCODING"] = "utf-8"
         env["ARFEX_PLOT_DIR"] = self._plot_dir
+        if lang == "r":
+            if _qr is None:
+                self.finished_run.emit({
+                    "ok": False,
+                    "cancelled": False,
+                    "timed_out": False,
+                    "returncode": -1,
+                    "stdout": "",
+                    "stderr": "No se pudo cargar el módulo interno quant_r.py.",
+                    "latex_blocks": [],
+                    "plot_paths": [],
+                    "elapsed_ms": (time.perf_counter() - t0) * 1000.0,
+                    "language": lang,
+                    "timeout_s": self._timeout,
+                })
+                return
+            script_path, _ = _qr.prepare_r_execution(self._code, self._plot_dir)
+            cmd = [exe, "--vanilla", str(script_path)]
+        else:
+            script_path = Path(self._plot_dir) / "_arfex_run.py"
+            script_path.write_text(
+                _RUNNER_PREAMBLE + "\n\n" + _ARFEX_PDF_COMPANION_HOOK + "\n\n" + self._code + "\n",
+                encoding="utf-8",
+            )
+            env["MPLBACKEND"] = "Agg"
+            env["PYTHONIOENCODING"] = "utf-8"
+            cmd = [exe, str(script_path)]
 
         run_cwd = self._cwd if (self._cwd and Path(self._cwd).is_dir()) else self._plot_dir
         timed_out = False
@@ -1020,7 +1463,7 @@ class ScriptWorker(QThread):
                     })
                     return
                 proc = subprocess.Popen(
-                    [py_exe, str(script_path)],
+                    cmd,
                     stdin=subprocess.DEVNULL,
                     stdout=subprocess.PIPE,
                     stderr=subprocess.PIPE,
@@ -1052,33 +1495,38 @@ class ScriptWorker(QThread):
             self._proc = None
 
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
-        clean_out: list[str] = []
-        latex_blocks: list[str] = []
-        plot_paths: list[str] = []
-
-        for line in stdout_raw.splitlines():
-            mp = _PLOT_TAG_RE.match(line.strip())
-            if mp:
-                p = mp.group(1).strip()
-                if Path(p).is_file():
-                    plot_paths.append(p)
-                continue
-            ml = _LATEX_TAG_RE.match(line.strip())
-            if ml:
-                latex_blocks.append(ml.group(1).strip())
-                continue
-            clean_out.append(line)
+        if _qr is not None:
+            clean_text, latex_blocks, plot_paths = _qr.parse_quant_stdout(stdout_raw)
+        else:
+            clean_out: list[str] = []
+            latex_blocks = []
+            plot_paths = []
+            for line in stdout_raw.splitlines():
+                mp = _PLOT_TAG_RE.match(line.strip())
+                if mp:
+                    p = mp.group(1).strip()
+                    if Path(p).is_file():
+                        plot_paths.append(p)
+                    continue
+                ml = _LATEX_TAG_RE.match(line.strip())
+                if ml:
+                    latex_blocks.append(ml.group(1).strip())
+                    continue
+                clean_out.append(line)
+            clean_text = "\n".join(clean_out)
 
         self.finished_run.emit({
             "ok": (returncode == 0 and not timed_out and not self._cancelled),
             "cancelled": self._cancelled,
             "timed_out": timed_out,
             "returncode": returncode,
-            "stdout": "\n".join(clean_out),
+            "stdout": clean_text,
             "stderr": stderr_raw.strip(),
             "latex_blocks": latex_blocks,
             "plot_paths": plot_paths,
             "elapsed_ms": elapsed_ms,
+            "language": lang,
+            "timeout_s": self._timeout,
         })
 
 
@@ -1110,6 +1558,8 @@ class QuantIdeWindow(QMainWindow):
         self._themed_combo_icons: list[tuple[object, int, str]] = []
         self._themed_tab_icons: list[tuple[object, str]] = []
         self._last_sym_preview_lines: list[str] = []
+        self._language = "python"
+        self._r_notice_cache: tuple[bool, str] | None = None
         self._file_path: Path | None = None
         self._dirty = False
         self._worker: ScriptWorker | None = None
@@ -1171,13 +1621,19 @@ class QuantIdeWindow(QMainWindow):
 
         tb.addSeparator()
 
+        self.lang_combo = QComboBox()
+        self.lang_combo.addItem("Python", "python")
+        self.lang_combo.addItem("R", "r")
+        self.lang_combo.setToolTip("Lenguaje de ejecución del editor (Python o R)")
+        self.lang_combo.currentIndexChanged.connect(self._on_language_changed)
+        tb.addWidget(self.lang_combo)
+
         self.tpl_combo = QComboBox()
         self.tpl_combo.addItem("Plantillas economía…", "")
         self.tpl_combo.setItemIcon(0, _load_ide_icon("templates.svg", _ide_theme))
         self._themed_combo_icons.append((self.tpl_combo, 0, "templates.svg"))
-        for name in ECONOMICS_TEMPLATES:
-            self.tpl_combo.addItem(name, name)
         self.tpl_combo.currentIndexChanged.connect(self._apply_template)
+        self._populate_templates()
         tb.addWidget(self.tpl_combo)
 
         tb.addSeparator()
@@ -1270,12 +1726,32 @@ class QuantIdeWindow(QMainWindow):
         s_lay = QVBoxLayout(sym_w)
         s_lay.setContentsMargins(10, 10, 10, 10)
         form = QFormLayout()
+        self.sym_example = QComboBox()
+        self.sym_example.addItem("— Cargar ejemplo económico —", None)
+        self.sym_example.addItem("Cobb-Douglas: Lagrangiano (CPO)", ("lagrangian", "x^a * y^(1-a)", "x, y", "px*x + py*y - m"))
+        self.sym_example.addItem("Cobb-Douglas: Elasticidades", ("elasticity", "x^a * y^(1-a)", "x, y", ""))
+        self.sym_example.addItem("Cobb-Douglas: TMS / RMgS", ("mrs", "x^a * y^(1-a)", "x, y", ""))
+        self.sym_example.addItem("Cobb-Douglas: Rendimientos a escala", ("homogeneity", "K^a * L^b", "K, L", ""))
+        self.sym_example.addItem("Optimización: Hessiana orlada", ("bordered_hessian", "x*y", "x, y", "x + y - 10"))
+        self.sym_example.addItem("Mercado: Excedente consumidor / productor", ("surplus", "100 - 2*q", "q", "20 + 2*q"))
+        self.sym_example.addItem("Estática comparativa: Jacobiano IS-LM", ("jacobian", "Y - c*(Y - T) - I + b*r; k*Y - h*r - M", "Y, r", ""))
+        self.sym_example.addItem("Monopolio: Máximo beneficio (derivada)", ("diff", "(100 - 2*q)*q - (10*q + q^2)", "q", ""))
+        self.sym_example.addItem("Cálculo: Límite (capitalización continua)", ("limit", "(1 + r/n)^n", "n, oo", ""))
+        self.sym_example.currentIndexChanged.connect(self._apply_sym_example)
+
         self.sym_mode = QComboBox()
         self.sym_mode.addItem("Derivadas / Gradiente", "diff")
         self.sym_mode.addItem("Lagrangiano (CPO)", "lagrangian")
+        self.sym_mode.addItem("Hessiana orlada (restringida)", "bordered_hessian")
         self.sym_mode.addItem("Matriz Hessiana", "hessian")
+        self.sym_mode.addItem("Matriz Jacobiana", "jacobian")
+        self.sym_mode.addItem("Elasticidades", "elasticity")
+        self.sym_mode.addItem("TMS / RMgS", "mrs")
+        self.sym_mode.addItem("Homogeneidad / Escala (Euler)", "homogeneity")
+        self.sym_mode.addItem("Excedente EC / EP", "surplus")
         self.sym_mode.addItem("Resolver ecuación / sistema", "solve")
         self.sym_mode.addItem("Integral", "integrate")
+        self.sym_mode.addItem("Límite", "limit")
         self.sym_mode.addItem("Simplificar", "simplify")
         self.sym_mode.addItem("Serie de Taylor", "series")
         self.sym_mode.currentIndexChanged.connect(self._update_sym_placeholders)
@@ -1283,17 +1759,22 @@ class QuantIdeWindow(QMainWindow):
         self.sym_expr = QLineEdit("x^a * y^(1-a)")
         self.sym_vars = QLineEdit("x, y")
         self.sym_cons = QLineEdit("px*x + py*y - m")
+        self._sym_expr_lbl = QLabel("Expresión f:")
+        self._sym_vars_lbl = QLabel("Variables:")
+        self._sym_cons_lbl = QLabel("Restricción g=0:")
+        form.addRow("Ejemplo:", self.sym_example)
         form.addRow("Operación:", self.sym_mode)
-        form.addRow("Expresión f:", self.sym_expr)
-        form.addRow("Variables:", self.sym_vars)
-        form.addRow("Restricción g=0:", self.sym_cons)
+        form.addRow(self._sym_expr_lbl, self.sym_expr)
+        form.addRow(self._sym_vars_lbl, self.sym_vars)
+        form.addRow(self._sym_cons_lbl, self.sym_cons)
 
         sym_btns = QHBoxLayout()
         b_calc = QPushButton("Calcular")
         b_calc.clicked.connect(self.run_symbolic)
         b_copy_tex = QPushButton("Copiar LaTeX")
         b_copy_tex.clicked.connect(lambda: self._copy_tex(self._last_sym_latex))
-        b_ins_tex = QPushButton("Insertar en editor")
+        b_ins_tex = QPushButton("Enviar a LaTeX")
+        b_ins_tex.setToolTip("Envía el resultado LaTeX al puente / pestaña LaTeX")
         b_ins_tex.clicked.connect(lambda: self._send_tex(self._last_sym_latex))
         sym_btns.addWidget(b_calc)
         sym_btns.addWidget(b_copy_tex)
@@ -1310,9 +1791,27 @@ class QuantIdeWindow(QMainWindow):
         s_lay.addLayout(sym_btns)
         s_lay.addWidget(self.sym_preview)
         s_lay.addWidget(self.sym_out, 1)
-        self.tabs.addTab(sym_w, "Simbólico")
-        self.tabs.setTabIcon(self.tabs.indexOf(sym_w), _load_ide_icon("symbolic.svg", _ide_theme))
-        self._themed_tab_icons.append((sym_w, "symbolic.svg"))
+
+        self.options_stack = QStackedWidget()
+        self.options_stack.addWidget(sym_w)
+        self.r_options_panel = None
+        try:
+            from ui.r_macros_panel import ROptionsPanel
+            self.r_options_panel = ROptionsPanel(
+                parent=self,
+                highlighter_factory=lambda doc: RHighlighter(doc, dark=self._dark, theme=self._theme_name),
+            )
+            self.r_options_panel.insert_requested.connect(self._insert_code_in_editor)
+            self.r_options_panel.replace_requested.connect(self._replace_editor_with_code)
+            self.r_options_panel.run_requested.connect(self._run_r_snippet)
+            self.options_stack.addWidget(self.r_options_panel)
+        except Exception as _rop_ex:
+            _rop_err = QLabel(f"No se pudo cargar Opciones R:\n{_rop_ex}")
+            _rop_err.setWordWrap(True)
+            self.options_stack.addWidget(_rop_err)
+        self.tabs.addTab(self.options_stack, "Simbólico")
+        self.tabs.setTabIcon(self.tabs.indexOf(self.options_stack), _load_ide_icon("symbolic.svg", _ide_theme))
+        self._themed_tab_icons.append((self.options_stack, "symbolic.svg"))
 
         # 3. Gráficas
         plot_w = QWidget()
@@ -1343,7 +1842,7 @@ class QuantIdeWindow(QMainWindow):
 
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
-        self.plot_canvas = QLabel("Ejecuta un script con matplotlib o arfex_plot(fig).")
+        self.plot_canvas = QLabel("Ejecuta un script (Python/matplotlib o R/plot/ggplot2) o usa arfex_plot().")
         self.plot_canvas.setAlignment(Qt.AlignmentFlag.AlignCenter)
         scroll.setWidget(self.plot_canvas)
 
@@ -1374,14 +1873,13 @@ class QuantIdeWindow(QMainWindow):
         t_lay.addWidget(self.tex_out, 1)
         t_lay.addLayout(t_btns)
         self.tabs.addTab(tex_w, "LaTeX")
+        self.macros_stack = QStackedWidget()
         self.tikz_panel = None
         try:
             from ui.tikz_panel import TikzEconomyPanel
             self.tikz_panel = TikzEconomyPanel(parent=self)
             self.tikz_panel.insert_requested.connect(self._on_insert_tikz)
-            self.tabs.addTab(self.tikz_panel, "Macros TikZ")
-            self.tabs.setTabIcon(self.tabs.indexOf(self.tikz_panel), _load_ide_icon("tikz.svg", _ide_theme))
-            self._themed_tab_icons.append((self.tikz_panel, "tikz.svg"))
+            self.macros_stack.addWidget(self.tikz_panel)
             self._sync_tikz_theme()
             self._tikz_combo_seen = getattr(self.tikz_panel, "_arfex_theme_combo", None) is not None
             if hasattr(self.tikz_panel, "_macro_combo"):
@@ -1390,9 +1888,24 @@ class QuantIdeWindow(QMainWindow):
             from PySide6.QtWidgets import QLabel as _TikzQLabel
             _tikz_err = _TikzQLabel(f"No se pudo cargar Macros TikZ:\n{_tikz_ex}")
             _tikz_err.setWordWrap(True)
-            self.tabs.addTab(_tikz_err, "Macros TikZ")
-            self.tabs.setTabIcon(self.tabs.indexOf(_tikz_err), _load_ide_icon("tikz.svg", _ide_theme))
-            self._themed_tab_icons.append((_tikz_err, "tikz.svg"))
+            self.macros_stack.addWidget(_tikz_err)
+        self.r_macros_panel = None
+        try:
+            from ui.r_macros_panel import RMacroPanel
+            self.r_macros_panel = RMacroPanel(
+                parent=self,
+                highlighter_factory=lambda doc: RHighlighter(doc, dark=self._dark, theme=self._theme_name),
+            )
+            self.r_macros_panel.insert_requested.connect(self._insert_code_in_editor)
+            self.r_macros_panel.run_requested.connect(self._run_r_snippet)
+            self.macros_stack.addWidget(self.r_macros_panel)
+        except Exception as _rmac_ex:
+            _rmac_err = QLabel(f"No se pudo cargar Macros R:\n{_rmac_ex}")
+            _rmac_err.setWordWrap(True)
+            self.macros_stack.addWidget(_rmac_err)
+        self.tabs.addTab(self.macros_stack, "Macros TikZ")
+        self.tabs.setTabIcon(self.tabs.indexOf(self.macros_stack), _load_ide_icon("tikz.svg", _ide_theme))
+        self._themed_tab_icons.append((self.macros_stack, "tikz.svg"))
 
         split = QSplitter(Qt.Orientation.Horizontal)
         split.addWidget(self.editor)
@@ -1401,8 +1914,148 @@ class QuantIdeWindow(QMainWindow):
         split.setStretchFactor(1, 5)
         self.setCentralWidget(split)
         self._update_sym_placeholders()
+        self._sync_language_panels()
+
+    def _current_templates(self) -> dict[str, str]:
+        if self._language == "r":
+            return R_ECONOMICS_TEMPLATES
+        return ECONOMICS_TEMPLATES
+
+    def _populate_templates(self):
+        self.tpl_combo.blockSignals(True)
+        while self.tpl_combo.count() > 1:
+            self.tpl_combo.removeItem(1)
+        header = "Plantillas R…" if self._language == "r" else "Plantillas economía…"
+        self.tpl_combo.setItemText(0, header)
+        for name in self._current_templates():
+            self.tpl_combo.addItem(name, name)
+        self.tpl_combo.setCurrentIndex(0)
+        self.tpl_combo.blockSignals(False)
+
+    def _on_language_changed(self, _idx: int):
+        lang = self.lang_combo.currentData() or "python"
+        auto_tpl = (not self._dirty) and (self._file_path is None)
+        self.set_language(lang, load_default_template=auto_tpl)
+
+    def set_language(self, language: str, *, load_default_template: bool = False):
+        lang = "r" if str(language).strip().lower() == "r" else "python"
+        changed = (lang != self._language)
+        self._language = lang
+        if hasattr(self, "lang_combo"):
+            idx = self.lang_combo.findData(lang)
+            if idx >= 0 and self.lang_combo.currentIndex() != idx:
+                self.lang_combo.blockSignals(True)
+                self.lang_combo.setCurrentIndex(idx)
+                self.lang_combo.blockSignals(False)
+        if hasattr(self, "editor"):
+            self.editor.set_language(lang)
+        if hasattr(self, "tpl_combo"):
+            self._populate_templates()
+        if load_default_template and changed:
+            tpls = self._current_templates()
+            if tpls:
+                self.editor.setPlainText(next(iter(tpls.values())))
+                self._set_dirty(False)
+        self._update_title()
+        self._sync_language_panels()
+        self._refresh_deps_notice()
+
+    def _sync_language_panels(self):
+        is_r = (getattr(self, "_language", "python") == "r")
+        osw = getattr(self, "options_stack", None)
+        if osw is not None and osw.count() >= 2:
+            osw.setCurrentIndex(1 if is_r else 0)
+            idx = self.tabs.indexOf(osw)
+            if idx >= 0:
+                self.tabs.setTabText(idx, "Opciones R" if is_r else "Simbólico")
+        msw = getattr(self, "macros_stack", None)
+        if msw is not None and msw.count() >= 2:
+            msw.setCurrentIndex(1 if is_r else 0)
+            idx = self.tabs.indexOf(msw)
+            if idx >= 0:
+                self.tabs.setTabText(idx, "Macros R" if is_r else "Macros TikZ")
+
+    def _insert_code_in_editor(self, code: str):
+        snippet = (code or "").strip()
+        if not snippet:
+            return
+        cur = self.editor.textCursor()
+        if cur.position() > 0:
+            if cur.atBlockStart():
+                prev_blk = cur.block().previous()
+                prefix = "\n" if (prev_blk.isValid() and prev_blk.text().strip()) else ""
+            else:
+                prefix = "\n\n"
+        else:
+            prefix = ""
+        cur.insertText(prefix + snippet + "\n")
+        self.editor.setTextCursor(cur)
+        self.editor.setFocus()
+
+    def _replace_editor_with_code(self, code: str):
+        snippet = (code or "").strip()
+        if not snippet or not self._confirm_discard():
+            return
+        self._file_path = None
+        self.editor.setPlainText(snippet + "\n")
+        self._set_dirty(False)
+        self._update_title()
+
+    def _run_r_snippet(self, code: str):
+        if self._worker is not None and self._worker.isRunning():
+            return
+        snippet = (code or "").strip()
+        if not snippet:
+            return
+        self._clear_old_plots()
+        self.console.clear()
+        self.run_meta_lbl.setText("Ejecutando snippet (R)…")
+        self.act_run.setEnabled(False)
+        self.act_stop.setEnabled(True)
+        self.tabs.setCurrentIndex(0)
+        cwd = str(self._file_path.parent) if self._file_path else None
+        worker = ScriptWorker(
+            snippet,
+            self._plot_dir,
+            cwd=cwd,
+            timeout=30.0,
+            parent=self,
+            language="r",
+        )
+        self._worker = worker
+        worker.finished_run.connect(self._on_run_finished)
+        worker.start()
+
+    def _compute_r_notice(self) -> tuple[bool, str]:
+        if self._r_notice_cache is not None:
+            return self._r_notice_cache
+        try:
+            import env_manager as _em  # noqa: PLC0415
+            rep = _em.detect_quant_r(_em.load_config())
+            if rep.status == "ready":
+                res = (False, "")
+            elif rep.status == "partial" and rep.missing:
+                pkgs = ", ".join(rep.missing)
+                vec = ", ".join(f"'{x}'" for x in rep.missing)
+                res = (
+                    True,
+                    f"R listo (base). Paquetes opcionales ausentes: {pkgs} "
+                    f"(install.packages(c({vec})))",
+                )
+            else:
+                res = (True, rep.summary)
+        except Exception:
+            exe, err = _resolve_script_r()
+            res = (False, "") if exe else (True, err or "Rscript no encontrado.")
+        self._r_notice_cache = res
+        return res
 
     def _refresh_deps_notice(self):
+        if self._language == "r":
+            show, msg = self._compute_r_notice()
+            self.deps_lbl.setText(msg)
+            self.deps_lbl.setVisible(show)
+            return
         deps = check_quant_deps()
         missing = [k for k, ok in deps.items() if not ok]
         if missing:
@@ -1414,18 +2067,70 @@ class QuantIdeWindow(QMainWindow):
         else:
             self.deps_lbl.setVisible(False)
 
+    def _apply_sym_example(self, _idx: int = 0):
+        data = self.sym_example.currentData()
+        if not data:
+            return
+        mode, expr, vars_s, cons_s = data
+        i = self.sym_mode.findData(mode)
+        if i >= 0:
+            self.sym_mode.setCurrentIndex(i)
+        self.sym_expr.setText(expr)
+        self.sym_vars.setText(vars_s)
+        self.sym_cons.setText(cons_s)
+        self._update_sym_placeholders()
+
     def _update_sym_placeholders(self):
         mode = self.sym_mode.currentData()
-        self.sym_cons.setEnabled(mode == "lagrangian")
+        needs_cons = mode in ("lagrangian", "bordered_hessian", "surplus")
+        self.sym_cons.setEnabled(needs_cons)
+        lbl_expr = getattr(self, "_sym_expr_lbl", None)
+        lbl_vars = getattr(self, "_sym_vars_lbl", None)
+        lbl_cons = getattr(self, "_sym_cons_lbl", None)
+        if lbl_expr is not None:
+            if mode == "surplus":
+                lbl_expr.setText("Demanda P_d(q):")
+            elif mode in ("solve", "jacobian"):
+                lbl_expr.setText("Sistema F:")
+            else:
+                lbl_expr.setText("Expresión f:")
+        if lbl_vars is not None:
+            if mode == "integrate":
+                lbl_vars.setText("Var [, a, b]:")
+            elif mode == "series":
+                lbl_vars.setText("Var [, x0, n]:")
+            elif mode == "limit":
+                lbl_vars.setText("Var, punto:")
+            elif mode == "surplus":
+                lbl_vars.setText("Var [, q*]:")
+            else:
+                lbl_vars.setText("Variables:")
+        if lbl_cons is not None:
+            lbl_cons.setText("Oferta P_s(q):" if mode == "surplus" else "Restricción g=0:")
+
         if mode == "integrate":
+            self.sym_expr.setPlaceholderText("Ej. 100 - 2*q")
             self.sym_vars.setPlaceholderText("x  o  x, 0, 1")
         elif mode == "series":
+            self.sym_expr.setPlaceholderText("Ej. log(1 + x) o exp(x)")
             self.sym_vars.setPlaceholderText("x, 0, 4")
-        elif mode == "solve":
+        elif mode == "limit":
+            self.sym_expr.setPlaceholderText("Ej. sin(x)/x o (1 + r/n)^n")
+            self.sym_vars.setPlaceholderText("x, 0  o  n, oo")
+        elif mode in ("solve", "jacobian"):
             self.sym_expr.setPlaceholderText("Separa ecuaciones con ';'  (ej. x + y = 10; x - y = 2)")
+            self.sym_vars.setPlaceholderText("Ej. x, y")
+        elif mode == "surplus":
+            self.sym_expr.setPlaceholderText("Ej. 100 - 2*q  (o p = 100 - 2*q)")
+            self.sym_vars.setPlaceholderText("q  o  q, 20")
+            self.sym_cons.setPlaceholderText("Ej. 20 + 2*q")
+        elif mode == "homogeneity":
+            self.sym_expr.setPlaceholderText("Ej. K^a * L^(1-a) o (a*K^r + b*L^r)^(1/r)")
+            self.sym_vars.setPlaceholderText("Ej. K, L")
         else:
             self.sym_expr.setPlaceholderText("Ej. x^a * y^(1-a) o p*q - c*q^2")
             self.sym_vars.setPlaceholderText("Ej. x, y")
+            self.sym_cons.setPlaceholderText("Ej. px*x + py*y - m")
 
     def _refresh_icons(self, theme_name: str) -> None:
         for target, icon_name in getattr(self, "_themed_icons", ()):
@@ -1444,6 +2149,9 @@ class QuantIdeWindow(QMainWindow):
         self._dark = dark
         self._sync_tikz_theme()
         self.editor.set_theme(theme_name)
+        for _rp in (getattr(self, 'r_options_panel', None), getattr(self, 'r_macros_panel', None)):
+            if _rp is not None:
+                _rp.set_theme(theme_name)
         self._refresh_icons(theme_name)
 
         app = QApplication.instance()
@@ -1498,8 +2206,12 @@ class QuantIdeWindow(QMainWindow):
             self._sync_tikz_theme()
 
     def show_tikz_tab(self) -> None:
+        ms = getattr(self, "macros_stack", None)
         tp = getattr(self, "tikz_panel", None)
-        if tp is not None:
+        if ms is not None and tp is not None:
+            ms.setCurrentWidget(tp)
+            self.tabs.setCurrentWidget(ms)
+        elif tp is not None:
             self.tabs.setCurrentWidget(tp)
 
     def set_document_context(self, title: str = "", bibkey: str = "", page: int | None = None):
@@ -1522,7 +2234,8 @@ class QuantIdeWindow(QMainWindow):
             self._update_title()
 
     def _update_title(self):
-        name = self._file_path.name if self._file_path else "Sin título.py"
+        default_name = "Sin título.R" if self._language == "r" else "Sin título.py"
+        name = self._file_path.name if self._file_path else default_name
         mark = " *" if self._dirty else ""
         self.setWindowTitle(f"IDE — {name}{mark} · ArfeX")
 
@@ -1550,7 +2263,10 @@ class QuantIdeWindow(QMainWindow):
             return
         start = str(self._file_path.parent) if self._file_path else str(Path.home())
         chosen, _ = QFileDialog.getOpenFileName(
-            self, "Abrir script Python", start, "Python (*.py);;Todos (*)"
+            self,
+            "Abrir script",
+            start,
+            "Scripts Python y R (*.py *.R *.r);;Python (*.py);;R (*.R *.r);;Todos (*)",
         )
         if chosen:
             self.load_path(chosen)
@@ -1562,6 +2278,11 @@ class QuantIdeWindow(QMainWindow):
         except Exception as ex:
             QMessageBox.warning(self, "ArfeX IDE", f"No se pudo abrir el archivo:\n{ex}")
             return
+        ext = p.suffix.lower()
+        if ext == ".r":
+            self.set_language("r")
+        elif ext == ".py":
+            self.set_language("python")
         self._file_path = p
         self.editor.setPlainText(text)
         self._set_dirty(False)
@@ -1570,10 +2291,15 @@ class QuantIdeWindow(QMainWindow):
     def _save_file(self, save_as: bool = False) -> bool:
         target = self._file_path
         if save_as or target is None:
-            start = str(target) if target else str(Path.home() / "modelo.py")
-            chosen, _ = QFileDialog.getSaveFileName(
-                self, "Guardar script Python", start, "Python (*.py);;Todos (*)"
+            default_fn = "modelo.R" if self._language == "r" else "modelo.py"
+            filt = (
+                "R (*.R *.r);;Python (*.py);;Todos (*)"
+                if self._language == "r"
+                else "Python (*.py);;R (*.R *.r);;Todos (*)"
             )
+            title = "Guardar script R" if self._language == "r" else "Guardar script Python"
+            start = str(target) if target else str(Path.home() / default_fn)
+            chosen, _ = QFileDialog.getSaveFileName(self, title, start, filt)
             if not chosen:
                 return False
             target = Path(chosen)
@@ -1589,7 +2315,8 @@ class QuantIdeWindow(QMainWindow):
 
     def _apply_template(self, idx: int):
         name = self.tpl_combo.itemData(idx)
-        if not name or name not in ECONOMICS_TEMPLATES:
+        tpls = self._current_templates()
+        if not name or name not in tpls:
             return
         if not self._confirm_discard():
             self.tpl_combo.blockSignals(True)
@@ -1597,18 +2324,19 @@ class QuantIdeWindow(QMainWindow):
             self.tpl_combo.blockSignals(False)
             return
         self._file_path = None
-        self.editor.setPlainText(ECONOMICS_TEMPLATES[name])
+        self.editor.setPlainText(tpls[name])
         self._set_dirty(False)
         self.tpl_combo.blockSignals(True)
         self.tpl_combo.setCurrentIndex(0)
         self.tpl_combo.blockSignals(False)
 
     def _clear_old_plots(self):
-        for old in Path(self._plot_dir).glob("plot_*.png"):
-            try:
-                old.unlink()
-            except OSError:
-                pass
+        for pat in ("plot_*.png", "plot_*.pdf"):
+            for old in Path(self._plot_dir).glob(pat):
+                try:
+                    old.unlink()
+                except OSError:
+                    pass
         self._plot_paths.clear()
         self._plot_idx = 0
 
@@ -1620,13 +2348,22 @@ class QuantIdeWindow(QMainWindow):
             return
         self._clear_old_plots()
         self.console.clear()
-        self.run_meta_lbl.setText("Ejecutando…")
+        lang_tag = "R" if self._language == "r" else "Python"
+        self.run_meta_lbl.setText(f"Ejecutando ({lang_tag})…")
         self.act_run.setEnabled(False)
         self.act_stop.setEnabled(True)
         self.tabs.setCurrentIndex(0)
 
         cwd = str(self._file_path.parent) if self._file_path else None
-        worker = ScriptWorker(code, self._plot_dir, cwd=cwd, parent=self)
+        timeout_s = 30.0 if self._language == "r" else 20.0
+        worker = ScriptWorker(
+            code,
+            self._plot_dir,
+            cwd=cwd,
+            timeout=timeout_s,
+            parent=self,
+            language=self._language,
+        )
         self._worker = worker
         worker.finished_run.connect(self._on_run_finished)
         worker.start()
@@ -1651,7 +2388,8 @@ class QuantIdeWindow(QMainWindow):
         if res["cancelled"]:
             status = "Cancelado por el usuario."
         elif res["timed_out"]:
-            status = "Tiempo límite excedido (20 s)."
+            lim = int(round(res.get("timeout_s", 20)))
+            status = f"Tiempo límite excedido ({lim} s)."
         elif res["ok"]:
             status = f"Completado en {res['elapsed_ms']:.0f} ms."
         else:
@@ -1659,7 +2397,10 @@ class QuantIdeWindow(QMainWindow):
         self.run_meta_lbl.setText(status)
 
         if res["latex_blocks"]:
-            block = "\n".join(f"\\[\n{ln}\n\\]" for ln in res["latex_blocks"])
+            if _quant_r is not None:
+                block = _quant_r.format_latex_blocks_for_output(res["latex_blocks"])
+            else:
+                block = "\n".join(f"\\[\n{ln}\n\\]" for ln in res["latex_blocks"])
             self._append_tex_output(block)
 
         if res["plot_paths"]:
@@ -1674,7 +2415,7 @@ class QuantIdeWindow(QMainWindow):
             self.b_plot_export.setEnabled(False)
             self.plot_info_lbl.setText("Sin gráficas en la última ejecución.")
             self.plot_canvas.clear()
-            self.plot_canvas.setText("Ejecuta un script con matplotlib o arfex_plot(fig).")
+            self.plot_canvas.setText("Ejecuta un script (Python/matplotlib o R/plot/ggplot2) o usa arfex_plot().")
 
     def _append_tex_output(self, snippet: str):
         cur = self.tex_out.toPlainText().strip()
