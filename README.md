@@ -42,33 +42,43 @@ Get-FileHash <archivo>.zip -Algorithm SHA256
 
 ## Capturas
 
-![Menú principal y biblioteca de ArfeX](docs/ss/menu_principal.png)
+![Ventana principal y biblioteca de ArfeX](docs/ss/main_page.png)
 
-| Barra lateral | Ajustes |
+| Lector de PDF | Menú del lector PDF |
 | :---: | :---: |
-| ![Menú de la barra lateral](docs/ss/menu_barra_lateral.png) | ![Ajustes de ArfeX](docs/ss/ajustes.png) |
+| ![Lector de PDF en ArfeX](docs/ss/lector_de_pdf.png) | ![Menú del lector PDF en ArfeX](docs/ss/menu_de_pdf.png) |
 
-| Guía de botones y controles | Lector |
+| Modo presentación | Ajustes |
 | :---: | :---: |
-| ![Guía de botones](docs/ss/botones.png) | ![Lector de documentos](docs/ss/lector.png) |
+| ![Modo presentación en ArfeX](docs/ss/modo_de_presentacion.png) | ![Ajustes de ArfeX](docs/ss/ajustes.png) |
 
-| Modo presentación | ArfeX Editor (LaTeX y Markdown) |
+| Entorno y motores | Configuración de entorno y motores |
 | :---: | :---: |
-| ![Modo presentación](docs/ss/presentacion.png) | ![ArfeX Editor](docs/ss/editor.png) |
+| ![Entorno y motores](docs/ss/entorno_y_motores.png) | ![Configuración de entorno y motores](docs/ss/entorno_y_motores_conf.png) |
 
-![Thesis Studio — Proyectos de escritura](docs/ss/proyectos.png)
-
-| Fuentes y citas | Reportes rápidos |
+| Exportar | Thesis Studio — Proyectos de escritura |
 | :---: | :---: |
-| ![Panel de fuentes y citas](docs/ss/proyectos_fuentes_citas.png) | ![Reportes rápidos de proyecto](docs/ss/proyectos_reportes_rapidos.png) |
+| ![Exportar documentos y proyectos](docs/ss/exportar.png) | ![Thesis Studio — Proyectos de escritura](docs/ss/proyectos_main.png) |
 
-| IDE cuantitativo — Cálculo simbólico | IDE cuantitativo — Consola |
+| Panel de fuentes y citas | Reportes de proyecto |
 | :---: | :---: |
-| ![Cálculo simbólico en el IDE](docs/ss/ide_simbolico.png) | ![Consola del IDE cuantitativo](docs/ss/ide_consola.png) |
+| ![Panel de fuentes y citas](docs/ss/proyectos_fuentesycitas.png) | ![Reportes de proyecto](docs/ss/proyectos_reportes.png) |
 
-| IDE cuantitativo — Salida LaTeX | Panel de macros TikZ |
+| Cálculo simbólico en el IDE Python | Consola del IDE Python |
 | :---: | :---: |
-| ![Exportación LaTeX desde el IDE](docs/ss/ide_latex.png) | ![Macros TikZ para economía](docs/ss/ide_macros_tikz_1.png) |
+| ![Cálculo simbólico en el IDE Python](docs/ss/ide_python_simbolico.png) | ![Consola del IDE Python](docs/ss/ide_python_consola.png) |
+
+| Macros TikZ en el IDE Python | Macros TikZ en Python (vista 2) |
+| :---: | :---: |
+| ![Macros TikZ en el IDE Python](docs/ss/ide_python_macros.png) | ![Segunda vista de macros TikZ en Python](docs/ss/ide_python_macrostikz2.png) |
+
+| Lista de macros en Python | Gráficas en el IDE R |
+| :---: | :---: |
+| ![Lista de macros en Python](docs/ss/ide_python_lista_macros.png) | ![Gráficas en el IDE R](docs/ss/ide_r_graficas.png) |
+
+| Macros en el IDE R | Lista de macros en R |
+| :---: | :---: |
+| ![Macros en el IDE R](docs/ss/ide_r_macrosr.png) | ![Lista de macros en R](docs/ss/ide_r_listamacrosr.png) |
 
 ---
 

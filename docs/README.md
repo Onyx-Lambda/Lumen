@@ -10,7 +10,7 @@ Estudio personal de escritorio para Linux y Windows: biblioteca local, lector co
 - **Licencia:** [GNU AGPL-3.0](LICENSE) · Copyright © 2026 Onyx Lambda
 
 <p align="center">
-  <img src="ss/menu_principal.png" alt="Ventana principal de ArfeX con la biblioteca de documentos" width="900">
+  <img src="ss/main_page.png" alt="Ventana principal de ArfeX con la biblioteca de documentos" width="900">
 </p>
 
 ---
@@ -21,24 +21,23 @@ ArfeX es una aplicación de escritorio de código abierto (Python, PySide6, PyMu
 
 ## Galería
 
-| Lector | Editor |
-|---|---|
-| ![Lector de documentos de ArfeX](ss/lector.png) | ![Editor LaTeX y Markdown de ArfeX](ss/editor.png) |
-
-| Modo presentación | Menú de la barra lateral |
-|---|---|
-| ![Modo presentación de ArfeX](ss/presentacion.png) | ![Menú de la barra lateral de ArfeX](ss/menu_barra_lateral.png) |
+| Lector y presentación | |
+| :---: | :---: |
+| ![Lector de PDF](ss/lector_de_pdf.png) | ![Menú del lector PDF](ss/menu_de_pdf.png) |
+| ![Modo presentación](ss/modo_de_presentacion.png) | ![Ajustes](ss/ajustes.png) |
 
 <details>
 <summary>Más capturas</summary>
 
-| | |
-|---|---|
-| ![Ajustes](ss/ajustes.png) | ![Botones de la interfaz](ss/botones.png) |
-| ![Proyectos](ss/proyectos.png) | ![Proyectos: fuentes y citas](ss/proyectos_fuentes_citas.png) |
-| ![Proyectos: reportes rápidos](ss/proyectos_reportes_rapidos.png) | ![IDE: LaTeX](ss/ide_latex.png) |
-| ![IDE cuantitativo: consola](ss/ide_consola.png) | ![IDE cuantitativo: cálculo simbólico](ss/ide_simbolico.png) |
-| ![Macros TikZ para economía](ss/ide_macros_tikz_1.png) | |
+| Galería | |
+| :---: | :---: |
+| ![Entorno y motores](ss/entorno_y_motores.png) | ![Configuración de entorno y motores](ss/entorno_y_motores_conf.png) |
+| ![Exportar](ss/exportar.png) | ![Proyectos](ss/proyectos_main.png) |
+| ![Proyectos: fuentes y citas](ss/proyectos_fuentesycitas.png) | ![Proyectos: reportes](ss/proyectos_reportes.png) |
+| ![IDE Python: consola](ss/ide_python_consola.png) | ![IDE Python: cálculo simbólico](ss/ide_python_simbolico.png) |
+| ![IDE Python: macros TikZ](ss/ide_python_macros.png) | ![IDE Python: macros TikZ 2](ss/ide_python_macrostikz2.png) |
+| ![IDE Python: lista de macros](ss/ide_python_lista_macros.png) | ![IDE R: gráficas](ss/ide_r_graficas.png) |
+| ![IDE R: macros](ss/ide_r_macrosr.png) | ![IDE R: lista de macros](ss/ide_r_listamacrosr.png) |
 
 </details>
 
