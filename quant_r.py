@@ -924,4 +924,396 @@ arfex_plot(function() {
   )
 })
 """,
+
+    'Variables instrumentales (IV / 2SLS)': r"""
+# Variables instrumentales (IV / 2SLS) en R base (sin AER ni sandwich)
+# Para usar tus datos: pulsa "Cargar CSV/TSV…" y ajusta las columnas abajo.
+RUTA_DATOS <- NULL
+
+if (!is.null(RUTA_DATOS)) {
+  df <- read.csv(RUTA_DATOS)
+  y_col <- "log_w"; endog_col <- "educ"; exog_cols <- c("exp"); z_cols <- c("z_dist")
+  true_beta <- NA_real_
+} else {
+  set.seed(42)
+  n_sim <- 800
+  habilidad <- rnorm(n_sim)
+  z_dist <- rnorm(n_sim)
+  exp <- runif(n_sim, 1, 20)
+  educ <- 11.0 + 0.90 * z_dist + 0.05 * exp + 0.80 * habilidad + rnorm(n_sim, 0, 1.0)
+  log_w <- 1.20 + 0.10 * educ + 0.03 * exp + 0.60 * habilidad + rnorm(n_sim, 0, 0.50)
+  df <- data.frame(log_w = log_w, educ = educ, exp = exp, z_dist = z_dist)
+  y_col <- "log_w"; endog_col <- "educ"; exog_cols <- c("exp"); z_cols <- c("z_dist")
+  true_beta <- 0.10
+}
+
+cols <- unique(c(y_col, endog_col, exog_cols, z_cols))
+df <- df[complete.cases(df[, cols, drop = FALSE]), cols, drop = FALSE]
+n <- nrow(df)
+
+y <- as.numeric(df[[y_col]])
+x_end <- as.numeric(df[[endog_col]])
+X <- as.matrix(cbind(Intercepto = 1, df[, c(endog_col, exog_cols), drop = FALSE]))
+Z <- as.matrix(cbind(Intercepto = 1, df[, c(z_cols, exog_cols), drop = FALSE]))
+k <- ncol(X)
+q_excl <- length(z_cols)
+
+# 1) Primera etapa y F parcial
+fs_full <- lm.fit(Z, x_end)
+Z_rest <- as.matrix(cbind(Intercepto = 1, df[, exog_cols, drop = FALSE]))
+fs_rest <- lm.fit(Z_rest, x_end)
+ssr_u <- sum(fs_full$residuals^2)
+ssr_r <- sum(fs_rest$residuals^2)
+f_first <- ((ssr_r - ssr_u) / q_excl) / (ssr_u / (n - ncol(Z)))
+p_first <- pf(f_first, df1 = q_excl, df2 = n - ncol(Z), lower.tail = FALSE)
+
+# 2) OLS de referencia con EE HC1
+fit_ols <- lm.fit(X, y)
+e_ols <- fit_ols$residuals
+A_ols <- solve(crossprod(X))
+V_ols <- (n / (n - k)) * A_ols %*% crossprod(X * e_ols) %*% A_ols
+se_ols <- sqrt(V_ols[cbind(seq_len(k), seq_len(k))])
+b_ols <- as.numeric(fit_ols$coefficients)
+
+# 3) 2SLS exacto (residuos usando X original, no X_hat)
+gamma_hat <- qr.solve(Z, X)
+X_hat <- Z %*% gamma_hat
+b_iv <- as.numeric(qr.solve(X_hat, y))
+e_iv <- as.numeric(y - X %*% b_iv)
+A_iv <- solve(crossprod(X_hat))
+V_iv <- (n / (n - k)) * A_iv %*% crossprod(X_hat * e_iv) %*% A_iv
+se_iv <- sqrt(V_iv[cbind(seq_len(k), seq_len(k))])
+t_iv <- b_iv / se_iv
+p_iv <- 2 * pt(-abs(t_iv), df = n - k)
+
+# 4) Prueba de endogeneidad Wu-Hausman (función de control)
+X_wh <- cbind(X, v_hat = fs_full$residuals)
+fit_wh <- lm.fit(X_wh, y)
+A_wh <- solve(crossprod(X_wh))
+V_wh <- (n / (n - ncol(X_wh))) * A_wh %*% crossprod(X_wh * fit_wh$residuals) %*% A_wh
+se_wh <- sqrt(V_wh[cbind(seq_len(ncol(X_wh)), seq_len(ncol(X_wh)))])
+wh_t <- fit_wh$coefficients[ncol(X_wh)] / se_wh[ncol(X_wh)]
+wh_p <- 2 * pt(-abs(wh_t), df = n - ncol(X_wh))
+
+cat(sprintf("N = %d | F 1.a etapa = %.2f (p = %.4g) | Wu-Hausman p = %.4g\n", n, f_first, p_first, wh_p))
+cat(sprintf("OLS  (%s) = %.4f (EE HC1 = %.4f)\n", endog_col, b_ols[2], se_ols[2]))
+cat(sprintf("2SLS (%s) = %.4f (EE HC1 = %.4f, p = %.4g)\n", endog_col, b_iv[2], se_iv[2], p_iv[2]))
+
+# Tabla hacia LaTeX
+tab <- data.frame(
+  Variable = colnames(X),
+  OLS = b_ols,
+  EE_OLS_HC1 = se_ols,
+  IV_2SLS = b_iv,
+  EE_2SLS_HC1 = se_iv,
+  p_2SLS = p_iv
+)
+arfex_latex(
+  tab,
+  caption = sprintf("OLS vs. 2SLS (EE HC1; F 1.a etapa = %.2f, Wu-Hausman p = %.3g)", f_first, wh_p),
+  label = "tab:iv_2sls_r",
+  digits = 4
+)
+
+# Gráfica diagnóstica
+arfex_plot(function() {
+  op <- par(mfrow = c(1, 2), mar = c(4.3, 4.3, 2.8, 1.0))
+  on.exit(par(op), add = TRUE)
+  z0 <- df[[z_cols[1]]]
+  plot(z0, x_end, pch = 16, cex = 0.55, col = rgb(0.29, 0.33, 0.41, 0.35),
+       xlab = z_cols[1], ylab = endog_col,
+       main = sprintf("1.a etapa (F = %.1f)", f_first))
+  abline(lm(x_end ~ z0), col = "#6E1423", lwd = 2.2)
+  grid(col = "gray88")
+
+  crit <- qt(0.975, df = n - k)
+  est <- c(b_ols[2], b_iv[2])
+  lo <- est - crit * c(se_ols[2], se_iv[2])
+  hi <- est + crit * c(se_ols[2], se_iv[2])
+  xlim <- range(c(lo, hi, if (!is.na(true_beta)) true_beta else est))
+  pad <- 0.12 * diff(xlim)
+  plot(est, c(2, 1), xlim = c(xlim[1] - pad, xlim[2] + pad), ylim = c(0.4, 2.6),
+       yaxt = "n", pch = 16, cex = 1.4, col = "#6E1423",
+       xlab = sprintf("Efecto de %s (IC 95%% HC1)", endog_col), ylab = "",
+       main = "OLS vs. 2SLS")
+  axis(2, at = c(2, 1), labels = c("OLS", "2SLS"), las = 1)
+  arrows(lo, c(2, 1), hi, c(2, 1), angle = 90, code = 3, length = 0.08, col = "#2C5282", lwd = 2)
+  if (!is.na(true_beta)) {
+    abline(v = true_beta, col = "#B7791F", lty = 2, lwd = 1.8)
+  }
+  grid(nx = NULL, ny = NA, col = "gray88")
+})
+""",
+    'Datos de panel (efectos fijos y errores agrupados)': r"""
+# Datos de panel en R base: OLS agrupado vs. FE entidad y FE doble (FWL, EE CR1)
+# Válido para paneles balanceados y desbalanceados sin plm, fixest ni sandwich.
+RUTA_DATOS <- NULL
+
+if (!is.null(RUTA_DATOS)) {
+  df <- read.csv(RUTA_DATOS)
+  id_col <- "id"; t_col <- "t"; y_col <- "y"; x_cols <- c("x", "z")
+  true_bx <- NA_real_
+} else {
+  set.seed(42)
+  n_ent <- 60; n_per <- 10
+  ids <- rep(seq_len(n_ent), each = n_per)
+  ts <- rep(seq_len(n_per), times = n_ent)
+  alpha_i <- rnorm(n_ent, 0, 1.5)
+  alpha_vec <- alpha_i[ids]
+  x <- 0.90 * alpha_vec + 0.40 * ts + rnorm(n_ent * n_per)
+  z <- rnorm(n_ent * n_per)
+  eps <- numeric(n_ent * n_per)
+  for (i in seq_len(n_ent)) {
+    idx <- ((i - 1) * n_per + 1):(i * n_per)
+    e_prev <- rnorm(1, 0, 0.8)
+    for (j in seq_along(idx)) {
+      e_prev <- 0.40 * e_prev + rnorm(1, 0, 0.8)
+      eps[idx[j]] <- e_prev
+    }
+  }
+  y <- 1.0 + 0.50 * x - 0.30 * z + alpha_vec + 0.08 * ts + eps
+  df <- data.frame(id = ids, t = ts, y = y, x = x, z = z)
+  id_col <- "id"; t_col <- "t"; y_col <- "y"; x_cols <- c("x", "z")
+  true_bx <- 0.50
+}
+
+cols <- c(id_col, t_col, y_col, x_cols)
+df <- df[complete.cases(df[, cols, drop = FALSE]), cols, drop = FALSE]
+grp <- as.factor(df[[id_col]])
+n_obs <- nrow(df)
+n_groups <- nlevels(grp)
+
+demean_by <- function(M, g) {
+  M <- as.matrix(M)
+  out <- matrix(0, nrow = nrow(M), ncol = ncol(M))
+  colnames(out) <- colnames(M)
+  for (j in seq_len(ncol(M))) {
+    out[, j] <- M[, j] - ave(M[, j], g, FUN = mean)
+  }
+  out
+}
+
+fit_cr1 <- function(y_vec, X_mat, g, k_eff) {
+  X_mat <- as.matrix(X_mat)
+  fit <- lm.fit(X_mat, y_vec)
+  b <- as.numeric(fit$coefficients)
+  e <- as.numeric(fit$residuals)
+  XtX_inv <- solve(crossprod(X_mat))
+  scores <- rowsum(X_mat * e, group = g, reorder = FALSE)
+  G <- nrow(scores)
+  scale <- (G / (G - 1)) * ((length(y_vec) - 1) / max(length(y_vec) - k_eff, 1))
+  V <- scale * XtX_inv %*% crossprod(scores) %*% XtX_inv
+  se <- sqrt(pmax(V[cbind(seq_len(nrow(V)), seq_len(ncol(V)))], 0))
+  tval <- b / se
+  pval <- 2 * pt(-abs(tval), df = max(G - 1, 1))
+  tss <- sum((y_vec - mean(y_vec))^2)
+  r2 <- if (tss > 0) 1 - sum(e^2) / tss else NA_real_
+  list(beta = b, se = se, t = tval, p = pval, r2 = r2, G = G)
+}
+
+y_raw <- as.numeric(df[[y_col]])
+X_raw <- as.matrix(df[, x_cols, drop = FALSE])
+X_pool <- cbind(Intercepto = 1, X_raw)
+res_pool <- fit_cr1(y_raw, X_pool, grp, k_eff = ncol(X_pool))
+
+y_dm <- as.numeric(demean_by(y_raw, grp)[, 1])
+X_fe <- demean_by(X_raw, grp)
+res_fe <- fit_cr1(y_dm, X_fe, grp, k_eff = ncol(X_raw) + n_groups)
+
+T_dum <- model.matrix(~ factor(df[[t_col]]))[, -1, drop = FALSE]
+Z_tw <- demean_by(cbind(X_raw, T_dum), grp)
+res_tw <- fit_cr1(y_dm, Z_tw, grp, k_eff = ncol(X_raw) + n_groups + ncol(T_dum))
+
+cat(sprintf("Panel: N = %d | G = %d entidades | R2w (FE doble) = %.3f\n", n_obs, n_groups, res_tw$r2))
+cat(sprintf("OLS agrupado (%s) = %.4f (EE CR1 = %.4f)\n", x_cols[1], res_pool$beta[2], res_pool$se[2]))
+cat(sprintf("FE entidad   (%s) = %.4f (EE CR1 = %.4f)\n", x_cols[1], res_fe$beta[1], res_fe$se[1]))
+cat(sprintf("FE doble     (%s) = %.4f (EE CR1 = %.4f)\n", x_cols[1], res_tw$beta[1], res_tw$se[1]))
+
+tab <- data.frame(
+  Variable = x_cols,
+  OLS_agrupado = res_pool$beta[-1],
+  EE_OLS = res_pool$se[-1],
+  FE_entidad = res_fe$beta,
+  EE_FE = res_fe$se,
+  FE_doble = res_tw$beta[seq_along(x_cols)],
+  EE_TWFE = res_tw$se[seq_along(x_cols)]
+)
+arfex_latex(
+  tab,
+  caption = sprintf("Datos de panel (EE CR1 por entidad; N = %d, G = %d, R2w = %.3f)", n_obs, n_groups, res_tw$r2),
+  label = "tab:panel_fe_r",
+  digits = 4
+)
+
+arfex_plot(function() {
+  op <- par(mfrow = c(1, 2), mar = c(4.3, 5.2, 2.8, 1.0))
+  on.exit(par(op), add = TRUE)
+  crit <- qt(0.975, df = max(n_groups - 1, 1))
+  est <- c(res_pool$beta[2], res_fe$beta[1], res_tw$beta[1])
+  ses <- c(res_pool$se[2], res_fe$se[1], res_tw$se[1])
+  lo <- est - crit * ses
+  hi <- est + crit * ses
+  xlim <- range(c(lo, hi, if (!is.na(true_bx)) true_bx else est))
+  pad <- 0.12 * diff(xlim)
+  plot(est, c(3, 2, 1), xlim = c(xlim[1] - pad, xlim[2] + pad), ylim = c(0.4, 3.6),
+       yaxt = "n", pch = 16, cex = 1.35, col = "#6E1423",
+       xlab = sprintf("Efecto de %s (IC 95%% CR1)", x_cols[1]), ylab = "",
+       main = "OLS agrupado vs. FE")
+  axis(2, at = c(3, 2, 1), labels = c("OLS", "FE ent.", "FE doble"), las = 1)
+  arrows(lo, c(3, 2, 1), hi, c(3, 2, 1), angle = 90, code = 3, length = 0.08, col = "#2C5282", lwd = 2)
+  if (!is.na(true_bx)) {
+    abline(v = true_bx, col = "#B7791F", lty = 2, lwd = 1.8)
+  }
+  grid(nx = NULL, ny = NA, col = "gray88")
+
+  xm <- tapply(df[[x_cols[1]]], grp, mean)
+  ym <- tapply(df[[y_col]], grp, mean)
+  plot(xm, ym, pch = 16, cex = 0.9, col = "#2C5282",
+       xlab = paste("Media por entidad:", x_cols[1]),
+       ylab = paste("Media por entidad:", y_col),
+       main = "Variación between")
+  grid(col = "gray88")
+})
+""",
+    'Diferencias en diferencias (DiD y estudio de evento)': r"""
+# Diferencias en diferencias (DiD) y estudio de evento en R base (TWFE + EE CR1)
+# Referencia omitida en el estudio de evento: k = -1.
+RUTA_DATOS <- NULL
+
+if (!is.null(RUTA_DATOS)) {
+  df <- read.csv(RUTA_DATOS)
+  id_col <- "id"; t_col <- "t"; y_col <- "y"; treat_col <- "treated"
+  t_treat <- 0L
+} else {
+  set.seed(42)
+  n_ent <- 80; times <- -4:3; n_per <- length(times); t_treat <- 0L
+  true_taus <- c("0" = 1.5, "1" = 2.2, "2" = 2.6, "3" = 2.8)
+  ids <- rep(seq_len(n_ent), each = n_per)
+  ts <- rep(times, times = n_ent)
+  treated_ent <- as.integer(seq_len(n_ent) > n_ent / 2)
+  treated <- treated_ent[ids]
+  alpha_i <- rnorm(n_ent, 0, 0.8) + 2.0 * treated_ent
+  lambda_t <- 0.25 * ts + 0.15 * sin(ts)
+  tau_vec <- ifelse(as.character(ts) %in% names(true_taus), true_taus[as.character(ts)], 0) * treated
+  eps <- numeric(n_ent * n_per)
+  for (i in seq_len(n_ent)) {
+    idx <- ((i - 1) * n_per + 1):(i * n_per)
+    e_prev <- rnorm(1, 0, 0.7)
+    for (j in seq_along(idx)) {
+      e_prev <- 0.35 * e_prev + rnorm(1, 0, 0.7)
+      eps[idx[j]] <- e_prev
+    }
+  }
+  y <- 10.0 + alpha_i[ids] + lambda_t + tau_vec + eps
+  df <- data.frame(id = ids, t = ts, treated = treated, y = y)
+  id_col <- "id"; t_col <- "t"; y_col <- "y"; treat_col <- "treated"
+}
+
+cols <- c(id_col, t_col, y_col, treat_col)
+df <- df[complete.cases(df[, cols, drop = FALSE]), cols, drop = FALSE]
+df$k <- as.integer(df[[t_col]]) - as.integer(t_treat)
+df$post <- as.integer(df$k >= 0L)
+df$did <- as.integer(df[[treat_col]]) * df$post
+grp <- as.factor(df[[id_col]])
+n_obs <- nrow(df)
+n_groups <- nlevels(grp)
+
+demean_by <- function(M, g) {
+  M <- as.matrix(M)
+  out <- matrix(0, nrow = nrow(M), ncol = ncol(M))
+  colnames(out) <- colnames(M)
+  for (j in seq_len(ncol(M))) {
+    out[, j] <- M[, j] - ave(M[, j], g, FUN = mean)
+  }
+  out
+}
+
+fit_twfe_cr1 <- function(y_vec, X_mat, t_vec, g) {
+  X_mat <- as.matrix(X_mat)
+  T_dum <- model.matrix(~ factor(t_vec))[, -1, drop = FALSE]
+  y_dm <- as.numeric(demean_by(y_vec, g)[, 1])
+  Z_dm <- demean_by(cbind(X_mat, T_dum), g)
+  fit <- lm.fit(Z_dm, y_dm)
+  b <- as.numeric(fit$coefficients)
+  e <- as.numeric(fit$residuals)
+  XtX_inv <- solve(crossprod(Z_dm))
+  scores <- rowsum(Z_dm * e, group = g, reorder = FALSE)
+  G <- nrow(scores)
+  k_eff <- ncol(X_mat) + G + ncol(T_dum)
+  scale <- (G / (G - 1)) * ((length(y_dm) - 1) / max(length(y_dm) - k_eff, 1))
+  V <- scale * XtX_inv %*% crossprod(scores) %*% XtX_inv
+  se <- sqrt(pmax(V[cbind(seq_len(nrow(V)), seq_len(ncol(V)))], 0))
+  tval <- b / se
+  pval <- 2 * pt(-abs(tval), df = max(G - 1, 1))
+  list(beta = b, se = se, t = tval, p = pval, V = V, G = G)
+}
+
+# 1) DiD 2x2 y TWFE
+res_did <- fit_twfe_cr1(as.numeric(df[[y_col]]), matrix(df$did, ncol = 1), df[[t_col]], grp)
+att_hat <- res_did$beta[1]; att_se <- res_did$se[1]; att_p <- res_did$p[1]
+
+# 2) Estudio de evento (ref. k = -1)
+k_vals <- sort(setdiff(unique(df$k), -1L))
+X_es <- sapply(k_vals, function(kv) as.numeric(df$k == kv & df[[treat_col]] == 1L))
+X_es <- as.matrix(X_es)
+colnames(X_es) <- paste0("k=", k_vals)
+res_es <- fit_twfe_cr1(as.numeric(df[[y_col]]), X_es, df[[t_col]], grp)
+
+# 3) Prueba conjunta de pre-tendencias (k < -1)
+pre_idx <- which(k_vals < -1L)
+if (length(pre_idx) > 0) {
+  b_pre <- res_es$beta[pre_idx]
+  V_pre <- res_es$V[pre_idx, pre_idx, drop = FALSE]
+  f_pre <- as.numeric(t(b_pre) %*% solve(V_pre, b_pre)) / length(pre_idx)
+  p_pre <- pf(f_pre, df1 = length(pre_idx), df2 = max(n_groups - 1, 1), lower.tail = FALSE)
+} else {
+  f_pre <- NA_real_; p_pre <- NA_real_
+}
+
+cat(sprintf("TWFE DiD ATT = %.4f (EE CR1 = %.4f, p = %.4g)\n", att_hat, att_se, att_p))
+cat(sprintf("Pre-tendencias F = %.3f (p = %.4g)\n", f_pre, p_pre))
+
+tab <- data.frame(
+  Estimador = c("ATT (TWFE 2x2)", paste0("k = ", k_vals)),
+  Coef = c(att_hat, res_es$beta[seq_along(k_vals)]),
+  EE_CR1 = c(att_se, res_es$se[seq_along(k_vals)]),
+  p_valor = c(att_p, res_es$p[seq_along(k_vals)])
+)
+arfex_latex(
+  tab,
+  caption = sprintf("DiD TWFE y estudio de evento (ref. k=-1; pre-tend. p = %.3f)", p_pre),
+  label = "tab:did_event_r",
+  digits = 4
+)
+
+arfex_plot(function() {
+  op <- par(mfrow = c(1, 2), mar = c(4.3, 4.3, 2.8, 1.0))
+  on.exit(par(op), add = TRUE)
+
+  ks <- sort(unique(df$k))
+  m_ctrl <- sapply(ks, function(kv) mean(df[[y_col]][df$k == kv & df[[treat_col]] == 0L]))
+  m_trt  <- sapply(ks, function(kv) mean(df[[y_col]][df$k == kv & df[[treat_col]] == 1L]))
+  yr <- range(c(m_ctrl, m_trt))
+  plot(ks, m_ctrl, type = "o", pch = 16, col = "#4A5568", lwd = 2, ylim = yr,
+       xlab = "Tiempo relativo (k)", ylab = y_col, main = "Medias por grupo")
+  lines(ks, m_trt, type = "o", pch = 15, col = "#6E1423", lwd = 2)
+  abline(v = -0.5, col = "#B7791F", lty = 2, lwd = 1.5)
+  legend("topleft", legend = c("Control", "Tratados"),
+         col = c("#4A5568", "#6E1423"), pch = c(16, 15), lty = 1, bty = "n", cex = 0.85)
+  grid(col = "gray88")
+
+  crit <- qt(0.975, df = max(n_groups - 1, 1))
+  all_k <- sort(c(k_vals, -1L))
+  b_all <- sapply(all_k, function(kv) if (kv == -1L) 0 else res_es$beta[match(kv, k_vals)])
+  s_all <- sapply(all_k, function(kv) if (kv == -1L) 0 else res_es$se[match(kv, k_vals)])
+  lo <- b_all - crit * s_all; hi <- b_all + crit * s_all
+  plot(all_k, b_all, ylim = range(c(lo, hi, 0)), pch = 16, cex = 1.2, col = "#6E1423",
+       xlab = "Tiempo relativo (k, ref. k = -1)", ylab = "Efecto estimado (IC 95% CR1)",
+       main = sprintf("Estudio de evento (pre p = %.3f)", p_pre))
+  abline(h = 0, col = "#4A5568", lwd = 1.0)
+  abline(v = -0.5, col = "#B7791F", lty = 2, lwd = 1.5)
+  arrows(all_k, lo, all_k, hi, angle = 90, code = 3, length = 0.05, col = "#2C5282", lwd = 1.8)
+  grid(col = "gray88")
+})
+""",
 }

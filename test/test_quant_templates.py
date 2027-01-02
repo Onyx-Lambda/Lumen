@@ -162,3 +162,75 @@ def test_plan_data_path_edit_r():
     assert code_lit[: rep_l["start"]] + rep_l["text"] + code_lit[rep_l["end"] :] == (
         'df <- arfex_read_data("/nuevo.csv")\n'
     )
+def test_new_econometrics_templates_python_execute():
+    import os
+    import pytest
+
+    pytest.importorskip("numpy")
+    pytest.importorskip("pandas")
+    pytest.importorskip("scipy")
+    pytest.importorskip("statsmodels")
+    pytest.importorskip("matplotlib")
+
+    os.environ.setdefault("MPLBACKEND", "Agg")
+    templates = _extract_dict_literal(ROOT / "ui" / "quant_ide.py", "ECONOMICS_TEMPLATES")
+    targets = (
+        ("Variables instrumentales (IV / 2SLS)", "beta_iv", 1, 0.10, 0.08),
+        ("Datos de panel (efectos fijos y errores agrupados)", "res_tw", "beta", 0.50, 0.12),
+        ("Diferencias en diferencias (DiD y estudio de evento)", "att_hat", None, 2.275, 0.35),
+    )
+    for name, var_name, idx, truth, tol in targets:
+        assert name in templates
+        tex_calls = []
+        plot_calls = []
+        ns = {
+            "__name__": "__main__",
+            "arfex_latex": lambda expr: tex_calls.append(str(expr)),
+            "arfex_plot": lambda fig=None: plot_calls.append(fig),
+        }
+        exec(compile(templates[name], f"ECONOMICS_TEMPLATES[{name}]", "exec"), ns)
+        assert tex_calls and "\\begin{table}" in tex_calls[0]
+        assert len(plot_calls) == 1
+        if idx is None:
+            est = float(ns[var_name])
+        elif isinstance(idx, int):
+            est = float(ns[var_name][idx])
+        else:
+            est = float(ns[var_name][idx][0])
+        assert abs(est - truth) < tol, f"{name}: est={est}, esperado≈{truth}"
+
+
+def test_new_econometrics_templates_r_execute(tmp_path):
+    import subprocess
+    import pytest
+
+    resolved = quant_r.resolve_rscript_executable()
+    r_exe = resolved[0] if isinstance(resolved, tuple) else resolved
+    if not r_exe:
+        pytest.skip("Rscript no disponible")
+
+    names = (
+        "Variables instrumentales (IV / 2SLS)",
+        "Datos de panel (efectos fijos y errores agrupados)",
+        "Diferencias en diferencias (DiD y estudio de evento)",
+    )
+    for idx, name in enumerate(names):
+        assert name in quant_r.R_ECONOMICS_TEMPLATES
+        wdir = tmp_path / f"r_tpl_{idx}"
+        wdir.mkdir()
+        runner_path, _user_script = quant_r.prepare_r_execution(
+            quant_r.R_ECONOMICS_TEMPLATES[name], wdir
+        )
+        proc = subprocess.run(
+            [r_exe, "--vanilla", str(runner_path)],
+            cwd=str(wdir),
+            capture_output=True,
+            text=True,
+            timeout=25,
+            check=False,
+        )
+        assert proc.returncode == 0, f"{name} falló:\n{proc.stdout}\n{proc.stderr}"
+        parsed = quant_r.parse_quant_stdout(proc.stdout)
+        plots = parsed[1] if isinstance(parsed, tuple) and len(parsed) >= 2 else []
+        assert plots, f"{name} no generó gráfica"
+        assert "ARFEX_LATEX" in proc.stdout or (len(parsed) >= 3 and parsed[2]), f"{name} sin bloque LaTeX"

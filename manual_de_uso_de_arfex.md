@@ -177,12 +177,15 @@ Dentro de los scripts Python del IDE tienes disponibles dos utilidades integrada
 
 ### 6.3. Plantillas económicas integradas
 
-- **Python (4):**
+- **Python (7):**
   - `Cobb-Douglas (Lagrangiano)`
   - `Oferta y demanda (gráfica)`
   - `Regresión OLS rápida`
   - `Modelo IS-LM`
-- **R (8):**
+  - `Variables instrumentales (IV / 2SLS)`
+  - `Datos de panel (efectos fijos y errores agrupados)`
+  - `Diferencias en diferencias (DiD y estudio de evento)`
+- **R (11):**
   - `Regresión OLS + gráfica y LaTeX`
   - `Importar datos (CSV / TSV / Excel / Stata / RDS)`
   - `Regresión múltiple y diagnóstico`
@@ -191,6 +194,9 @@ Dentro de los scripts Python del IDE tienes disponibles dos utilidades integrada
   - `Oferta y demanda (equilibrio y excedentes)`
   - `Modelo IS-LM (equilibrio y política fiscal)`
   - `Series de tiempo (ADF, ARIMA y pronóstico)`
+  - `Variables instrumentales (IV / 2SLS)`
+  - `Datos de panel (efectos fijos y errores agrupados)`
+  - `Diferencias en diferencias (DiD y estudio de evento)`
 
 Las figuras y tablas generadas se pueden exportar directamente al proyecto activo de **Thesis Studio**.
 
