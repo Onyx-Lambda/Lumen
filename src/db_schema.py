@@ -1,4 +1,4 @@
-"""Esquema SQLite canónico de la biblioteca (compartido por store.py y packages.py)."""
+"""Esquema SQLite canónico de la biblioteca (compartido por store.py y packages/)."""
 from __future__ import annotations
 
 import sqlite3

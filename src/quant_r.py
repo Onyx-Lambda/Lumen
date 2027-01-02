@@ -1,7 +1,7 @@
 """Soporte puro del motor R para el IDE cuantitativo de ArfeX.
 
 Módulo independiente de PySide6 para facilitar pruebas unitarias y de CI.
-Reutiliza ``env_manager.py`` para resolver ``Rscript`` y respeta el protocolo
+Reutiliza ``env_manager/`` para resolver ``Rscript`` y respeta el protocolo
 de etiquetas ``[[ARFEX_PLOT:...]]`` / ``[[ARFEX_LATEX:...]]`` del IDE.
 """
 from __future__ import annotations
