@@ -170,24 +170,8 @@ python3 -m pytest -q test/test_econ_tikz.py   # 16 pruebas (macros TikZ)
 - **Reportar un fallo o proponer una mejora:** abre un [Issue](https://github.com/Onyx-Lambda/ArfeX/issues) indicando tu sistema (Linux o Windows), la versión y cómo reproducirlo.
 - **Enviar un Pull Request:** crea una rama descriptiva (`feat/mi-mejora`, `fix/visor-pdf`), ejecuta las pruebas y explica qué resuelve y cómo probarlo.
 - **Versiones y cambios:** el proyecto sigue [SemVer 2.0.0](VERSIONING.md) y registra los cambios en [`CHANGELOG.md`](CHANGELOG.md) (formato *Keep a Changelog*).
-- **Importante:** no modifiques las direcciones de donación de este archivo ni de la web en un PR sin avisar; se revisan manualmente.
+- **Importante:** no modifiques las direcciones de donación de la web en un PR sin avisar; se revisan manualmente.
 - **Contacto:** [onyxlambda@proton.me](mailto:onyxlambda@proton.me)
-
----
-
-## Apoyar el proyecto (opcional)
-
-ArfeX es **gratuito, de código abierto, sin anuncios y sin funciones bloqueadas**; no necesitas donar para usarlo. Hoy se mantiene de forma individual y seguirá mejorando aunque no haya ingresos. Donar es voluntario y **no garantiza soporte inmediato ni plazos fijos**. Si en el futuro se suman colaboradores constantes, acordaremos de forma transparente cómo administrar o repartir cualquier apoyo recibido.
-
-| Moneda | Red | Dirección |
-|---|---|---|
-| **BTC** | Bitcoin | `bc1qs2sgn76khvegkxaew9889pxakxqq9qp4shayh3` |
-| **SOL** | Solana | `6PmpwNJ8bRXovEWXnJb7PmSDjXpWqJRzr3f5hgNVGEhS` |
-| **USDT** | Solana (SPL) | `6PmpwNJ8bRXovEWXnJb7PmSDjXpWqJRzr3f5hgNVGEhS` |
-
-> **Verifica la red antes de enviar.** SOL y USDT comparten la misma dirección de Solana. **No envíes USDT por Tron ni por Ethereum** a esa dirección: los fondos se perderían.
-
-Compara siempre la dirección con la del [sitio web](https://onyx-lambda.github.io/ArfeX/#donaciones). ArfeX nunca te pedirá frases semilla ni llaves privadas.
 
 ---
 
