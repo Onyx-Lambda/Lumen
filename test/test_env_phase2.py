@@ -225,95 +225,36 @@ class TestLatexIntegration(unittest.TestCase):
 
 
 class TestQuantIdeScriptWorkerIntegration(unittest.TestCase):
-    def _load_worker_namespace(self):
-        # Extraer _resolve_script_python y ScriptWorker sin importar PySide6 ni dependencias GUI
-        import ast
-        import os
-        import re
-        import subprocess
-        import time
-
-        src = (SRC_DIR / "ui" / "quant_ide.py").read_text(encoding="utf-8")
-        tree = ast.parse(src)
-        wanted = []
-        for node in tree.body:
-            if isinstance(node, ast.FunctionDef) and node.name == "_resolve_script_python":
-                wanted.append(node)
-            elif isinstance(node, ast.ClassDef) and node.name == "ScriptWorker":
-                wanted.append(node)
-        self.assertEqual(len(wanted), 2, "Faltan _resolve_script_python o ScriptWorker en ui/quant_ide.py")
-
-        class _FakeSignal:
-            def __init__(self, *_a):
-                self._cbs = []
-            def emit(self, payload):
-                for cb in self._cbs:
-                    cb(payload)
-            def connect(self, cb):
-                self._cbs.append(cb)
-
-        class _FakeQThread:
-            def __init__(self, parent=None):
-                self.parent = parent
-                self.finished_run = _FakeSignal()
-
-        ns = {
-            "Path": Path,
-            "os": os,
-            "re": re,
-            "subprocess": subprocess,
-            "sys": sys,
-            "time": time,
-            "QThread": _FakeQThread,
-            "Signal": _FakeSignal,
-            "_RUNNER_PREAMBLE": "",
-            "_ARFEX_PDF_COMPANION_HOOK": "",
-            "_PLOT_TAG_RE": re.compile(r"^__PLOT__(.*)$"),
-            "_LATEX_TAG_RE": re.compile(r"^__LATEX__(.*)$"),
-        }
-        mod_ast = ast.Module(body=wanted, type_ignores=[])
-        exec(compile(mod_ast, "ui/quant_ide.py", "exec"), ns)
-        return ns
-
     def test_script_worker_disabled_and_custom_python(self) -> None:
-        ns = self._load_worker_namespace()
-        ScriptWorker = ns["ScriptWorker"]
-        _resolve_script_python = ns["_resolve_script_python"]
+        import quant_python as qp
 
         with tempfile.TemporaryDirectory() as td:
-            # 1. Deshabilitado -> emite ok=False sin escribir _arfex_run.py ni llamar Popen
-            events = []
-            w_dis = ScriptWorker("print(1)", td)
-            w_dis.finished_run.connect(events.append)
+            # 1. Deshabilitado -> devuelve ok=False sin escribir _arfex_run.py ni llamar Popen
             cfg_dis = em.EnvConfig(quant_python=em.CapabilityConfig(mode="disabled"))
             with mock.patch.object(em, "load_config", return_value=cfg_dis):
                 with mock.patch("subprocess.Popen", side_effect=AssertionError("No debe lanzar Popen")):
-                    w_dis.run()
-            self.assertEqual(len(events), 1)
-            self.assertFalse(events[0]["ok"])
-            self.assertIn("deshabilitado", events[0]["stderr"].lower())
+                    res_dis = qp.run_quant_script("print(1)", td)
+            self.assertFalse(res_dis["ok"])
+            self.assertIn("deshabilitado", str(res_dis["stderr"]).lower())
             self.assertFalse((Path(td) / "_arfex_run.py").exists())
 
             # 2. Override explícito python_exe -> se usa ese intérprete exacto
-            events2 = []
-            w_ok = ScriptWorker("print('hola')", td, python_exe="/custom/venv/bin/python")
-            w_ok.finished_run.connect(events2.append)
             fake_proc = mock.MagicMock()
             fake_proc.communicate.return_value = ("hola\n", "")
             fake_proc.returncode = 0
             fake_proc.poll.return_value = 0
             with mock.patch("subprocess.Popen", return_value=fake_proc) as m_popen:
-                w_ok.run()
+                res_ok = qp.run_quant_script("print('hola')", td, python_exe="/custom/venv/bin/python")
             self.assertEqual(m_popen.call_args.args[0][0], "/custom/venv/bin/python")
-            self.assertTrue(events2[0]["ok"])
-            self.assertEqual(events2[0]["stdout"], "hola")
+            self.assertTrue(res_ok["ok"])
+            self.assertEqual(res_ok["stdout"], "hola")
 
             # 3. _resolve_script_python devuelve ruta de env_manager cuando mode="managed"
             managed_py = _make_exec(em.venv_python_path(em.managed_quant_venv_dir(td)))
             cfg_man = em.EnvConfig(quant_python=em.CapabilityConfig(mode="managed"))
             with mock.patch.object(em, "load_config", return_value=cfg_man):
                 with mock.patch.object(em, "default_data_dir", return_value=Path(td)):
-                    py_path, py_err = _resolve_script_python()
+                    py_path, py_err = qp._resolve_script_python()
             self.assertIsNone(py_err)
             self.assertIsNotNone(py_path)
             self.assertEqual(Path(py_path).resolve(), managed_py.resolve())

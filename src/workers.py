@@ -1,6 +1,12 @@
 """Hilos y tareas en segundo plano (indexación, render de notas y metadatos)."""
 from __future__ import annotations
-from library_exporter import ExportOptions, ExportReport, export_library
+from library_exporter import (
+    ExportOptions,
+    ExportReport,
+    _ExportCancelled,
+    export_library,
+    export_library_bg,
+)
 
 import os
 import re
@@ -806,54 +812,5 @@ if _HAS_QT:
                 pass
 
 
-class _ExportCancelled(Exception):
-    # Señal interna para detener la exportación cuando TaskWorker cancela.
-    pass
 
 
-def export_library_bg(
-    db_path: str,
-    destination: str,
-    *,
-    include_files: bool = False,
-    include_covers: bool = True,
-    include_sqlite_copy: bool = False,
-    formats: tuple[str, ...] = ("json", "csv", "markdown", "bibtex"),
-    verify_sha256: bool = True,
-    emit_cb=None,
-    cancel_cb=None,
-) -> ExportReport:
-    # Exporta la biblioteca de ArfeX en segundo plano (contrato de TaskWorker).
-    opts = ExportOptions(
-        include_files=include_files,
-        include_covers=include_covers,
-        include_sqlite_copy=include_sqlite_copy,
-        formats=formats,
-        verify_sha256=verify_sha256,
-    )
-
-    def _on_progress(cur: int, total: int, msg: str) -> None:
-        if cancel_cb and cancel_cb():
-            raise _ExportCancelled("Exportación cancelada por el usuario")
-        if emit_cb:
-            emit_cb(cur, total, msg)
-
-    if cancel_cb and cancel_cb():
-        raise _ExportCancelled("Exportación cancelada por el usuario")
-
-    dest = Path(destination)
-    zip_target = dest if dest.suffix.lower() == ".zip" else Path(f"{dest}.zip")
-    try:
-        return export_library(
-            db_path,
-            destination,
-            options=opts,
-            progress_cb=_on_progress,
-        )
-    except _ExportCancelled:
-        if include_files and zip_target.exists():
-            try:
-                zip_target.unlink()
-            except OSError:
-                pass
-        raise

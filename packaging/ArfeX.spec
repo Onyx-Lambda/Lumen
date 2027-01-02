@@ -15,6 +15,7 @@ HIDDEN_IMPORTS = [
     "econ_tikz_macros",
     "ui.r_macros_panel",
     "quant_r",
+    "quant_python",
     "ui.thesis_studio",
     "ui.sources_panel",
     "ui.export_dialogs",

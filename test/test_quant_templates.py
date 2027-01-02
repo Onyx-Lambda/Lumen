@@ -11,25 +11,13 @@ if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
 import quant_r
+import quant_python  # noqa: E402
 
 
-def _extract_dict_literal(py_path: Path, var_name: str) -> dict[str, str]:
-    tree = ast.parse(py_path.read_text(encoding="utf-8"), filename=str(py_path))
-    for node in tree.body:
-        target = value = None
-        if isinstance(node, ast.Assign) and len(node.targets) == 1:
-            target, value = node.targets[0], node.value
-        elif isinstance(node, ast.AnnAssign):
-            target, value = node.target, node.value
-        if isinstance(target, ast.Name) and target.id == var_name and value is not None:
-            result = ast.literal_eval(value)
-            assert isinstance(result, dict)
-            return result
-    raise AssertionError(f"No se encontró {var_name} en {py_path}")
 
 
 def test_python_economics_templates_parse_and_cover_catalog():
-    templates = _extract_dict_literal(SRC_DIR / "ui" / "quant_ide.py", "ECONOMICS_TEMPLATES")
+    templates = quant_python.ECONOMICS_TEMPLATES
     expected = {
         "Cobb-Douglas (Lagrangiano)",
         "Oferta y demanda (gráfica)",
@@ -59,36 +47,17 @@ def test_r_economics_templates_cover_catalog():
 
 
 def test_quant_modules_define_expected_helpers_and_parse():
-    quant_ide_path = SRC_DIR / "ui" / "quant_ide.py"
-    source = quant_ide_path.read_text(encoding="utf-8")
-    tree = ast.parse(source, filename=str(quant_ide_path))
-
-    found_defs = {n.name for n in tree.body if isinstance(n, ast.FunctionDef)}
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Constant) and isinstance(node.value, str):
-            val = node.value
-            if "def arfex_latex(" in val and "def arfex_plot(" in val:
-                runner_tree = ast.parse(val, filename="ui/quant_ide.py::<runner>")
-                found_defs.update(
-                    n.name for n in runner_tree.body if isinstance(n, ast.FunctionDef)
-                )
-
+    runner_tree = ast.parse(quant_python._RUNNER_PREAMBLE, filename="quant_python.py::<runner>")
+    found_defs = {n.name for n in runner_tree.body if isinstance(n, ast.FunctionDef)}
     assert {"arfex_latex", "arfex_plot"}.issubset(found_defs)
 
     for rel in ("ui/tikz_panel.py", "ui/r_macros_panel.py"):
         path = SRC_DIR / rel
         ast.parse(path.read_text(encoding="utf-8"), filename=rel)
-def _load_data_path_helpers() -> dict[str, object]:
-    src = (SRC_DIR / "ui" / "quant_ide.py").read_text(encoding="utf-8")
-    start = src.index("# BEGIN_DATA_PATH_HELPERS")
-    end = src.index("# END_DATA_PATH_HELPERS")
-    ns: dict[str, object] = {}
-    exec(compile(src[start:end], "ui/quant_ide.py::<data_helpers>", "exec"), ns)
-    return ns
 
 
 def test_plan_data_path_edit_python():
-    plan = _load_data_path_helpers()["_plan_data_path_edit"]
+    plan = quant_python._plan_data_path_edit
 
     # Inserción nueva para CSV, TSV y Excel
     ins_csv = plan("import numpy as np\n", "/tmp/mi encuesta.csv", "python")
@@ -125,7 +94,7 @@ def test_plan_data_path_edit_python():
 
 
 def test_plan_data_path_edit_r():
-    plan = _load_data_path_helpers()["_plan_data_path_edit"]
+    plan = quant_python._plan_data_path_edit
 
     # Inserción nueva
     ins_csv = plan("", r"C:\datos\base.csv", "r")
@@ -174,7 +143,7 @@ def test_new_econometrics_templates_python_execute():
     pytest.importorskip("matplotlib")
 
     os.environ.setdefault("MPLBACKEND", "Agg")
-    templates = _extract_dict_literal(SRC_DIR / "ui" / "quant_ide.py", "ECONOMICS_TEMPLATES")
+    templates = quant_python.ECONOMICS_TEMPLATES
     targets = (
         ("Variables instrumentales (IV / 2SLS)", "beta_iv", 1, 0.10, 0.08),
         ("Datos de panel (efectos fijos y errores agrupados)", "res_tw", "beta", 0.50, 0.12),
