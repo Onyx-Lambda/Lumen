@@ -85,53 +85,17 @@ jobs:
             echo "ERROR: No hay fuentes en fonts/"
             exit 1
           fi
-          pyinstaller \
-            --noconfirm \
-            --clean \
-            --windowed \
-            --onedir \
-            --name ArfeX \
-            --add-data "assets:assets" \
-            --add-data "fonts:fonts" \
-            --paths src \
-            --hidden-import PySide6.QtSvg \
-            --hidden-import ui.quant_ide \
-            --hidden-import PySide6.QtSvgWidgets \
-            --hidden-import ui.tikz_panel \
-            --hidden-import econ_tikz_macros \
-            --hidden-import ui.r_macros_panel \
-            --hidden-import quant_r \
-            --hidden-import ui.thesis_studio \
-            --hidden-import ui.sources_panel \
-            --hidden-import ui.export_dialogs \
-            --hidden-import export_proyecto \
-            --hidden-import citas \
-            --hidden-import proyectos \
-            --hidden-import reportes \
-            --hidden-import render_worker \
-            --hidden-import index_worker \
-            --hidden-import pdf_engine \
-            --hidden-import pdf_health \
-            --hidden-import text_to_tex \
-            --hidden-import ui.text_to_tex_dialog \
-            --exclude-module PySide6.QtWebEngineCore \
-            --exclude-module PySide6.QtWebEngineWidgets \
-            --exclude-module PySide6.QtWebEngineQuick \
-            --exclude-module PySide6.QtQml \
-            --exclude-module PySide6.QtQuick \
-            --exclude-module PySide6.QtQuickWidgets \
-            --exclude-module matplotlib \
-            --exclude-module numpy \
-            --exclude-module scipy \
-            --exclude-module pandas \
-            --exclude-module sympy \
-            --exclude-module statsmodels \
-            --exclude-module PySide6.QtPdf \
-            --exclude-module PySide6.QtPdfWidgets \
-            --exclude-module PySide6.QtNetwork \
-            ArfeX.py
+          test -f assets/arfex_desktop.svg || { echo "ERROR: Falta assets/arfex_desktop.svg"; exit 1; }
+          pyinstaller --noconfirm --clean packaging/ArfeX.spec
           find dist/ArfeX -type f \( -iname '*.ttf' -o -iname '*.otf' -o -iname '*.ttc' \) | grep -q . \
             || { echo "ERROR: Las fuentes no quedaron dentro de dist/ArfeX"; exit 1; }
+          find dist/ArfeX -type f -name 'arfex_desktop.svg' | grep -q . \
+            || { echo "ERROR: Los recursos de assets/ no quedaron dentro de dist/ArfeX"; exit 1; }
+          find dist/ArfeX -path '*/assets/icons/*.svg' | grep -q . \
+            || { echo "ERROR: Los íconos SVG no quedaron dentro de dist/ArfeX"; exit 1; }
+          cp LICENSE dist/ArfeX/LICENSE
+          cp packaging/arfex.desktop dist/ArfeX/arfex.desktop
+          install -m 755 packaging/install_linux.sh dist/ArfeX/install_linux.sh
 
       - name: Comprimir distribución y generar SHA256
         run: |
@@ -177,53 +141,10 @@ jobs:
           if (-not (Get-ChildItem -Path "fonts" -File -Recurse -ErrorAction SilentlyContinue | Where-Object { $_.Extension -in ".ttf", ".otf", ".ttc" })) {
             throw "No hay fuentes en fonts/"
           }
-          $pyiArgs = @(
-            "--noconfirm",
-            "--clean",
-            "--windowed",
-            "--onedir",
-            "--name", "ArfeX",
-            "--add-data", "assets;assets",
-            "--add-data", "fonts;fonts",
-            "--paths", "src",
-            "--hidden-import", "PySide6.QtSvg",
-            "--hidden-import", "ui.quant_ide",
-            "--hidden-import", "PySide6.QtSvgWidgets",
-            "--hidden-import", "ui.tikz_panel",
-            "--hidden-import", "econ_tikz_macros",
-            "--hidden-import", "ui.r_macros_panel",
-            "--hidden-import", "quant_r",
-            "--hidden-import", "ui.thesis_studio",
-            "--hidden-import", "ui.sources_panel",
-            "--hidden-import", "ui.export_dialogs",
-            "--hidden-import", "export_proyecto",
-            "--hidden-import", "citas",
-            "--hidden-import", "proyectos",
-            "--hidden-import", "reportes",
-            "--hidden-import", "render_worker",
-            "--hidden-import", "index_worker",
-            "--hidden-import", "pdf_engine",
-            "--hidden-import", "pdf_health",
-            "--hidden-import", "text_to_tex",
-            "--hidden-import", "ui.text_to_tex_dialog",
-            "--exclude-module", "PySide6.QtWebEngineCore",
-            "--exclude-module", "PySide6.QtWebEngineWidgets",
-            "--exclude-module", "PySide6.QtWebEngineQuick",
-            "--exclude-module", "PySide6.QtQml",
-            "--exclude-module", "PySide6.QtQuick",
-            "--exclude-module", "PySide6.QtQuickWidgets",
-            "--exclude-module", "matplotlib",
-            "--exclude-module", "numpy",
-            "--exclude-module", "scipy",
-            "--exclude-module", "pandas",
-            "--exclude-module", "sympy",
-            "--exclude-module", "statsmodels",
-            "--exclude-module", "PySide6.QtPdf",
-            "--exclude-module", "PySide6.QtPdfWidgets",
-            "--exclude-module", "PySide6.QtNetwork",
-            "ArfeX.py"
-          )
-          pyinstaller @pyiArgs
+          if (-not (Test-Path "assets\arfex_desktop.svg")) {
+            throw "Falta assets\arfex_desktop.svg"
+          }
+          pyinstaller --noconfirm --clean packaging/ArfeX.spec
           if ($LASTEXITCODE -ne 0) {
             exit $LASTEXITCODE
           }
@@ -233,6 +154,13 @@ jobs:
           if (-not (Get-ChildItem -Path "dist\ArfeX" -File -Recurse | Where-Object { $_.Extension -in ".ttf", ".otf", ".ttc" })) {
             throw "Las fuentes no quedaron dentro de dist\ArfeX"
           }
+          if (-not (Get-ChildItem -Path "dist\ArfeX" -File -Recurse -Filter "arfex_desktop.svg")) {
+            throw "Los recursos de assets\ no quedaron dentro de dist\ArfeX"
+          }
+          if (-not (Get-ChildItem -Path "dist\ArfeX" -File -Recurse -Filter "*.svg" | Where-Object { $_.FullName -like "*\assets\icons\*" })) {
+            throw "Los íconos SVG no quedaron dentro de dist\ArfeX"
+          }
+          Copy-Item -Path "LICENSE" -Destination "dist\ArfeX\LICENSE" -Force
 
       - name: Comprimir distribución y generar SHA256
         shell: pwsh
