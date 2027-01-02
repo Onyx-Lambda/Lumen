@@ -232,7 +232,7 @@ class TestQuantIdeScriptWorkerIntegration(unittest.TestCase):
         import subprocess
         import time
 
-        src = (REPO_ROOT / "ui" / "quant_ide.py").read_text(encoding="utf-8")
+        src = (SRC_DIR / "ui" / "quant_ide.py").read_text(encoding="utf-8")
         tree = ast.parse(src)
         wanted = []
         for node in tree.body:

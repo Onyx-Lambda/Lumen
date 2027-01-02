@@ -76,7 +76,7 @@ class TestWindowsInstallSteps(unittest.TestCase):
 
     def test_dialog_avoids_pure_black_and_white(self) -> None:
         for rel in ("ui/win_setup_dialog.py", "ui/env_dialog.py"):
-            src = (REPO_ROOT / rel).read_text(encoding="utf-8").upper()
+            src = (SRC_DIR / rel).read_text(encoding="utf-8").upper()
             self.assertNotIn("#FFFFFF", src)
             self.assertNotIn("#000000", src)
 
