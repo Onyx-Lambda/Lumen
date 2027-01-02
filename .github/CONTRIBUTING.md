@@ -10,6 +10,8 @@ cd ArfeX
 python3 -m venv .venv
 source .venv/bin/activate   # En Windows: .venv\Scripts\activate
 pip install -r requirements.txt
+# Opcional (IDE cuantitativo y linter):
+pip install -r requirements-quant.txt ruff
 ```
 
 ## Pruebas antes de abrir un Pull Request
@@ -17,10 +19,13 @@ pip install -r requirements.txt
 Ejecuta la suite local (biblioteca estándar o `pytest` si lo tienes instalado):
 
 ```bash
+ruff check .
+QT_QPA_PLATFORM=offscreen python3 -m pytest
+# o solo con biblioteca estándar (pruebas puras sin Qt):
 python3 -m unittest discover -s test
-# o, con pytest instalado:
-python3 -m pytest
 ```
+
+En CI se ejecutan `lint` (`ruff check .`), la suite en Ubuntu (Python 3.11–3.14), `windows-latest` y las pruebas Qt en modo `offscreen`.
 
 Si modificas interfaz gráfica, incluye capturas breves en la descripción del PR (idealmente en los temas Noche, Día o Sepia cuando afecte contraste o iconos).
 
@@ -37,7 +42,7 @@ Si modificas interfaz gráfica, incluye capturas breves en la descripción del P
 
 - Pruebas automatizadas para lógica pura y flujos de interfaz (`QT_QPA_PLATFORM=offscreen`).
 - Accesibilidad por teclado y nombres accesibles (`setAccessibleName`) en botones de solo icono.
-- Reportes reproducibles de rendimiento o memoria en equipos de 8 GB.
+- Reportes reproducibles de rendimiento o memoria en equipos de 8 GB (adjunta `logs/arfex.log` dentro del directorio de datos de la app; respaldo `~/.local/share/arfex/logs/arfex.log`).
 - Correcciones de documentación y ejemplos reproducibles en `LaTeX`/`BibTeX`.
 
 ## Conducta y seguridad

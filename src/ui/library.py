@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import re
-import time
 from collections import OrderedDict
 from pathlib import Path
 
@@ -23,7 +22,7 @@ from config import (
     APP, BOOK_EXTS, EXTS, PDF_EXTS,
     TEXT_EXTS,
 )
-from covers import load_cover_qimage, make_cover, make_fallback_cover, make_text_cover
+from covers import load_cover_qimage, make_fallback_cover, make_text_cover
 from icon_loader import load_brand_icon
 from arfex_core import (
     due_label,

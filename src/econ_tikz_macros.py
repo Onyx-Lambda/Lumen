@@ -852,7 +852,7 @@ def _quad_eval(x: float, y: float, a: float, b: float, c: float, d: float, e: fl
     fx = 2.0 * a * x + c * y + d
     fy = 2.0 * b * y + c * x + e
     return val, fx, fy
-    
+
 _QUASILINEAL_G_ALIASES = {
     "ln": "ln",
     "log": "ln",
@@ -1347,7 +1347,7 @@ def describe_macro(macro_id: str, params: dict[str, Any] | None = None) -> dict[
                 )
 
     elif macro_id.startswith("quadratic"):
-        
+
         a = _safe_float(p, "a", -1.0)
         b = _safe_float(p, "b", -1.0)
         c = _safe_float(p, "c", 0.4)
@@ -1381,7 +1381,7 @@ def describe_macro(macro_id: str, params: dict[str, Any] | None = None) -> dict[
             is_homogeneous = ok
             homogeneity_degree = hk
             homogeneity_label = f"Homogénea de grado k ≈ {_fmt(hk, 3)}" if ok and hk is not None else "No homogénea"
-        
+
     elif macro_id.startswith("leontief"):
         A = _safe_float(p, "A", 1.0)
         a = _safe_float(p, "a", 1.0)
@@ -1474,8 +1474,8 @@ def describe_macro(macro_id: str, params: dict[str, Any] | None = None) -> dict[
             ok, hk = _check_homogeneity_numeric(eval_fn, 0.5, 5.5, 0.5, 5.5)
             is_homogeneous = ok
             homogeneity_degree = hk
-            homogeneity_label = f"Homogénea de grado k ≈ {_fmt(hk, 3)}" if ok and hk is not None else "No homogénea"        
-        
+            homogeneity_label = f"Homogénea de grado k ≈ {_fmt(hk, 3)}" if ok and hk is not None else "No homogénea"
+
     else:
         raw_expr = str(p.get("expr", "A * x^alpha * y^beta")).strip()
         expr_ast = _ast_simplify(_parse_expr_ast(raw_expr))
@@ -4142,7 +4142,7 @@ def sample_for_matplotlib(
         "x0": float(p.get("x0", 0.5 * (xmin + xmax))),
         "y0": float(p.get("y0", 0.5 * (ymin + ymax))),
     }
-    
+
     if macro_id not in MACROS_BY_ID:
         raise KeyError(f"Macro desconocida: {macro_id!r}")
     macro = MACROS_BY_ID[macro_id]

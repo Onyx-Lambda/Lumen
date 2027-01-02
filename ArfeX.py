@@ -76,4 +76,4 @@ if __name__ == "__main__":
     silence_mupdf_console()
     import multiprocessing
     multiprocessing.freeze_support()
-    main()    
+    main()

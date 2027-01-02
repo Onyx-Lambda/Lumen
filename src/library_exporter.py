@@ -25,9 +25,9 @@ import zipfile
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Callable, Iterable
+from typing import Any, Callable
 
-from arfex_core import bibtex_escape as _escape_bib, make_bibkey, render_bibtex
+from arfex_core import make_bibkey, render_bibtex
 
 SCHEMA_VERSION = "1.0.0"
 APP_NAME = "ArfeX"

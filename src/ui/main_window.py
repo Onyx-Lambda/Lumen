@@ -19,7 +19,6 @@ from PySide6.QtCore import (
 from PySide6.QtGui import (
     QAction, QColor, QDesktopServices, QIcon, QKeySequence, QPixmap,
 )
-from PySide6.QtGui import QActionGroup
 from PySide6.QtWidgets import (
     QApplication, QButtonGroup, QComboBox, QDialog,
     QDialogButtonBox, QDockWidget, QFileDialog, QFormLayout,
@@ -27,7 +26,7 @@ from PySide6.QtWidgets import (
     QLineEdit, QListWidget, QListWidgetItem, QMainWindow,
     QMenu, QMenuBar, QMessageBox, QProgressDialog,
     QPushButton, QSizePolicy, QSpinBox, QStackedWidget,
-    QTabWidget, QToolBar, QToolButton, QTreeWidget,
+    QToolBar, QToolButton, QTreeWidget,
     QTreeWidgetItem, QVBoxLayout, QWidget,
 )
 
@@ -64,7 +63,7 @@ from ui.dialogs import (
 )
 from ui.library import Library
 from ui.page_view import AnnotBar, PageView
-from workers import TaskWorker, export_library_bg, hash_and_dedupe_bg, index_books_bg
+from workers import TaskWorker, export_library_bg, index_books_bg
 
 _VALID_ANN_KINDS = ("highlight", "underline", "strike")
 
@@ -235,7 +234,6 @@ class MainWindow(QMainWindow):
         state = self.settings.value("window/state")
         if state is not None:
             self.restoreState(state)
-        lib_split = self.settings.value("library/splitter")
         sb_vis = self.settings.value("library/sidebar_visible", True, type=bool)
         self.library.set_sidebar_visible(sb_vis)
         self.show_library()
