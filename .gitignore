@@ -1,17 +1,53 @@
+# Entornos virtuales y compilación Python
 .venv/
+venv/
 __pycache__/
 *.py[cod]
 .pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Secretos y configuración local
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Datos locales de ArfeX
 *.db
 *.db-wal
 *.db-shm
+*.sqlite
+*.sqlite3
+*.arfexpkg
+*.lumenpkg
 covers/
-*.zip
+
+# Artefactos de empaquetado y releases
 dist/
 build/
+release-assets/
+*.zip
+*.tar.gz
+*.AppImage
+*.sha256
+*.exe
+
+# Editores, temporales y sistema operativo
 *.kate-swp
 *.swp
 *.swo
-*.log
 *.bak
+*.tmp
+*.orig
+*.rej
+*~
+*.log
+.vscode/
+.idea/
 .DS_Store
+Thumbs.db
+desktop.ini

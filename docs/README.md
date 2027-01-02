@@ -175,7 +175,7 @@ python3 -m pytest -q test/test_econ_tikz.py    # Macros TikZ/pgfplots
 
 - **Reportar un fallo o proponer una mejora:** abre un [Issue](https://github.com/Onyx-Lambda/ArfeX/issues) indicando tu sistema (Linux o Windows), la versión y cómo reproducirlo.
 - **Enviar un Pull Request:** crea una rama descriptiva (`feat/mi-mejora`, `fix/visor-pdf`), ejecuta las pruebas y explica qué resuelve y cómo probarlo.
-- **Versiones y cambios:** el proyecto sigue [SemVer 2.0.0](../VERSIONING.md) y registra los cambios en [`CHANGELOG.md`](../CHANGELOG.md) (formato *Keep a Changelog*).
+- **Versiones y cambios:** el proyecto sigue [SemVer 2.0.0](../guides/VERSIONING.md) y registra los cambios en [`CHANGELOG.md`](../CHANGELOG.md) (formato *Keep a Changelog*).
 - **Contacto:** [onyxlambda@proton.me](mailto:onyxlambda@proton.me)
 
 ---

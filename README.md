@@ -11,11 +11,11 @@ ArfeX es una aplicación de escritorio para **Linux y Windows** pensada como un 
 ![Licencia: AGPL-3.0](https://img.shields.io/badge/licencia-AGPL--3.0-6E1423)
 
 > **Página del proyecto:** https://onyx-lambda.github.io/ArfeX/  
-> **Manual completo:** [`manual_de_uso_de_arfex.md`](manual_de_uso_de_arfex.md)  
-> **Versionado:** [`VERSIONING.md`](VERSIONING.md)  
+> **Manual completo:** [`manual_de_uso_de_arfex.md`](guides/manual_de_uso_de_arfex.md)  
+> **Versionado:** [`VERSIONING.md`](guides/VERSIONING.md)  
 > **Hoja de ruta:** [`ROADMAP.md`](ROADMAP.md)  
 > **Descargas:** [Último Release en GitHub](https://github.com/Onyx-Lambda/ArfeX/releases/latest)  
-> **Comunidad:** [`CHANGELOG.md`](CHANGELOG.md) · [`CONTRIBUTING.md`](CONTRIBUTING.md) · [`SECURITY.md`](SECURITY.md) · [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md)
+> **Comunidad:** [`CHANGELOG.md`](CHANGELOG.md) · [`CONTRIBUTING.md`](.github/CONTRIBUTING.md) · [`SECURITY.md`](.github/SECURITY.md) · [`CODE_OF_CONDUCT.md`](.github/CODE_OF_CONDUCT.md)
 
 ---
 
@@ -325,7 +325,7 @@ ArfeX se distribuye bajo la licencia **GNU Affero General Public License v3.0 (A
 
 Las contribuciones de código, pruebas, accesibilidad y documentación son bienvenidas:
 
-- Revisa [`CONTRIBUTING.md`](CONTRIBUTING.md) para preparar el entorno y correr las pruebas.
-- Consulta [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) para las normas de convivencia.
-- Para fallos de seguridad, **no abras un *issue* público**; sigue [`SECURITY.md`](SECURITY.md).
+- Revisa [`CONTRIBUTING.md`](.github/CONTRIBUTING.md) para preparar el entorno y correr las pruebas.
+- Consulta [`CODE_OF_CONDUCT.md`](.github/CODE_OF_CONDUCT.md) para las normas de convivencia.
+- Para fallos de seguridad, **no abras un *issue* público**; sigue [`SECURITY.md`](.github/SECURITY.md).
 
