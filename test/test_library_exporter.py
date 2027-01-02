@@ -1,7 +1,6 @@
 """Pruebas unitarias puras de library_exporter y export_library_bg (sin PySide6 ni PyMuPDF)."""
 from __future__ import annotations
 
-import ast
 import contextlib
 import csv
 import hashlib
@@ -19,29 +18,6 @@ def _sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def _load_workers_export_symbols():
-    """Extrae _ExportCancelled y export_library_bg de workers.py sin importar Qt/PyMuPDF."""
-    workers_path = Path(__file__).resolve().parent.parent / "src" / "workers.py"
-    source = workers_path.read_text(encoding="utf-8")
-    tree = ast.parse(source, filename=str(workers_path))
-    wanted_names = {"_ExportCancelled", "export_library_bg"}
-    selected = [
-        node for node in tree.body
-        if isinstance(node, (ast.ClassDef, ast.FunctionDef)) and node.name in wanted_names
-    ]
-    missing = wanted_names - {n.name for n in selected}
-    if missing:
-        raise AssertionError(f"Faltan símbolos en workers.py: {sorted(missing)}")
-
-    mod = ast.Module(body=selected, type_ignores=[])
-    ns = {
-        "Path": Path,
-        "ExportOptions": le.ExportOptions,
-        "ExportReport": le.ExportReport,
-        "export_library": le.export_library,
-    }
-    exec(compile(mod, str(workers_path), "exec"), ns)
-    return ns["_ExportCancelled"], ns["export_library_bg"]
 
 
 def _create_full_schema(conn: sqlite3.Connection) -> None:
@@ -556,7 +532,7 @@ class LibraryExporterIntegrationTests(unittest.TestCase):
 
 class ExportLibraryBgTests(unittest.TestCase):
     def test_pre_cancelled_raises_without_creating_output(self) -> None:
-        cancelled_exc, export_bg = _load_workers_export_symbols()
+        cancelled_exc, export_bg = (le._ExportCancelled, le.export_library_bg)
         with tempfile.TemporaryDirectory() as tmp_str:
             tmp = Path(tmp_str)
             db_path, _ = _seed_sample_library(tmp)
@@ -571,7 +547,7 @@ class ExportLibraryBgTests(unittest.TestCase):
             self.assertFalse(target.exists())
 
     def test_mid_export_cancellation_deletes_partial_zip(self) -> None:
-        cancelled_exc, export_bg = _load_workers_export_symbols()
+        cancelled_exc, export_bg = (le._ExportCancelled, le.export_library_bg)
         with tempfile.TemporaryDirectory() as tmp_str:
             tmp = Path(tmp_str)
             db_path, _ = _seed_sample_library(tmp)
@@ -597,7 +573,7 @@ class ExportLibraryBgTests(unittest.TestCase):
             self.assertEqual(len(emitted), 1)
 
     def test_bg_export_emits_progress_and_returns_report(self) -> None:
-        _, export_bg = _load_workers_export_symbols()
+        _, export_bg = (le._ExportCancelled, le.export_library_bg)
         with tempfile.TemporaryDirectory() as tmp_str:
             tmp = Path(tmp_str)
             db_path, _ = _seed_sample_library(tmp)
