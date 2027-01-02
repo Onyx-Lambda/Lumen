@@ -166,6 +166,12 @@ _EDGEWORTH_FPP_IDS = frozenset({
     "edgeworth_fpp_2d",
 })
 
+_NEW_ECON_MACRO_IDS = frozenset({
+    "cournot_stackelberg_2d",
+    "phillips_2d",
+    "slutsky_hicks_2d",
+})
+
 _ARFEX_THEME_LABELS: tuple[tuple[str, str], ...] = (
     ("claro", "Claro (papel blanco)"),
     ("sepia", "Sepia (papel cálido)"),
@@ -659,6 +665,12 @@ class TikzEconomyPanel(QWidget):
     def _is_edgeworth_macro(self, macro_id: str | None) -> bool:
         return bool(macro_id in _EDGEWORTH_FPP_IDS)
 
+    def _is_new_econ_macro(self, macro_id: str | None) -> bool:
+        return bool(macro_id in _NEW_ECON_MACRO_IDS)
+
+    def _uses_arfex_palette(self, macro_id: str | None) -> bool:
+        return self._is_edgeworth_macro(macro_id) or self._is_new_econ_macro(macro_id)
+
     def _current_arfex_theme(self) -> str:
         if self._arfex_theme_combo is not None:
             val = self._arfex_theme_combo.currentData()
@@ -729,7 +741,7 @@ class TikzEconomyPanel(QWidget):
         self._arfex_theme_combo = None
 
         macro = etm.MACROS_BY_ID[self._macro_combo.currentData()]
-        is_ef = self._is_edgeworth_macro(macro.macro_id)
+        is_ef = self._uses_arfex_palette(macro.macro_id)
         notation = self._current_notation()
 
         for pr in macro.params:
@@ -797,6 +809,12 @@ class TikzEconomyPanel(QWidget):
         self._qbtn_y.setText(f"+ 0.5·{vy_p}")
         if self._is_edgeworth_macro(macro.macro_id):
             self._chk_include_derivs.setText("Incluir resumen numérico (TMST, TMT y eficiencia radial)")
+        elif macro.macro_id == "cournot_stackelberg_2d":
+            self._chk_include_derivs.setText("Incluir resumen numérico (Nash, Stackelberg y beneficios)")
+        elif macro.macro_id == "phillips_2d":
+            self._chk_include_derivs.setText("Incluir resumen numérico (puntos A/B/C y razón de sacrificio)")
+        elif macro.macro_id == "slutsky_hicks_2d":
+            self._chk_include_derivs.setText("Incluir resumen numérico (cestas A/B/C, ES y ER)")
         else:
             self._chk_include_derivs.setText(f"Incluir las dos derivadas (∂{fn_p}/∂{vx_p} y ∂{fn_p}/∂{vy_p})")
 
@@ -838,7 +856,7 @@ class TikzEconomyPanel(QWidget):
             self._remove_extra_var_row(row)
 
     def _collect_params(self) -> dict[str, Any]:
-        is_ef = self._is_edgeworth_macro(self._macro_combo.currentData())
+        is_ef = self._uses_arfex_palette(self._macro_combo.currentData())
         params: dict[str, Any] = {
             "notation": self._current_notation(),
             "extra_term": "" if is_ef else self._extra_term_edit.text().strip(),
@@ -919,6 +937,67 @@ class TikzEconomyPanel(QWidget):
                 self._quick_deriv_btn.setVisible(False)
             else:
                 self._quick_deriv_btn.setText("+ Añadir bloque TMST / TMT")
+                self._quick_deriv_btn.setVisible(True)
+        elif self._is_new_econ_macro(macro_id):
+            try:
+                mpl_data = etm.sample_for_matplotlib(macro_id, params, grid_n=28, quiver_n=8)
+            except Exception:
+                mpl_data = None
+            _win = self.window()
+            _is_dark = bool(_win._dark) if (_win is not None and hasattr(_win, "_dark")) else (_detect_arfex_theme_from_app() == "noche")
+            self._homog_badge.setToolTip(info.get("homogeneity_label", ""))
+            if macro_id == "cournot_stackelberg_2d" and isinstance(mpl_data, dict) and isinstance(mpl_data.get("cournot"), dict):
+                cd = mpl_data["cournot"]
+                self._formula_lbl.setText(
+                    f"P(Q) = {cd['a']:.1f} &minus; {cd['b']:.2f}(q<sub>1</sub> + q<sub>2</sub>) &nbsp;|&nbsp; "
+                    f"c<sub>1</sub>={cd['c1']:.1f}, c<sub>2</sub>={cd['c2']:.1f}"
+                )
+                self._homog_badge.setText(f"Nash: {cd['nash_regime']} · Stack.: {cd['stack_regime']}")
+                self._homog_badge.setStyleSheet(_tikz_badge_style(_is_dark, True))
+                self._deriv_preview_lbl.setText(
+                    f"<b>N</b>({cd['q1_n']:.2f}, {cd['q2_n']:.2f}) P={cd['P_n']:.2f} "
+                    f"(π<sub>1</sub>={cd['pi1_n']:.1f}, π<sub>2</sub>={cd['pi2_n']:.1f}) &nbsp;|&nbsp; "
+                    f"<b>S</b>({cd['q1_s']:.2f}, {cd['q2_s']:.2f}) P={cd['P_s']:.2f} "
+                    f"(π<sub>1</sub>={cd['pi1_s']:.1f}, π<sub>2</sub>={cd['pi2_s']:.1f})"
+                )
+                quick_txt = "+ Añadir resumen Nash / Stackelberg"
+            elif macro_id == "phillips_2d" and isinstance(mpl_data, dict) and isinstance(mpl_data.get("phillips"), dict):
+                pd = mpl_data["phillips"]
+                self._formula_lbl.setText(
+                    f"&pi;<sub>t</sub> = {pd['pi_e']:.1f} &minus; {pd['alpha']:.2f}(u<sub>t</sub> &minus; {pd['u_n']:.1f}) "
+                    f"+ ({pd['shock']:+.1f})"
+                )
+                self._homog_badge.setText(f"uₙ = {pd['u_n']:.1f}% · Sacrificio = {pd['sacrifice_ratio']:.2f}")
+                self._homog_badge.setStyleSheet(_tikz_badge_style(_is_dark, True))
+                self._deriv_preview_lbl.setText(
+                    f"<b>A</b>({pd['pt_a'][0]:.2f}, {pd['pt_a'][1]:.2f}%) &nbsp;|&nbsp; "
+                    f"<b>B</b>({pd['pt_b'][0]:.2f}, {pd['pt_b'][1]:.2f}%) &nbsp;|&nbsp; "
+                    f"<b>C</b>({pd['pt_c'][0]:.2f}, {pd['pt_c'][1]:.2f}%)"
+                )
+                quick_txt = "+ Añadir resumen CP / LP"
+            elif macro_id == "slutsky_hicks_2d" and isinstance(mpl_data, dict) and isinstance(mpl_data.get("slutsky"), dict):
+                sd = mpl_data["slutsky"]
+                self._formula_lbl.setText(
+                    f"U(x,y) = x<sup>{sd['alpha']:.2f}</sup> y<sup>{sd['beta']:.2f}</sup> &nbsp;|&nbsp; "
+                    f"p<sub>x</sub>: {sd['px0']:.2f} &rarr; {sd['px1']:.2f}, M={sd['income']:.1f}"
+                )
+                self._homog_badge.setText(f"ET = {sd['et_x']:+.3f} · {sd['method']}")
+                self._homog_badge.setStyleSheet(_tikz_badge_style(_is_dark, True))
+                self._deriv_preview_lbl.setText(
+                    f"<b>Hicks:</b> ES={sd['es_h']:+.3f}, ER={sd['er_h']:+.3f} (M<sub>H</sub>={sd['m_h']:.2f}) &nbsp;|&nbsp; "
+                    f"<b>Slutsky:</b> ES={sd['es_s']:+.3f}, ER={sd['er_s']:+.3f} (M<sub>S</sub>={sd['m_s']:.2f})"
+                )
+                quick_txt = "+ Añadir resumen Slutsky / Hicks"
+            else:
+                self._formula_lbl.setText(info.get("formula_num_html", ""))
+                self._homog_badge.setText(info.get("homogeneity_label", ""))
+                self._homog_badge.setStyleSheet(_tikz_badge_style(_is_dark, bool(info.get("is_homogeneous"))))
+                self._deriv_preview_lbl.setText("")
+                quick_txt = "+ Añadir resumen numérico"
+            if self._chk_include_derivs.isChecked():
+                self._quick_deriv_btn.setVisible(False)
+            else:
+                self._quick_deriv_btn.setText(quick_txt)
                 self._quick_deriv_btn.setVisible(True)
         else:
             self._formula_lbl.setText(info["formula_num_html"])
@@ -1113,6 +1192,124 @@ class TikzEconomyPanel(QWidget):
             framealpha=0.92,
         )
 
+    def _draw_cournot_ax(self, ax: Any, d: dict[str, Any], data: dict[str, Any], params: dict[str, Any]) -> None:
+        pal = d["palette"]
+        muted = pal.get("muted", pal["border"])
+        qmax = d["q_max"]
+        ax.set_facecolor(pal["bg"])
+        for sp in ax.spines.values():
+            sp.set_color(pal["border"])
+            sp.set_linewidth(1.0)
+        ax.tick_params(colors=pal["text"], labelsize=7)
+        ax.grid(True, color=muted, alpha=0.25, linewidth=0.6)
+
+        ax.plot([pt[0] for pt in d["r1_line"]], [pt[1] for pt in d["r1_line"]], color=pal["sector_x"], lw=2.0, label="R₁(q₂)")
+        ax.plot([pt[0] for pt in d["r2_line"]], [pt[1] for pt in d["r2_line"]], color=pal["sector_y"], lw=2.0, label="R₂(q₁)")
+        if d["show_isoprofit"] and d["iso_nash"]:
+            ax.plot([pt[0] for pt in d["iso_nash"]], [pt[1] for pt in d["iso_nash"]], color=pal["contract"], ls="--", lw=1.4, label="π̄₁ᴺ")
+        if d["show_isoprofit"] and d["show_stackelberg"] and d["iso_stack"]:
+            ax.plot([pt[0] for pt in d["iso_stack"]], [pt[1] for pt in d["iso_stack"]], color=pal["efficient"], lw=1.6, label="π̄₁ˢ")
+
+        ax.scatter([d["q1_n"]], [d["q2_n"]], color=pal["accent"], s=44, zorder=5, label=f"Nash N({d['q1_n']:.1f}, {d['q2_n']:.1f})")
+        ax.annotate("N", (d["q1_n"], d["q2_n"]), xytext=(5, 5), textcoords="offset points", fontsize=7.5, color=pal["accent"], fontweight="bold")
+        if d["show_stackelberg"]:
+            ax.scatter([d["q1_s"]], [d["q2_s"]], color=pal["efficient"], marker="s", s=40, zorder=5, label=f"Stack. S({d['q1_s']:.1f}, {d['q2_s']:.1f})")
+            ax.annotate("S", (d["q1_s"], d["q2_s"]), xytext=(-10, -10), textcoords="offset points", fontsize=7.5, color=pal["efficient"], fontweight="bold")
+        if d["show_cartel"] and d["cartel"] is not None:
+            c = d["cartel"]
+            ax.scatter([c["q1"]], [c["q2"]], color=pal["lens"], marker="D", s=40, zorder=5, label=f"Cártel M({c['q1']:.1f}, {c['q2']:.1f})")
+            ax.annotate("M", (c["q1"], c["q2"]), xytext=(-10, -10), textcoords="offset points", fontsize=7.5, color=pal["lens"], fontweight="bold")
+
+        ax.set_xlim(0.0, qmax)
+        ax.set_ylim(0.0, qmax)
+        ax.set_xlabel("q₁ (Firma 1 / Líder)", fontsize=8, color=pal["text"])
+        ax.set_ylabel("q₂ (Firma 2 / Seguidora)", fontsize=8, color=pal["text"])
+        ax.set_title("Cournot-Nash vs. Stackelberg", fontsize=9.5, fontweight="bold", color=pal["text"])
+        ax.legend(loc="upper right", fontsize=6.5, facecolor=pal["surface"], edgecolor=pal["border"], labelcolor=pal["text"], framealpha=0.92)
+
+    def _draw_phillips_ax(self, ax: Any, d: dict[str, Any], data: dict[str, Any], params: dict[str, Any]) -> None:
+        pal = d["palette"]
+        muted = pal.get("muted", pal["border"])
+        ax.set_facecolor(pal["bg"])
+        for sp in ax.spines.values():
+            sp.set_color(pal["border"])
+            sp.set_linewidth(1.0)
+        ax.tick_params(colors=pal["text"], labelsize=7)
+        ax.grid(True, color=muted, alpha=0.25, linewidth=0.6)
+
+        if d["show_lrpc"]:
+            ax.plot([d["u_n"], d["u_n"]], [d["pi_min"], d["pi_max"]], color=pal["text"], ls=(0, (4, 2)), lw=1.8, label=f"LP (uₙ={d['u_n']:.1f}%)")
+        if d["srpc0_pts"]:
+            ax.plot([pt[0] for pt in d["srpc0_pts"]], [pt[1] for pt in d["srpc0_pts"]], color=pal["sector_x"], lw=2.0, label=f"CP₀ (πᵉ={d['pi_e']:.1f}%)")
+        if d["show_shift"] and d["srpc1_pts"]:
+            ax.plot([pt[0] for pt in d["srpc1_pts"]], [pt[1] for pt in d["srpc1_pts"]], color=pal["sector_y"], ls="--", lw=2.0, label=f"CP₁ (πᵉ={d['pi_e'] + d['delta_pi_e']:.1f}%)")
+
+        xa, ya = d["pt_a"]
+        xb, yb = d["pt_b"]
+        xc, yc = d["pt_c"]
+        ax.scatter([xa], [ya], color=pal["accent"], s=44, zorder=5)
+        ax.annotate("A", (xa, ya), xytext=(5, -9), textcoords="offset points", fontsize=7.5, color=pal["accent"], fontweight="bold")
+        if abs(xb - xa) > 1e-4:
+            ax.scatter([xb], [yb], color=pal["efficient"], marker="s", s=40, zorder=5)
+            ax.annotate("B", (xb, yb), xytext=(-9, 5), textcoords="offset points", fontsize=7.5, color=pal["efficient"], fontweight="bold")
+            ax.annotate("", xy=(xb, yb), xytext=(xa, ya), arrowprops={"arrowstyle": "->", "color": pal["efficient"], "lw": 1.4})
+        if d["show_shift"]:
+            ax.scatter([xc], [yc], color=pal["sector_y"], marker="D", s=40, zorder=5)
+            ax.annotate("C", (xc, yc), xytext=(5, 4), textcoords="offset points", fontsize=7.5, color=pal["sector_y"], fontweight="bold")
+            ax.annotate("", xy=(xc, yc), xytext=(xa, ya), arrowprops={"arrowstyle": "->", "color": pal["sector_y"], "lw": 1.3, "ls": ":"})
+
+        ax.set_xlim(d["u_min"], d["u_max"])
+        ax.set_ylim(d["pi_min"], d["pi_max"])
+        ax.set_xlabel("Tasa de desempleo u (%)", fontsize=8, color=pal["text"])
+        ax.set_ylabel("Inflación π (%)", fontsize=8, color=pal["text"])
+        ax.set_title("Curva de Phillips (Corto y Largo Plazo)", fontsize=9.5, fontweight="bold", color=pal["text"])
+        ax.legend(loc="upper right", fontsize=6.5, facecolor=pal["surface"], edgecolor=pal["border"], labelcolor=pal["text"], framealpha=0.92)
+
+    def _draw_slutsky_ax(self, ax: Any, d: dict[str, Any], data: dict[str, Any], params: dict[str, Any]) -> None:
+        pal = d["palette"]
+        muted = pal.get("muted", pal["border"])
+        method = d["method"]
+        ax.set_facecolor(pal["bg"])
+        for sp in ax.spines.values():
+            sp.set_color(pal["border"])
+            sp.set_linewidth(1.0)
+        ax.tick_params(colors=pal["text"], labelsize=7)
+        ax.grid(True, color=muted, alpha=0.25, linewidth=0.6)
+
+        ax.plot([0.0, d["income"] / d["px0"]], [d["income"] / d["py"], 0.0], color=pal["text"], lw=1.5, label="Restr. inicial")
+        ax.plot([0.0, d["income"] / d["px1"]], [d["income"] / d["py"], 0.0], color=pal["sector_x"], lw=2.0, label="Restr. final")
+        if method in ("hicks", "both"):
+            ax.plot([0.0, d["m_h"] / d["px1"]], [d["m_h"] / d["py"], 0.0], color=pal["efficient"], ls="--", lw=1.6, label="Comp. Hicks")
+        if method in ("slutsky", "both"):
+            ax.plot([0.0, d["m_s"] / d["px1"]], [d["m_s"] / d["py"], 0.0], color=pal["sector_y"], ls=":", lw=1.8, label="Comp. Slutsky")
+
+        if d["show_indifference"]:
+            if d["ic_a"]:
+                ax.plot([pt[0] for pt in d["ic_a"]], [pt[1] for pt in d["ic_a"]], color=pal["contract"], lw=1.5, label="U_A")
+            if d["ic_c"]:
+                ax.plot([pt[0] for pt in d["ic_c"]], [pt[1] for pt in d["ic_c"]], color=pal["lens"], lw=1.5, label="U_C")
+            if method in ("slutsky", "both") and d["ic_bs"] and abs(d["px1"] - d["px0"]) > 1e-6:
+                ax.plot([pt[0] for pt in d["ic_bs"]], [pt[1] for pt in d["ic_bs"]], color=pal["sector_y"], ls="--", lw=1.0, alpha=0.7)
+
+        points = [("A", d["A"], pal["text"], "o", (-10, 5))]
+        if method in ("hicks", "both"):
+            points.append(("B_H", d["B_H"], pal["efficient"], "s", (-16, -11)))
+        if method in ("slutsky", "both"):
+            points.append(("B_S", d["B_S"], pal["sector_y"], "^", (4, 5)))
+        points.append(("C", d["C"], pal["sector_x"], "D", (5, 5)))
+
+        for lbl, (xv, yv), col, mk, offset in points:
+            ax.plot([xv, xv], [0.0, yv], color=col, ls=":", lw=0.9, alpha=0.75)
+            ax.scatter([xv], [yv], color=col, marker=mk, s=40, zorder=5)
+            ax.annotate(lbl, (xv, yv), xytext=offset, textcoords="offset points", fontsize=7.0, color=col, fontweight="bold")
+
+        ax.set_xlim(0.0, d["xmax"])
+        ax.set_ylim(0.0, d["ymax"])
+        ax.set_xlabel("Bien x", fontsize=8, color=pal["text"])
+        ax.set_ylabel("Bien y", fontsize=8, color=pal["text"])
+        ax.set_title("Descomposición de Slutsky / Hicks", fontsize=9.5, fontweight="bold", color=pal["text"])
+        ax.legend(loc="upper right", fontsize=6.5, facecolor=pal["surface"], edgecolor=pal["border"], labelcolor=pal["text"], framealpha=0.92)
+
     def _update_matplotlib_preview(
         self,
         macro_id: str,
@@ -1146,6 +1343,26 @@ class TikzEconomyPanel(QWidget):
             self._mpl_fig.tight_layout(pad=1.2)
             self._mpl_canvas.draw_idle()
             return
+
+        if self._is_new_econ_macro(macro_id) and isinstance(data, dict):
+            sub_key = {
+                "cournot_stackelberg_2d": "cournot",
+                "phillips_2d": "phillips",
+                "slutsky_hicks_2d": "slutsky",
+            }[macro_id]
+            sub = data.get(sub_key)
+            if isinstance(sub, dict):
+                self._mpl_fig.set_facecolor(sub["palette"]["bg"])
+                ax = self._mpl_fig.add_subplot(111)
+                if macro_id == "cournot_stackelberg_2d":
+                    self._draw_cournot_ax(ax, sub, data, params)
+                elif macro_id == "phillips_2d":
+                    self._draw_phillips_ax(ax, sub, data, params)
+                else:
+                    self._draw_slutsky_ax(ax, sub, data, params)
+                self._mpl_fig.tight_layout(pad=1.2)
+                self._mpl_canvas.draw_idle()
+                return
 
         _win = self.window()
         _tname = (
@@ -1240,13 +1457,20 @@ class TikzEconomyPanel(QWidget):
             vx_p = etm._sym_to_plain(n.var_x)
             vy_p = etm._sym_to_plain(n.var_y)
             box = QMessageBox(self)
-            is_ef = self._is_edgeworth_macro(self._macro_combo.currentData())
-            box.setWindowTitle("Resumen analítico" if is_ef else "Derivadas parciales")
+            cur_mid = self._macro_combo.currentData()
+            is_ef = self._is_edgeworth_macro(cur_mid)
+            is_new = self._is_new_econ_macro(cur_mid)
+            box.setWindowTitle("Resumen analítico" if (is_ef or is_new) else "Derivadas parciales")
             box.setIcon(QMessageBox.Icon.Question)
             if is_ef:
                 box.setText(
                     "¿Quieres añadir también el bloque align* con TMST^X, TMST^Y, "
                     "TMT y eficiencia radial junto con el código TikZ?"
+                )
+            elif is_new:
+                box.setText(
+                    "¿Quieres añadir también el bloque align* con el resumen analítico "
+                    "numérico junto con el código TikZ?"
                 )
             else:
                 box.setText(
