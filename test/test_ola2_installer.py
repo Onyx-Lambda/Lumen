@@ -1,4 +1,4 @@
-"""Pruebas de integridad fail-closed para env_manager.py y win_installer.py."""
+"""Pruebas de integridad fail-closed para env_manager/ y win_installer.py."""
 from __future__ import annotations
 
 import hashlib

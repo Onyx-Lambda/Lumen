@@ -109,7 +109,7 @@ Get-FileHash <archivo>.zip -Algorithm SHA256
   - **Paletas ArfeX editables:** tres temas (`claro`, `sepia`, `noche`), sincronización por luminancia con el tema activo de la app, edición individual de los 11 tokens de color (`bg`, `surface`, `border`, `text`, `muted`, `sector_x`, `sector_y`, `contract`, `lens`, `accent`, `efficient`) con selector visual y exportación a `\definecolor{...}{HTML}{...}` en TikZ.
   - **Vista previa doble y bloque analítico:** renderizado instantáneo con **Matplotlib** (superficies 3D, contornos/gradiente, Edgeworth y FPP con paleta ArfeX), compilación TeX real en segundo plano (`pdflatex`, `xelatex`, `lualatex`) con `-no-shell-escape`, caché por hash y salida PDF (`PyMuPDF`) o SVG (`dvisvgm`), y bloque opcional `align*` con derivadas parciales o resumen numérico (`TMST`, `TMT` y eficiencia radial).
 - **Exportación y respaldo local (`library_exporter.py`):** accesible desde **Configuración → Respaldo → Exportar biblioteca…** o con `Ctrl+Shift+B`, en segundo plano y cancelable. Incluye **exportación ligera** en carpeta (`manifest.json`, `library.json`, `library.csv` con neutralización de fórmulas, `references.bib` y `notes/*.md`) y **respaldo completo portable** (`.zip` con archivos originales deduplicados por `SHA-256`, verificación opcional de integridad, portadas personalizadas y copia consistente de la base de datos).
-- **Paquetes portables `.arfexpkg` (`src/packages.py`, `src/ui/package_dialogs.py`):** exportación selectiva de colecciones o biblioteca completa (metadatos, archivos y portadas deduplicados por `SHA-256`, marcadores, anotaciones y formatos opcionales `.bib`/`.csv`), inspección previa e importación con fusión segura y límites de tamaño. Los favoritos locales se mantienen fuera del paquete compartido por defecto.
+- **Paquetes portables `.arfexpkg` (`src/packages/`, `src/ui/package_dialogs.py`):** exportación selectiva de colecciones o biblioteca completa (metadatos, archivos y portadas deduplicados por `SHA-256`, marcadores, anotaciones y formatos opcionales `.bib`/`.csv`), inspección previa e importación con fusión segura y límites de tamaño. Los favoritos locales se mantienen fuera del paquete compartido por defecto.
 - **Metadatos y citas BibTeX:** detección automática de ISBN/DOI, búsqueda en línea, portada personalizada, exportación e importación de archivos `.bib` y copia rápida de citas BibTeX.
 - **OCR en segundo plano:** reconocimiento de texto con `tesseract-ocr` para buscar y subrayar documentos escaneados sin congelar la interfaz (`Ctrl+Shift+O`).
 - **Modo presentación:** barra flotante con navegación entre diapositivas, puntero láser, lápiz, resaltador, borrador, selector de color, deshacer/limpiar, pantalla negra o blanca, exportación a `PNG` y cronómetro (`F5`).
@@ -261,7 +261,7 @@ ArfeX/
 │   ├── db_schema.py              # Esquema SQLite compartido
 │   ├── dictionary.py             # Diccionario sin conexión
 │   ├── econ_tikz_macros.py       # Catálogo puro de 16 macros TikZ/pgfplots (2D/3D, Edgeworth, FPP, Leontief, cuasilineal, Cournot/Stackelberg, Phillips, Slutsky/Hicks) y paletas ArfeX
-│   ├── env_manager.py            # Detección y gestión de herramientas externas
+│   ├── env_manager/              # Detección y gestión de herramientas externas
 │   ├── export_proyecto.py        # Exportación pura de figuras y tablas al proyecto activo
 │   ├── icon_loader.py            # Carga y tintado de íconos SVG e identidad visual
 │   ├── index_worker.py           # Worker ligero de extracción y SHA-256 (sin PySide6) para indexación paralela
@@ -270,7 +270,7 @@ ArfeX/
 │   ├── library_exporter.py       # Exportación y respaldo local (carpeta / .zip)
 │   ├── nevermore_cards.py        # Tarjetas Nevermore integradas en la cuadrícula de la biblioteca
 │   ├── ocr.py                    # Integración con Tesseract OCR
-│   ├── packages.py               # Paquetes portables .arfexpkg (exportación/importación segura)
+│   ├── packages/                 # Paquetes portables .arfexpkg (exportación/importación segura)
 │   ├── paths.py                  # Rutas multiplataforma de datos y recursos (soporta PyInstaller)
 │   ├── pdf_engine.py             # Capa centralizada de acceso a PyMuPDF y vista previa PDF unificada
 │   ├── pdf_health.py             # Clasificación de salud y defectos de PDFs a partir de avisos de MuPDF

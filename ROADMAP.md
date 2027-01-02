@@ -89,7 +89,7 @@ Las ampliaciones fuera de ese núcleo (p. ej. manga/cómics, pilotos ARM64, plug
   - Implementar muestreo distribuido (inicio, ~25 %, ~50 %, ~75 % y cerca del final; tope de 8–10 páginas o pocos cientos de ms) para no generar falsos positivos con portadas o ilustraciones.
   - Cortar el recorrido completo si todas las páginas muestreadas carecen de texto útil y predominan imágenes; si al menos una tiene texto (p. ej. OCR previo), indexar normal.
   - Guardar una marca propia distinta de `pdf_health` (p. ej. `image_only` / `sin texto`) para no confundirlo con PDF dañado, sugerir **OCR (`Ctrl+Shift+O`)** y limpiar la marca al ejecutar OCR.
-  - Añadir/refinar la capa de texto bajo demanda usando Tesseract (respetando la detección y avisos de `env_manager.py`), indexando el resultado en FTS5 en segundo plano sin bloquear la UI.
+  - Añadir/refinar la capa de texto bajo demanda usando Tesseract (respetando la detección y avisos de `env_manager/`), indexando el resultado en FTS5 en segundo plano sin bloquear la UI.
   - Evaluar tope de tiempo por documento o detección defensiva de tablas `xref` enormes para evitar colas largas en workers.
 - [ ] **Piloto ARM64 en CI (`release.yml`, no bloqueante):**
   - Añadir compilación piloto para **Linux `aarch64`** (`ubuntu-24.04-arm`) con su `.sha256`, etiquetada como experimental.
@@ -121,7 +121,7 @@ Las ampliaciones fuera de ese núcleo (p. ej. manga/cómics, pilotos ARM64, plug
 - [ ] **Promoción de ARM64:**
   - Pasar **Linux `aarch64`** (y **Windows `arm64`** si el piloto resultó estable) de compilación piloto a artefacto soportado en `release.yml`, con sus archivos `.sha256`.
 - [ ] **Entorno y rendimiento en ARM64:**
-  - Verificar detección de herramientas en `env_manager.py`, empaquetado con `PyInstaller`, consumo de RAM, número de `workers` por defecto y tiempos de render/indexación en hardware ARM (o emulación documentada).
+  - Verificar detección de herramientas en `env_manager/`, empaquetado con `PyInstaller`, consumo de RAM, número de `workers` por defecto y tiempos de render/indexación en hardware ARM (o emulación documentada).
 - [ ] **Desacoplamiento del núcleo Python:**
   - Aislar SQLite/FTS5, lectura/escritura de paquetes `.arfexpkg`, metadatos y tareas base respecto a `PySide6` y `pymupdf` para facilitar pruebas en CI y futuros clientes alternativos.
 - [ ] **Evaluación de plugin opcional de música local (descarga bajo demanda):**
