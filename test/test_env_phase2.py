@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import importlib
+import os
 import stat
 import sys
 import tempfile
@@ -119,7 +120,7 @@ class TestOcrIntegration(unittest.TestCase):
                 with mock.patch.dict(self.ocr.os.environ, {"TESSDATA_PREFIX": ""}, clear=False):
                     # Redirigir rutas absolutas de prueba solo validando que encuentre nuestra carpeta
                     found_dir, langs = self.ocr.find_tessdata()
-                    self.assertEqual(found_dir, str(share_td))
+                    self.assertEqual(Path(found_dir).resolve(), share_td.resolve())
                     self.assertEqual(langs, ["eng", "spa"])
 
 
@@ -154,12 +155,12 @@ class TestLatexIntegration(unittest.TestCase):
     def test_env_prepends_engine_dir_and_keeps_security_flags(self) -> None:
         env_c = self.latex._compile_env("/home/user/.TinyTeX/bin/x86_64-linux/pdflatex")
         self.assertEqual(env_c["openout_any"], "p")
-        self.assertTrue(env_c["PATH"].startswith("/home/user/.TinyTeX/bin/x86_64-linux"))
+        self.assertEqual(env_c["PATH"].split(os.pathsep)[0], str(Path("/home/user/.TinyTeX/bin/x86_64-linux")))
 
         env_l = self.latex._latex_env("/home/user/.TinyTeX/bin/x86_64-linux/xelatex")
         self.assertEqual(env_l["openin_any"], "p")
         self.assertEqual(env_l["openout_any"], "p")
-        self.assertTrue(env_l["PATH"].startswith("/home/user/.TinyTeX/bin/x86_64-linux"))
+        self.assertEqual(env_l["PATH"].split(os.pathsep)[0], str(Path("/home/user/.TinyTeX/bin/x86_64-linux")))
 
     def test_compile_tex_file_missing_pkg_hint_and_disabled(self) -> None:
         with tempfile.TemporaryDirectory() as td:
@@ -184,7 +185,7 @@ class TestLatexIntegration(unittest.TestCase):
             self.assertEqual(res["missing_packages"][0]["filename"], "booktabs.sty")
             self.assertIn("/tinytex/bin/tlmgr search", res["log"])
             # Confirmar que se pasó env con el directorio del motor al frente de PATH
-            self.assertTrue(m_run.call_args.kwargs["env"]["PATH"].startswith("/tinytex/bin"))
+            self.assertEqual(m_run.call_args.kwargs["env"]["PATH"].split(os.pathsep)[0], str(Path("/tinytex/bin")))
 
             # Modo disabled
             with mock.patch.object(em, "load_config", return_value=em.EnvConfig(latex=em.CapabilityConfig(mode="disabled"))):
@@ -308,13 +309,14 @@ class TestQuantIdeScriptWorkerIntegration(unittest.TestCase):
             self.assertEqual(events2[0]["stdout"], "hola")
 
             # 3. _resolve_script_python devuelve ruta de env_manager cuando mode="managed"
-            managed_py = _make_exec(em.venv_python_path(em.managed_quant_venv_dir(td), sys_platform="linux"))
+            managed_py = _make_exec(em.venv_python_path(em.managed_quant_venv_dir(td)))
             cfg_man = em.EnvConfig(quant_python=em.CapabilityConfig(mode="managed"))
             with mock.patch.object(em, "load_config", return_value=cfg_man):
                 with mock.patch.object(em, "default_data_dir", return_value=Path(td)):
                     py_path, py_err = _resolve_script_python()
             self.assertIsNone(py_err)
-            self.assertEqual(py_path, str(managed_py))
+            self.assertIsNotNone(py_path)
+            self.assertEqual(Path(py_path).resolve(), managed_py.resolve())
 
 
 if __name__ == "__main__":

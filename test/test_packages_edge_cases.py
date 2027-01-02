@@ -80,7 +80,11 @@ def _rewrite_zip(
     mutator(entries)
     with zipfile.ZipFile(dst_zip, "w", compression=zipfile.ZIP_DEFLATED) as zout:
         for name, payload in entries.items():
-            zout.writestr(name, payload)
+            zinfo = zipfile.ZipInfo(name)
+            zinfo.filename = name
+            zinfo.compress_type = zipfile.ZIP_DEFLATED
+            zinfo.external_attr = (0o40775 << 16) | 0x10 if name.endswith("/") else 0o600 << 16
+            zout.writestr(zinfo, payload)
     return dst_zip
 
 
