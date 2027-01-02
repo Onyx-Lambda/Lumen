@@ -6,7 +6,7 @@
   <title>ArfeX — Menos pestañas abiertas, más foco.</title>
   <!-- Google Search Console: pega aquí la etiqueta de verificación (debe quedar dentro de los primeros 2 MB del archivo):
        <meta name="google-site-verification" content="TU_CODIGO" /> -->
-  <meta name="description" content="Estudio personal de escritorio para Linux y Windows: biblioteca local, lector con notas y fórmulas, proyectos LaTeX/BibTeX, IDE cuantitativo en Python y macros TikZ para economía." />
+  <meta name="description" content="Estudio personal de escritorio para Linux y Windows: biblioteca local, lector con notas y fórmulas, proyectos LaTeX/BibTeX, IDE cuantitativo en Python y R, macros TikZ para economía y paquetes portables .arfexpkg." />
 
   <!-- ═══ Vista previa social (Open Graph + Twitter) ═══
        Las URLs deben ser absolutas (https://…): WhatsApp, LinkedIn y X no resuelven rutas relativas.
@@ -19,7 +19,7 @@
   <meta property="og:locale" content="es_MX" />
   <meta property="og:url" content="https://onyx-lambda.github.io/ArfeX/" />
   <meta property="og:title" content="ArfeX — Menos pestañas abiertas, más foco." />
-  <meta property="og:description" content="Estudio personal de escritorio para Linux y Windows: biblioteca local, lector con notas y fórmulas, proyectos LaTeX/BibTeX, IDE cuantitativo en Python y macros TikZ para economía." />
+  <meta property="og:description" content="Estudio personal de escritorio para Linux y Windows: biblioteca local, lector con notas y fórmulas, proyectos LaTeX/BibTeX, IDE cuantitativo en Python y R, macros TikZ para economía y paquetes portables .arfexpkg." />
   <meta property="og:image" content="https://onyx-lambda.github.io/ArfeX/og-arfex.png" />
   <meta property="og:image:type" content="image/png" />
   <meta property="og:image:width" content="1200" />
@@ -27,7 +27,7 @@
   <meta property="og:image:alt" content="Ventana principal de ArfeX, estudio personal de escritorio para Linux y Windows." />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="ArfeX — Menos pestañas abiertas, más foco." />
-  <meta name="twitter:description" content="Estudio personal de escritorio para Linux y Windows: biblioteca local, lector con notas y fórmulas, proyectos LaTeX/BibTeX, IDE cuantitativo en Python y macros TikZ para economía." />
+  <meta name="twitter:description" content="Estudio personal de escritorio para Linux y Windows: biblioteca local, lector con notas y fórmulas, proyectos LaTeX/BibTeX, IDE cuantitativo en Python y R, macros TikZ para economía y paquetes portables .arfexpkg." />
   <meta name="twitter:image" content="https://onyx-lambda.github.io/ArfeX/og-arfex.png" />
   <meta name="twitter:image:alt" content="Ventana principal de ArfeX, estudio personal de escritorio para Linux y Windows." />
   <meta name="theme-color" content="#111214" />
@@ -40,7 +40,7 @@
     "operatingSystem": ["Linux", "Windows"],
     "softwareVersion": "0.2.10",
     "inLanguage": "es",
-    "description": "Estudio personal de escritorio para Linux y Windows: biblioteca local, lector con notas y fórmulas, proyectos LaTeX/BibTeX, IDE cuantitativo en Python y macros TikZ para economía.",
+    "description": "Estudio personal de escritorio para Linux y Windows: biblioteca local, lector con notas y fórmulas, proyectos LaTeX/BibTeX, IDE cuantitativo en Python y R, macros TikZ para economía y paquetes portables .arfexpkg.",
     "url": "https://onyx-lambda.github.io/ArfeX/",
     "image": "https://onyx-lambda.github.io/ArfeX/og-arfex.png",
     "license": "https://www.gnu.org/licenses/agpl-3.0.html",
@@ -3191,8 +3191,8 @@
 
             <p class="hero-lede">
               ArfeX reúne en una sola ventana sobria y local tu biblioteca en SQLite, lectura atenta con subrayados y
-              fórmulas LaTeX, editor integrado con vista previa, gestión de tesis, laboratorio cuantitativo y modo
-              presentación.
+              fórmulas LaTeX, editor integrado con vista previa, gestión de tesis, laboratorio cuantitativo en Python y R,
+              y modo presentación.
             </p>
 
             <div class="hero-actions">
@@ -3277,9 +3277,9 @@
             <div class="compare-card is-focus">
               <h3 class="compare-heading">Estudio integrado en ArfeX</h3>
               <ul class="compare-list">
-                <li><span class="marker-dot" aria-hidden="true"></span><span>Búsqueda instantánea FTS5, detección de DOI/ISBN, etiquetas y tareas en una biblioteca local SQLite.</span></li>
+                <li><span class="marker-dot" aria-hidden="true"></span><span>Búsqueda instantánea FTS5, paleta rápida (<code class="mono">Ctrl+K</code>), paquetes <code class="mono">.arfexpkg</code> y tareas en SQLite.</span></li>
                 <li><span class="marker-dot" aria-hidden="true"></span><span>Cada subrayado y fórmula LaTeX queda vinculada a su página exacta y lista para citar con un clic.</span></li>
-                <li><span class="marker-dot" aria-hidden="true"></span><span>Redactas en LaTeX/Markdown lado a lado, compruebas modelos en Quant IDE y expones con F5 sin salir.</span></li>
+                <li><span class="marker-dot" aria-hidden="true"></span><span>Redactas en LaTeX/Markdown lado a lado, conviertes texto o PDF a <code class="mono">.tex</code>, trabajas en Python/R y expones con F5.</span></li>
                 <li><span class="marker-dot" aria-hidden="true"></span><span>Paleta editorial 60-30-10 en modos Noche y Día pensada para horas de lectura sostenida.</span></li>
               </ul>
             </div>
@@ -4663,7 +4663,7 @@ Sin errores ni advertencias críticas.</pre>
               <ul class="cap-points">
                 <li>Árbol por materias, semestres, subcarpetas, etiquetas y entregas.</li>
                 <li>Detección automática de ISBN/DOI para metadatos, portadas y citas BibTeX.</li>
-                <li>OCR en segundo plano con <code class="mono">tesseract-ocr</code> para volver buscables PDFs escaneados.</li>
+                <li>Paquetes portables <code class="mono">.arfexpkg</code> (exportación selectiva con fusión), paleta rápida (<code class="mono">Ctrl+K</code>) y recorrido guiado.</li>
               </ul>
             </article>
 
@@ -4694,8 +4694,8 @@ Sin errores ni advertencias críticas.</pre>
               <p class="cap-body">Compila bajo demanda con <code class="mono">F5</code> o auto-compilar sin salir de tu lectura.</p>
               <ul class="cap-points">
                 <li>Compatible con <code class="mono">pdflatex</code>, <code class="mono">xelatex</code>, <code class="mono">lualatex</code>, <code class="mono">latexmk</code> y <code class="mono">tectonic</code>.</li>
-                <li>Resaltado de sintaxis adaptado a los temas Noche y Día, búsqueda y reemplazo.</li>
-                <li>Vista previa Markdown sincronizada y resumen claro de errores de compilación.</li>
+                <li>Resaltado de sintaxis para LaTeX y Markdown derivado automáticamente del tema activo, búsqueda y reemplazo.</li>
+                <li>Vista previa Markdown sincronizada, diagnóstico de compilación y conversión de texto o PDF a <code class="mono">.tex</code>.</li>
               </ul>
             </article>
 
@@ -4711,7 +4711,7 @@ Sin errores ni advertencias críticas.</pre>
               <ul class="cap-points">
                 <li>Consulta metadatos en línea a partir del DOI o ISBN detectado.</li>
                 <li>Genera y exporta archivos <code class="mono">.bib</code> limpios listos para tu tesis.</li>
-                <li>Ejecuta OCR sin congelar la interfaz para subrayar y copiar páginas escaneadas.</li>
+                <li>OCR sin congelar la interfaz y diagnóstico de avisos o errores de lectura en PDFs.</li>
               </ul>
             </article>
 
@@ -4725,7 +4725,7 @@ Sin errores ni advertencias críticas.</pre>
               <h3 class="cap-title">Proyectos académicos en texto plano</h3>
               <p class="cap-body">Conecta tus subrayados con carpetas estándar (<code class="mono">arfex_project.json</code>, <code class="mono">.tex</code>, <code class="mono">.bib</code>).</p>
               <ul class="cap-points">
-                <li>Envía anotaciones del lector al borrador con página y clave <code class="mono">\cite{}</code>.</li>
+                <li>Envía anotaciones con página y <code class="mono">\cite{}</code>, genera reportes de lectura y exporta figuras o tablas al proyecto.</li>
                 <li>Plantillas para reporte de lectura, reseña crítica, ficha o Beamer.</li>
                 <li>Sin encierro propietario: tus archivos siempre se abren con cualquier editor.</li>
               </ul>
@@ -4738,13 +4738,13 @@ Sin errores ni advertencias críticas.</pre>
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
                 </span>
               </div>
-              <h3 class="cap-title">Cómputo simbólico y modo presentación</h3>
-              <p class="cap-body">Verifica modelos en Python/SymPy/Matplotlib y presenta cualquier PDF con F5.</p>
+              <h3 class="cap-title">Python, R, macros TikZ y presentación F5</h3>
+              <p class="cap-body">Verifica modelos en Python/SymPy o R (<code class="mono">Rscript</code>) con carga CSV/TSV y presenta cualquier PDF con F5.</p>
               <ul class="cap-points">
-                <li>Derivadas, lagrangianos, regresiones OLS, IS-LM y exportación de figuras/tablas a LaTeX.</li>
-                <li>Proyección a pantalla completa con láser, lápiz, resaltador, blackout y cronómetro.</li>
-                <li>Exportación de diapositiva anotada a PNG y retorno exacto a tu página al pulsar Esc.</li>
-                <li>11 macros TikZ / PGFPlots para economía (2D, 3D y Caja de Edgeworth + FPP) con la paleta oficial de ArfeX.</li>
+                <li>10 plantillas R y plantillas Python para OLS, IV/2SLS, Panel FE, DiD, IS-LM, ARIMA y lagrangianos con exportación a LaTeX.</li>
+                <li>Panel de <strong>Macros R</strong> (OLS, GLM, RLM, descriptivos, correlaciones y gráficas) listo para insertar y guardar scripts.</li>
+                <li>16 macros TikZ / PGFPlots (2D y 3D): Cobb-Douglas, CES, Leontief, cuasilineal, Edgeworth + FPP, Cournot/Stackelberg, Phillips y Slutsky/Hicks.</li>
+                <li>Presentación a pantalla completa con láser, lápiz, resaltador, blackout, cronómetro y exportación a PNG.</li>
               </ul>
             </article>
           </div>
@@ -4771,12 +4771,15 @@ Sin errores ni advertencias críticas.</pre>
                 <span class="badge-neutral">.bib</span>
                 <span class="badge-neutral">LaTeX math</span>
                 <span class="badge-neutral">arfex_project.json</span>
+                <span class="badge-neutral">.R</span>
+                <span class="badge-neutral">CSV / TSV</span>
               </div>
             </div>
             <div>
               <span class="coord-label" style="margin:0;">Importación y exportación</span>
               <div class="chip-wrap">
                 <span class="badge-neutral">PDF anotado</span>
+                <span class="badge-neutral">.arfexpkg</span>
                 <span class="badge-neutral">Markdown</span>
                 <span class="badge-neutral">JSON</span>
                 <span class="badge-neutral">CSV</span>
@@ -4789,6 +4792,7 @@ Sin errores ni advertencias críticas.</pre>
               <div class="chip-wrap">
                 <span class="badge-neutral">Linux x86_64</span>
                 <span class="badge-neutral">Windows x86_64</span>
+                <span class="badge-neutral">Python 3.11+</span>
                 <span class="badge-neutral">Instalador guiado (Windows)</span>
                 <span class="badge-neutral">GNU AGPL-3.0</span>
               </div>
@@ -4833,8 +4837,11 @@ Sin errores ni advertencias críticas.</pre>
                   <p class="cap-body" style="font-size:0.82rem;margin-bottom:0.35rem;">
                     <strong style="color:var(--text);">Verifica la descarga:</strong> en Linux <code class="mono">sha256sum -c &lt;archivo&gt;.sha256</code>; en Windows <code class="mono">Get-FileHash &lt;archivo&gt;.zip -Algorithm SHA256</code> y compara con el <code class="mono">.sha256</code>.
                   </p>
-                  <p class="cap-body" style="font-size:0.82rem;">
-                    <strong style="color:var(--text);">Opcionales:</strong> <code class="mono">TeX Live</code> o <code class="mono">TinyTeX</code> (compilar .tex), <code class="mono">matplotlib</code> / <code class="mono">sympy</code> (IDE cuantitativo) y <code class="mono">tesseract-ocr</code> (OCR de PDFs escaneados).
+                  <p class="cap-body" style="font-size:0.82rem;margin-bottom:0.35rem;">
+                    <strong style="color:var(--text);">Opcionales:</strong> <code class="mono">TeX Live</code> o <code class="mono">TinyTeX</code> (compilar .tex), <code class="mono">matplotlib</code> / <code class="mono">sympy</code> y <code class="mono">R</code> / <code class="mono">Rscript</code> (IDE cuantitativo), y <code class="mono">tesseract-ocr</code> (OCR de PDFs escaneados).
+                  </p>
+                  <p class="cap-body" style="font-size:0.8rem;">
+                    <strong style="color:var(--text);">Nota de versión:</strong> el soporte de R, las plantillas IV/2SLS, Panel FE y DiD, la carga CSV/TSV, las 5 macros TikZ nuevas y el resaltado derivado del tema ya están en <code class="mono">main</code> (disponibles desde código fuente y en el siguiente lanzamiento tras <code class="mono">v0.2.10</code>).
                   </p>
                 </div>
 
@@ -4853,7 +4860,7 @@ Sin errores ni advertencias críticas.</pre>
               <div style="display:flex;align-items:center;justify-content:space-between;gap:0.75rem;margin-bottom:0.85rem;flex-wrap:wrap;">
                 <div>
                   <h3 class="cap-title">Clonar y ejecutar desde el código fuente</h3>
-                  <p class="cap-body">Consulta el <code class="mono">README.md</code> del repositorio para el comando de arranque exacto.</p>
+                  <p class="cap-body">Requiere <strong>Python 3.11+</strong> (<code class="mono">&gt;=3.11,&lt;3.16</code>). Consulta el <code class="mono">README.md</code> del repositorio para el comando de arranque exacto.</p>
                 </div>
                 <button type="button" id="copy-cmd-btn" class="btn btn-secondary btn-sm">Copiar comandos</button>
               </div>
@@ -4877,7 +4884,7 @@ pip install -r requirements.txt</pre>
                 <svg class="faq-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
               </summary>
               <div class="faq-body">
-                Todo permanece en tu equipo. En Linux, el índice local vive en <code class="mono">~/.local/share/arfex/library.db</code> (SQLite) y las exportaciones se guardan como archivos estándar (<code class="mono">.tex</code>, <code class="mono">.bib</code>, <code class="mono">.json</code>, <code class="mono">.md</code>, <code class="mono">.csv</code>).
+                Todo permanece en tu equipo. En Linux, el índice local vive en <code class="mono">~/.local/share/arfex/library.db</code> (SQLite) y las exportaciones se guardan como archivos estándar (<code class="mono">.tex</code>, <code class="mono">.bib</code>, <code class="mono">.json</code>, <code class="mono">.md</code>, <code class="mono">.csv</code>, <code class="mono">.arfexpkg</code>).
               </div>
             </details>
 
