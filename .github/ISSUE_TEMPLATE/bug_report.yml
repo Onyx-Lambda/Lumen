@@ -1,0 +1,80 @@
+name: Reporte de error
+description: "Informar de un fallo, cuelgue o comportamiento inesperado en ArfeX."
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Gracias por ayudar a mejorar ArfeX. Revisa que no incluyas rutas privadas sensibles, credenciales ni documentos personales al pegar registros.
+
+  - type: input
+    id: version
+    attributes:
+      label: Versión y origen
+      description: "Indica la versión (por ejemplo, 0.2.9) y si usas el binario (.tar.gz / .zip) o código fuente (con versión de Python)."
+      placeholder: "ArfeX 0.2.9 — binario Linux / código fuente Python 3.12"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: Sistema operativo y sesión gráfica
+      options:
+        - "Linux (Wayland)"
+        - "Linux (X11)"
+        - "Windows 11"
+        - "Windows 10"
+        - "Otro"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Área afectada
+      options:
+        - "Biblioteca / FTS5 / carpetas vigiladas"
+        - "Lector PDF / EPUB / OCR"
+        - "Anotaciones / render de fórmulas"
+        - "Editor LaTeX / Markdown"
+        - "Thesis Studio / citas (BibTeX o Biber)"
+        - "IDE cuantitativo (Python o R)"
+        - "Macros TikZ"
+        - "Paquetes portables (.arfexpkg)"
+        - "Instalador / empaquetado"
+        - "Otro"
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Pasos para reproducir
+      placeholder: |
+        1. Abrir...
+        2. Hacer clic en...
+        3. Observar el fallo...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Comportamiento esperado vs. observado
+    validations:
+      required: true
+
+  - type: input
+    id: externals
+    attributes:
+      label: Herramientas externas relevantes (opcional)
+      description: "Solo si el fallo involucra TeX Live/MiKTeX, Tesseract, Rscript o librerías opcionales."
+      placeholder: "TeX Live 2026, Tesseract 5.x, R 4.x..."
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Registro de fallos (opcional)
+      description: "Fragmento relevante de `arfex.log` (Linux: `~/.local/share/arfex/logs/arfex.log` · Windows: `%LOCALAPPDATA%\\arfex\\logs\\arfex.log`)."
+      render: text

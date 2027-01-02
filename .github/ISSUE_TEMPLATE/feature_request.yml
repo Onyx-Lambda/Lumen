@@ -1,0 +1,38 @@
+name: Propuesta de mejora
+description: "Sugerir una funcionalidad o mejora para ArfeX."
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problema o necesidad
+      description: "¿Qué fricción o limitación resuelve esta propuesta?"
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Propuesta
+      description: "Describe cómo te gustaría que funcionara."
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Área principal
+      options:
+        - "Biblioteca / organización"
+        - "Lector / OCR / manga"
+        - "Editor LaTeX / Markdown / Thesis Studio"
+        - "IDE cuantitativo / Macros TikZ"
+        - "Paquetes portables (.arfexpkg)"
+        - "Interfaz / accesibilidad / temas"
+        - "Empaquetado / CI / documentación"
+        - "Otro"
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternativas consideradas (opcional)

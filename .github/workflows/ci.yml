@@ -2,7 +2,7 @@ name: Pruebas (Python)
 
 on:
   push:
-    branches: [main, "feat/**"]
+    branches: [main, "feat/**", "chore/**", "fix/**", "refactor/**"]
     paths-ignore:
       - "docs/**"
       - "**.md"
@@ -16,6 +16,24 @@ permissions:
   contents: read
 
 jobs:
+  lint:
+    name: Lint (ruff)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout del repositorio
+        uses: actions/checkout@v7
+
+      - name: Configurar Python 3.11
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+
+      - name: Instalar ruff
+        run: python -m pip install --upgrade pip ruff
+
+      - name: Ejecutar ruff check
+        run: ruff check .
+
   tests:
     name: Pruebas puras (Python ${{ matrix.python-version }})
     runs-on: ubuntu-latest
@@ -32,6 +50,27 @@ jobs:
         uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
+
+      - name: Instalar pytest
+        run: python -m pip install --upgrade pip pytest
+
+      - name: Verificar sintaxis de todos los módulos Python
+        run: python -m compileall -q -x "(.git|.venv)" .
+
+      - name: Ejecutar suite de pruebas unitarias puras
+        run: python -m pytest -v test --ignore=test/test_editor_syntax.py
+
+  tests-windows:
+    name: Pruebas puras (Windows, Python 3.11)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout del repositorio
+        uses: actions/checkout@v7
+
+      - name: Configurar Python 3.11
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
 
       - name: Instalar pytest
         run: python -m pip install --upgrade pip pytest
@@ -67,4 +106,4 @@ jobs:
       - name: Ejecutar pruebas que requieren Qt
         env:
           QT_QPA_PLATFORM: offscreen
-        run: python -m pytest -v test/test_editor_syntax.py
+        run: python -m pytest -v test/test_editor_syntax.py test/test_batch_edit.py test/test_packages_edge_cases.py
