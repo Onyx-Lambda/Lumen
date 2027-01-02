@@ -1535,6 +1535,113 @@ import export_proyecto as ep
 from ui.export_dialogs import ExportFigureDialog, ExportTableDialog, extract_table_snippet
 
 
+# BEGIN_DATA_PATH_HELPERS
+import json as _data_json
+import re as _data_re
+from pathlib import Path as _DataPath
+
+_PY_RUTA_DATOS_RE = _data_re.compile(
+    r"^(?P<prefix>[ \t]*RUTA_DATOS[ \t]*=[ \t]*)"
+    r"(?P<rhs>(?:pathlib\.)?Path\(\s*(?:[rR]?\"(?:\\.|[^\"\\])*\"|[rR]?\'(?:\\.|[^\'\\])*\')\s*\)"
+    r"|[rR]?\"(?:\\.|[^\"\\])*\"|[rR]?\'(?:\\.|[^\'\\])*\'"
+    r"|None)",
+    _data_re.MULTILINE,
+)
+_PY_PATH_WRAP_RE = _data_re.compile(r"^((?:pathlib\.)?Path\()")
+
+_R_RUTA_DATOS_RE = _data_re.compile(
+    r"^(?P<prefix>[ \t]*RUTA_DATOS[ \t]*(?:<-|=)[ \t]*)"
+    r"(?P<rhs>\"(?:\\.|[^\"\\])*\"|\'(?:\\.|[^\'\\])*\'|NULL)",
+    _data_re.MULTILINE,
+)
+_R_READ_CALL_RE = _data_re.compile(
+    r"^(?P<prefix>[ \t]*[^#\n]*?\b(?P<fn>arfex_read_data|read\.csv2?|read\.delim2?|read\.table)\s*\(\s*)"
+    r"(?P<rhs>\"(?:\\.|[^\"\\])*\"|\'(?:\\.|[^\'\\])*\')",
+    _data_re.MULTILINE,
+)
+
+
+def _format_r_string(file_path: str) -> str:
+    safe = str(file_path).replace("\\", "/").replace('"', '\\"')
+    return f'"{safe}"'
+
+
+def _plan_data_path_edit(code: str, file_path: str, language: str) -> dict[str, object]:
+    lang = "r" if str(language).strip().lower() == "r" else "python"
+    ext = _DataPath(file_path).suffix.lower()
+
+    if lang == "python":
+        py_lit = _data_json.dumps(str(file_path), ensure_ascii=False)
+        m = _PY_RUTA_DATOS_RE.search(code)
+        if m is not None:
+            rhs = m.group("rhs")
+            wrap = _PY_PATH_WRAP_RE.match(rhs)
+            replacement = f"{wrap.group(1)}{py_lit})" if wrap else py_lit
+            return {
+                "mode": "replace",
+                "target": "RUTA_DATOS",
+                "start": m.start("rhs"),
+                "end": m.end("rhs"),
+                "text": replacement,
+            }
+        if ext == ".tsv":
+            reader = "pd.read_csv(RUTA_DATOS, sep=\"\\t\")"
+        elif ext == ".txt":
+            reader = "pd.read_csv(RUTA_DATOS, sep=None, engine=\"python\")"
+        elif ext in (".xlsx", ".xls"):
+            reader = "pd.read_excel(RUTA_DATOS)"
+        elif ext == ".parquet":
+            reader = "pd.read_parquet(RUTA_DATOS)"
+        elif ext == ".json":
+            reader = "pd.read_json(RUTA_DATOS)"
+        else:
+            reader = "pd.read_csv(RUTA_DATOS)"
+        snippet = (
+            "from pathlib import Path\n"
+            "import pandas as pd\n\n"
+            f"RUTA_DATOS = Path({py_lit})\n"
+            f"df = {reader}\n"
+            "print(df.shape)\n"
+            "print(df.head())"
+        )
+        return {"mode": "insert", "target": "RUTA_DATOS", "text": snippet}
+
+    r_lit = _format_r_string(file_path)
+    m_ruta = _R_RUTA_DATOS_RE.search(code)
+    if m_ruta is not None:
+        return {
+            "mode": "replace",
+            "target": "RUTA_DATOS",
+            "start": m_ruta.start("rhs"),
+            "end": m_ruta.end("rhs"),
+            "text": r_lit,
+        }
+    m_call = _R_READ_CALL_RE.search(code)
+    if m_call is not None:
+        return {
+            "mode": "replace",
+            "target": f"{m_call.group('fn')}(...)",
+            "start": m_call.start("rhs"),
+            "end": m_call.end("rhs"),
+            "text": r_lit,
+        }
+    if ext == ".csv":
+        call = f"read.csv({r_lit})"
+        target = "read.csv(...)"
+    elif ext in (".tsv", ".txt"):
+        call = f"read.delim({r_lit})"
+        target = "read.delim(...)"
+    elif ext == ".rds":
+        call = f"readRDS({r_lit})"
+        target = "readRDS(...)"
+    else:
+        call = f"arfex_read_data({r_lit})"
+        target = "arfex_read_data(...)"
+    snippet = f"df <- {call}\nstr(df)\nhead(df)"
+    return {"mode": "insert", "target": target, "text": snippet}
+# END_DATA_PATH_HELPERS
+
+
 class QuantIdeWindow(QMainWindow):
     """Ventana independiente para código Python/SymPy, gráficas y LaTeX."""
 
@@ -1635,6 +1742,14 @@ class QuantIdeWindow(QMainWindow):
         self.tpl_combo.currentIndexChanged.connect(self._apply_template)
         self._populate_templates()
         tb.addWidget(self.tpl_combo)
+
+        self.act_load_data = QAction("Cargar CSV/TSV…", self)
+        self.act_load_data.setToolTip(
+            "Seleccionar CSV/TSV u otro archivo de datos e inyectar su ruta en "
+            "RUTA_DATOS (Python) o read.csv(...) / arfex_read_data(...) (R)"
+        )
+        self.act_load_data.triggered.connect(self._load_data_file_dialog)
+        tb.addAction(self.act_load_data)
 
         tb.addSeparator()
 
@@ -1992,6 +2107,57 @@ class QuantIdeWindow(QMainWindow):
         self.editor.setTextCursor(cur)
         self.editor.setFocus()
 
+    def _load_data_file_dialog(self) -> None:
+        from PySide6.QtWidgets import QFileDialog as _QFD  # noqa: PLC0415
+
+        is_r = getattr(self, "_language", "python") == "r"
+        if is_r:
+            flt = (
+                "CSV / TSV (*.csv *.tsv *.txt);;"
+                "CSV (*.csv);;"
+                "TSV (*.tsv *.txt);;"
+                "Datos econométricos (*.csv *.tsv *.txt *.xlsx *.xls *.dta *.sav *.rds *.RData *.json *.parquet);;"
+                "Todos los archivos (*)"
+            )
+        else:
+            flt = (
+                "CSV / TSV (*.csv *.tsv *.txt);;"
+                "CSV (*.csv);;"
+                "TSV (*.tsv *.txt);;"
+                "Datos tabulares (*.csv *.tsv *.txt *.xlsx *.xls *.parquet *.json);;"
+                "Todos los archivos (*)"
+            )
+        cur_path = getattr(self, "_current_path", None)
+        start_dir = getattr(self, "_last_data_dir", "") or (
+            str(_DataPath(cur_path).parent) if cur_path else ""
+        )
+        chosen, _ = _QFD.getOpenFileName(self, "Cargar archivo de datos", start_dir, flt)
+        if not chosen:
+            return
+        self._last_data_dir = str(_DataPath(chosen).parent)
+        self._apply_data_file_path(chosen)
+
+    def _apply_data_file_path(self, file_path: str) -> None:
+        from PySide6.QtGui import QTextCursor as _QTC  # noqa: PLC0415
+
+        lang = getattr(self, "_language", "python")
+        code = self.editor.toPlainText()
+        edit = _plan_data_path_edit(code, file_path, lang)
+        fname = _DataPath(file_path).name
+        if edit["mode"] == "replace":
+            cur = self.editor.textCursor()
+            u_start = len(code[: int(edit["start"])].encode("utf-16-le")) // 2
+            u_end = len(code[: int(edit["end"])].encode("utf-16-le")) // 2
+            cur.setPosition(u_start)
+            cur.setPosition(u_end, _QTC.MoveMode.KeepAnchor)
+            cur.insertText(str(edit["text"]))
+            self.editor.setTextCursor(cur)
+            self.editor.setFocus()
+            self.statusBar().showMessage(f"Ruta actualizada ({edit['target']}): {fname}", 4000)
+        else:
+            self._insert_code_in_editor(str(edit["text"]))
+            self.statusBar().showMessage(f"Carga insertada ({edit['target']}): {fname}", 4000)
+
     def _replace_editor_with_code(self, code: str):
         snippet = (code or "").strip()
         if not snippet or not self._confirm_discard():
@@ -2188,7 +2354,8 @@ class QuantIdeWindow(QMainWindow):
             return
         if getattr(tp, "_arfex_color_overrides", None):
             return
-        target = "noche" if self._dark else "claro"
+        tn = getattr(self, "_theme_name", "")
+        target = tn if tn in ("claro", "sepia", "noche") else ("noche" if self._dark else "claro")
         combo = getattr(tp, "_arfex_theme_combo", None)
         if combo is not None:
             idx = combo.findData(target)

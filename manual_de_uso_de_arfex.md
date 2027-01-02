@@ -155,6 +155,7 @@ Dentro de **Proyectos**, abre la pestaña **Fuentes y citas** para conectar tus 
 El **IDE cuantitativo** permite ejecutar scripts de **Python** y **R**, resolver cálculos simbólicos, previsualizar gráficas y capturar bloques LaTeX sin salir de ArfeX.
 
 - **Acceso:** pulsa **IDE** en la barra principal o usa `Ctrl+Shift+I`. Para entrar directamente en la pestaña de **Macros TikZ**, usa `Ctrl+Shift+K`.
+- **Carga rápida de datos (`Cargar CSV/TSV…`):** abre un selector de archivos (CSV, TSV, TXT y formatos tabulares/econométricos compatibles) para actualizar `RUTA_DATOS` (Python) o `read.csv(...)` / `read.delim(...)` / `arfex_read_data(...)` (R) si ya existen en el script, o insertar un bloque listo para ejecutar en el cursor.
 - **Dependencias opcionales:**
   - **Python (`requirements-quant.txt`):** `sympy>=1.12`, `numpy>=1.26`, `matplotlib>=3.8`, `scipy>=1.11`, `pandas>=2.1` y `statsmodels>=0.14`.
   - **R:** requiere `Rscript` instalado en el sistema (detectado automáticamente) y los paquetes opcionales que pida cada plantilla o macro.

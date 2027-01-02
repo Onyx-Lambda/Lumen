@@ -739,7 +739,7 @@ class TikzEconomyPanel(QWidget):
                 for t_key, t_label in _ARFEX_THEME_LABELS:
                     if t_key in etm.ARFEX_THEMES:
                         combo.addItem(t_label, t_key)
-                wanted = prev_theme or str(pr.default)
+                wanted = prev_theme or _detect_arfex_theme_from_app() or str(pr.default)
                 idx = combo.findData(wanted)
                 combo.setCurrentIndex(idx if idx >= 0 else 0)
                 combo.currentIndexChanged.connect(self._on_arfex_theme_changed)

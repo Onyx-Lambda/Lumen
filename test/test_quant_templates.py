@@ -77,3 +77,88 @@ def test_quant_modules_define_expected_helpers_and_parse():
     for rel in ("ui/tikz_panel.py", "ui/r_macros_panel.py"):
         path = ROOT / rel
         ast.parse(path.read_text(encoding="utf-8"), filename=rel)
+def _load_data_path_helpers() -> dict[str, object]:
+    src = (ROOT / "ui" / "quant_ide.py").read_text(encoding="utf-8")
+    start = src.index("# BEGIN_DATA_PATH_HELPERS")
+    end = src.index("# END_DATA_PATH_HELPERS")
+    ns: dict[str, object] = {}
+    exec(compile(src[start:end], "ui/quant_ide.py::<data_helpers>", "exec"), ns)
+    return ns
+
+
+def test_plan_data_path_edit_python():
+    plan = _load_data_path_helpers()["_plan_data_path_edit"]
+
+    # Inserción nueva para CSV, TSV y Excel
+    ins_csv = plan("import numpy as np\n", "/tmp/mi encuesta.csv", "python")
+    assert ins_csv["mode"] == "insert"
+    assert 'RUTA_DATOS = Path("/tmp/mi encuesta.csv")' in ins_csv["text"]
+    assert "pd.read_csv(RUTA_DATOS)" in ins_csv["text"]
+
+    ins_tsv = plan("", "/tmp/datos.tsv", "python")
+    assert 'sep="\\t"' in ins_tsv["text"]
+
+    ins_xlsx = plan("", r"C:\datos\panel.xlsx", "python")
+    assert "pd.read_excel(RUTA_DATOS)" in ins_xlsx["text"]
+    assert r"C:\\datos\\panel.xlsx" in ins_xlsx["text"]
+
+    # Reemplazo preservando Path(...), ignorando comentario
+    code_path = '# RUTA_DATOS = "no_tocar.csv"\nRUTA_DATOS = Path("viejo.csv")\n'
+    rep = plan(code_path, "/tmp/nuevo.csv", "python")
+    assert rep["mode"] == "replace"
+    updated = code_path[: rep["start"]] + rep["text"] + code_path[rep["end"] :]
+    assert '# RUTA_DATOS = "no_tocar.csv"' in updated
+    assert 'RUTA_DATOS = Path("/tmp/nuevo.csv")' in updated
+
+    # Reemplazo de literal string y None
+    code_str = 'RUTA_DATOS = "viejo.csv"\n'
+    rep_s = plan(code_str, "/tmp/a'b.csv", "python")
+    assert code_str[: rep_s["start"]] + rep_s["text"] + code_str[rep_s["end"] :] == (
+        'RUTA_DATOS = "/tmp/a\'b.csv"\n'
+    )
+    code_none = "RUTA_DATOS = None\n"
+    rep_n = plan(code_none, "/tmp/ok.csv", "python")
+    assert code_none[: rep_n["start"]] + rep_n["text"] + code_none[rep_n["end"] :] == (
+        'RUTA_DATOS = "/tmp/ok.csv"\n'
+    )
+
+
+def test_plan_data_path_edit_r():
+    plan = _load_data_path_helpers()["_plan_data_path_edit"]
+
+    # Inserción nueva
+    ins_csv = plan("", r"C:\datos\base.csv", "r")
+    assert ins_csv["mode"] == "insert"
+    assert 'read.csv("C:/datos/base.csv")' in ins_csv["text"]
+
+    ins_tsv = plan("", "/tmp/base.tsv", "r")
+    assert 'read.delim("/tmp/base.tsv")' in ins_tsv["text"]
+
+    ins_rds = plan("", "/tmp/base.rds", "r")
+    assert 'readRDS("/tmp/base.rds")' in ins_rds["text"]
+
+    ins_dta = plan("", "/tmp/base.dta", "r")
+    assert 'arfex_read_data("/tmp/base.dta")' in ins_dta["text"]
+
+    # Reemplazo en read.csv preservando argumentos e ignorando comentario
+    code_r = (
+        '# df <- read.csv("ignorar.csv")\n'
+        'df <- read.csv("viejo.csv", header = TRUE)\n'
+    )
+    rep = plan(code_r, "/tmp/nuevo.csv", "r")
+    assert rep["mode"] == "replace"
+    updated = code_r[: rep["start"]] + rep["text"] + code_r[rep["end"] :]
+    assert '# df <- read.csv("ignorar.csv")' in updated
+    assert 'df <- read.csv("/tmp/nuevo.csv", header = TRUE)' in updated
+
+    # No altera arfex_read_data(variable)
+    code_var = "df_csv <- arfex_read_data(ruta_csv)\n"
+    assert plan(code_var, "/tmp/real.csv", "r")["mode"] == "insert"
+
+    # Sí actualiza arfex_read_data("literal")
+    code_lit = 'df <- arfex_read_data("/viejo.xlsx")\n'
+    rep_l = plan(code_lit, "/nuevo.csv", "r")
+    assert rep_l["mode"] == "replace"
+    assert code_lit[: rep_l["start"]] + rep_l["text"] + code_lit[rep_l["end"] :] == (
+        'df <- arfex_read_data("/nuevo.csv")\n'
+    )
