@@ -1,0 +1,155 @@
+"""Gestión pura de entorno, detección multiplataforma y planes de instalación de ArfeX.
+
+Este paquete depende únicamente de la biblioteca estándar de Python (3.10+) para
+poder ejecutarse en CI sin PySide6 ni PyMuPDF.
+"""
+from __future__ import annotations
+
+from .models import (
+    CONFIG_FILENAME as CONFIG_FILENAME,
+    CapabilityConfig as CapabilityConfig,
+    CapabilityReport as CapabilityReport,
+    EnvConfig as EnvConfig,
+    EnvironmentReport as EnvironmentReport,
+    InstallPlan as InstallPlan,
+    InstallStep as InstallStep,
+    LATEX_BINARIES as LATEX_BINARIES,
+    LATEX_CORE_ENGINES as LATEX_CORE_ENGINES,
+    MissingLatexPackage as MissingLatexPackage,
+    OCR_REQUIRED_LANGS as OCR_REQUIRED_LANGS,
+    PYPI_TO_IMPORT as PYPI_TO_IMPORT,
+    QUANT_DEFAULT_PACKAGES as QUANT_DEFAULT_PACKAGES,
+    QUANT_MINIMAL_PACKAGES as QUANT_MINIMAL_PACKAGES,
+    R_OPTIONAL_PACKAGES as R_OPTIONAL_PACKAGES,
+    RunnerFn as RunnerFn,
+    SCHEMA_VERSION as SCHEMA_VERSION,
+    TINYTEX_DEFAULT_CTAN_MIRROR as TINYTEX_DEFAULT_CTAN_MIRROR,
+    TINYTEX_FALLBACK_CTAN_MIRROR as TINYTEX_FALLBACK_CTAN_MIRROR,
+    TINYTEX_RELEASES_URL as TINYTEX_RELEASES_URL,
+    TINYTEX_UNIX_INSTALL_URL as TINYTEX_UNIX_INSTALL_URL,
+    TINYTEX_WIN_INSTALL_URL as TINYTEX_WIN_INSTALL_URL,
+    UV_UNIX_INSTALL_URL as UV_UNIX_INSTALL_URL,
+    UV_WIN_INSTALL_URL as UV_WIN_INSTALL_URL,
+    VALID_CAPABILITIES as VALID_CAPABILITIES,
+    VALID_MODES as VALID_MODES,
+    VALID_PROFILES as VALID_PROFILES,
+    VALID_TINYTEX_BUNDLES as VALID_TINYTEX_BUNDLES,
+    WhichFn as WhichFn,
+)
+
+from .platform_paths import (
+    candidate_tinytex_bin_dirs as candidate_tinytex_bin_dirs,
+    candidate_tinytex_roots as candidate_tinytex_roots,
+    default_config_path as default_config_path,
+    default_data_dir as default_data_dir,
+    detect_platform_key as detect_platform_key,
+    managed_quant_venv_dir as managed_quant_venv_dir,
+    venv_python_path as venv_python_path,
+)
+
+from .config import (
+    config_exists as config_exists,
+    default_config_for_profile as default_config_for_profile,
+    load_config as load_config,
+    load_config_detailed as load_config_detailed,
+    save_config as save_config,
+)
+
+from .probes import (
+    _default_runner as _default_runner,
+    check_perl_full as check_perl_full,
+    normalize_package_import_name as normalize_package_import_name,
+    parse_requirements_file as parse_requirements_file,
+    probe_python_packages as probe_python_packages,
+    probe_r_packages as probe_r_packages,
+)
+
+from .resolvers import (
+    resolve_latex_bin as resolve_latex_bin,
+    resolve_quant_python as resolve_quant_python,
+    resolve_rscript as resolve_rscript,
+    resolve_tesseract as resolve_tesseract,
+)
+
+from .detect import (
+    detect_environment as detect_environment,
+    detect_latex as detect_latex,
+    detect_ocr as detect_ocr,
+    detect_quant_python as detect_quant_python,
+    detect_quant_r as detect_quant_r,
+    diagnose_capability as diagnose_capability,
+)
+
+from .plans import (
+    build_all_plans_for_profile as build_all_plans_for_profile,
+    build_ocr_plan as build_ocr_plan,
+    build_quant_python_plan as build_quant_python_plan,
+    build_quant_r_plan as build_quant_r_plan,
+    build_tinytex_plan as build_tinytex_plan,
+    parse_missing_latex_packages as parse_missing_latex_packages,
+)
+
+__all__ = [
+    "CONFIG_FILENAME",
+    "CapabilityConfig",
+    "CapabilityReport",
+    "EnvConfig",
+    "EnvironmentReport",
+    "InstallPlan",
+    "InstallStep",
+    "LATEX_BINARIES",
+    "LATEX_CORE_ENGINES",
+    "MissingLatexPackage",
+    "OCR_REQUIRED_LANGS",
+    "PYPI_TO_IMPORT",
+    "QUANT_DEFAULT_PACKAGES",
+    "QUANT_MINIMAL_PACKAGES",
+    "R_OPTIONAL_PACKAGES",
+    "RunnerFn",
+    "SCHEMA_VERSION",
+    "TINYTEX_DEFAULT_CTAN_MIRROR",
+    "TINYTEX_FALLBACK_CTAN_MIRROR",
+    "TINYTEX_RELEASES_URL",
+    "TINYTEX_UNIX_INSTALL_URL",
+    "TINYTEX_WIN_INSTALL_URL",
+    "UV_UNIX_INSTALL_URL",
+    "UV_WIN_INSTALL_URL",
+    "VALID_CAPABILITIES",
+    "VALID_MODES",
+    "VALID_PROFILES",
+    "VALID_TINYTEX_BUNDLES",
+    "WhichFn",
+    "build_all_plans_for_profile",
+    "build_ocr_plan",
+    "build_quant_python_plan",
+    "build_quant_r_plan",
+    "build_tinytex_plan",
+    "candidate_tinytex_bin_dirs",
+    "candidate_tinytex_roots",
+    "check_perl_full",
+    "config_exists",
+    "default_config_for_profile",
+    "default_config_path",
+    "default_data_dir",
+    "detect_environment",
+    "detect_latex",
+    "detect_ocr",
+    "detect_platform_key",
+    "detect_quant_python",
+    "detect_quant_r",
+    "diagnose_capability",
+    "load_config",
+    "load_config_detailed",
+    "managed_quant_venv_dir",
+    "normalize_package_import_name",
+    "parse_missing_latex_packages",
+    "parse_requirements_file",
+    "probe_python_packages",
+    "probe_r_packages",
+    "resolve_latex_bin",
+    "resolve_quant_python",
+    "resolve_rscript",
+    "resolve_tesseract",
+    "save_config",
+    "venv_python_path",
+]
