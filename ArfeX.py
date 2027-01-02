@@ -7,7 +7,7 @@ Opcionales:    matplotlib (fórmulas sin LaTeX), TeX Live (xelatex/pdflatex, fó
                macros y entornos) y tesseract-ocr (OCR de PDFs escaneados)
 Uso:           python3 ArfeX.py [archivo ...]
                ARFEX_FONT_PX=15 python3 ArfeX.py   (cambia tamaño base de fuente)
-Pruebas:       python3 -m pytest test          (la lógica pura vive en arfex_core.py)
+Pruebas:       python3 -m pytest test          (la lógica pura vive en src/arfex_core.py)
 """
 from __future__ import annotations
 

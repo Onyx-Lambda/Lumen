@@ -16,7 +16,7 @@ def _resolve_base_dir() -> Path:
 
 
 BASE_DIR = _resolve_base_dir()
-ICONS_DIR = BASE_DIR / "assets"  # PNG de marca (arfex_task.png, arfex_desktop.png); los SVG de UI viven en assets/icons/ y se cargan vía icon_loader.py
+ICONS_DIR = BASE_DIR / "assets"  # SVG de marca (arfex_task.svg, arfex_desktop.svg, arfex_launcher.svg); los SVG de UI viven en assets/icons/ y se cargan vía icon_loader.py
 FONTS_DIR = BASE_DIR / "fonts"
 
 
