@@ -3,7 +3,7 @@ from __future__ import annotations
 
 
 APP = "ArfeX"
-VERSION = "0.2.9"
+VERSION = "0.2.10"
 
 PDF_EXTS = {".pdf"}
 BOOK_EXTS = {".epub", ".mobi", ".fb2"}

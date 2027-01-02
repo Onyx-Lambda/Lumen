@@ -2295,7 +2295,6 @@ class MainWindow(QMainWindow):
         if not self.isFullScreen():
             self.settings.setValue("window/geometry", self.saveGeometry())
         self.settings.setValue("window/state", self.saveState())
-        self.settings.setValue("library/splitter", self.library.split.saveState())
         self.settings.setValue("reader/dock_visible", self._dock_pref)
         self.settings.setValue("reader/double_page", self.view.double_page)
         self.settings.setValue("reader/cover_offset", self.view.cover_offset)
