@@ -511,3 +511,85 @@ def test_leontief_and_quasilineal_describe_macro():
         ql = etm.describe_macro("quasilineal_2d", {"g_kind": g_kind})
         assert isinstance(ql, dict) and ql
         _assert_finite_numbers(ql, f"describe:quasilineal_2d:{g_kind}")
+def test_cournot_stackelberg_regimes_and_tangency():
+    # Simétrico: a=100, b=1, c1=c2=20
+    sym = etm.describe_macro("cournot_stackelberg_2d", {"a": 100.0, "b": 1.0, "c1": 20.0, "c2": 20.0})["cournot"]
+    assert math.isclose(sym["q1_n"], 80.0 / 3.0) and math.isclose(sym["q2_n"], 80.0 / 3.0)
+    assert math.isclose(sym["q1_s"], 40.0) and math.isclose(sym["q2_s"], 20.0)
+    assert sym["pi1_s"] > sym["pi1_n"] and sym["pi2_s"] < sym["pi2_n"]
+    assert sym["cartel"] is not None and math.isclose(sym["cartel"]["q1"], 20.0)
+
+    # Asimétrico interior: c1=10, c2=25
+    asy = etm.describe_macro("cournot_stackelberg_2d", {"a": 100.0, "b": 1.0, "c1": 10.0, "c2": 25.0})["cournot"]
+    assert math.isclose(asy["q1_n"], 35.0) and math.isclose(asy["q2_n"], 20.0)
+    assert math.isclose(asy["q1_s"], 52.5) and math.isclose(asy["q2_s"], 11.25)
+    assert asy["cartel"] is None
+
+    # Disuasión: c1=10, c2=50 -> q1_det=50, q2_s=0
+    det = etm.describe_macro("cournot_stackelberg_2d", {"a": 100.0, "b": 1.0, "c1": 10.0, "c2": 50.0})["cournot"]
+    assert det["stack_regime"] == "disuasion"
+    assert math.isclose(det["q1_s"], 50.0) and math.isclose(det["q2_s"], 0.0)
+
+    # Monopolio natural de la líder: c1=10, c2=60 -> q1_m=45, q2_s=0
+    mon = etm.describe_macro("cournot_stackelberg_2d", {"a": 100.0, "b": 1.0, "c1": 10.0, "c2": 60.0})["cournot"]
+    assert mon["stack_regime"] == "monopolio_firma1"
+    assert math.isclose(mon["q1_s"], 45.0) and math.isclose(mon["q2_s"], 0.0)
+
+    tex = etm.generate_macro("cournot_stackelberg_2d", {"include_derivatives": True})
+    assert r"\begin{tikzpicture}" in tex and r"\begin{align*}" in tex
+
+    with pytest.raises(ValueError):
+        etm.generate_macro("cournot_stackelberg_2d", {"a": 20.0, "c1": 25.0})
+
+
+def test_phillips_curve_tradeoff_shift_and_validation():
+    d = etm.describe_macro(
+        "phillips_2d",
+        {"pi_e": 3.0, "u_n": 5.0, "alpha": 0.8, "shock": 0.0, "delta_pi_e": 2.0, "u_target": 3.5},
+    )["phillips"]
+    assert d["pt_a"] == (5.0, 3.0)
+    assert math.isclose(d["pt_b"][1], 4.2)
+    assert d["pt_c"] == (5.0, 5.0)
+    assert math.isclose(d["sacrifice_ratio"], 1.25)
+
+    tex = etm.generate_macro("phillips_2d", {"theme": "noche", "include_derivatives": True})
+    assert r"\begin{tikzpicture}" in tex and r"\begin{align*}" in tex
+    assert "CP$_0$" in tex and "CP$_1$" in tex
+
+    with pytest.raises(ValueError):
+        etm.generate_macro("phillips_2d", {"alpha": 0.0})
+
+
+def test_slutsky_hicks_identities_and_price_regimes():
+    # Bajada de precio (normal good): ES > 0, ER > 0, U(B_H)=U(A), U(B_S)>U(A)
+    d = etm.describe_macro(
+        "slutsky_hicks_2d",
+        {"alpha": 0.4, "px0": 4.0, "px1": 1.5, "py": 2.0, "income": 24.0},
+    )["slutsky"]
+    assert math.isclose(d["es_h"] + d["er_h"], d["et_x"], rel_tol=1e-9)
+    assert math.isclose(d["es_s"] + d["er_s"], d["et_x"], rel_tol=1e-9)
+    assert math.isclose(d["u_bh"], d["u_a"], rel_tol=1e-9)
+    assert d["u_bs"] > d["u_a"] and d["m_s"] > d["m_h"]
+    assert d["es_h"] > 0 and d["er_h"] > 0 and d["es_s"] > 0 and d["er_s"] > 0
+    assert math.isclose(d["px1"] * d["A"][0] + d["py"] * d["A"][1], d["m_s"], rel_tol=1e-9)
+
+    # Subida de precio: efectos negativos
+    up = etm.describe_macro(
+        "slutsky_hicks_2d",
+        {"alpha": 0.4, "px0": 1.5, "px1": 4.0, "py": 2.0, "income": 24.0, "method": "hicksiana"},
+    )["slutsky"]
+    assert up["method"] == "hicks"
+    assert up["es_h"] < 0 and up["er_h"] < 0 and up["et_x"] < 0
+
+    # Sin cambio de precio: degenerado estable
+    eq = etm.describe_macro(
+        "slutsky_hicks_2d",
+        {"alpha": 0.4, "px0": 2.0, "px1": 2.0, "py": 2.0, "income": 24.0},
+    )["slutsky"]
+    assert math.isclose(eq["et_x"], 0.0, abs_tol=1e-9)
+
+    tex = etm.generate_macro("slutsky_hicks_2d", {"method": "both", "include_derivatives": True})
+    assert r"\begin{tikzpicture}" in tex and r"\begin{align*}" in tex
+
+    with pytest.raises(ValueError):
+        etm.generate_macro("slutsky_hicks_2d", {"alpha": 1.0})

@@ -217,7 +217,7 @@ El panel **ArfeX — Macros TikZ de Economía** genera código TikZ/pgfplots lis
   - Atajos rápidos de términos extra (`+ 2`, `+ 0.5·x`, `+ 0.5·y`, `+ g·Z`, **Limpiar**) y botón **+ Añadir variable extra (ceteris paribus)**.
 - **Paleta ArfeX:** en las macros de equilibrio general (`edgeworth_produccion_2d`, `fpp_2d`, `edgeworth_fpp_2d`) se puede elegir entre las paletas `claro`, `sepia` y `noche`, usar **Usar tema de ArfeX** para sincronizar con la aplicación, personalizar cada token de color o pulsar **Restablecer**.
 
-### 7.2. Catálogo de macros (13)
+### 7.2. Catálogo de macros (16)
 
 | ID | Título | Dim. | Descripción |
 | :--- | :--- | :---: | :--- |
@@ -234,3 +234,6 @@ El panel **ArfeX — Macros TikZ de Economía** genera código TikZ/pgfplots lis
 | `edgeworth_produccion_2d` | Caja de Edgeworth (Producción) | 2D | Curva de contrato exacta, isocuantas, tangentes TMST y lente de mejora paretiana. |
 | `fpp_2d` | FPP (Frontera de Posibilidades) | 2D | FPP exacta derivada de la curva de contrato, proyección radial de eficiencia y TMT. |
 | `edgeworth_fpp_2d` | Caja de Edgeworth + FPP (ArfeX) | 2D | Vista acoplada sin `groupplots`: Caja de Edgeworth y FPP sincronizadas con colores ArfeX. |
+| `cournot_stackelberg_2d` | Oligopolio: Cournot vs. Stackelberg | 2D | Funciones de reacción, isobeneficio líder, equilibrio de Nash, Stackelberg y cártel simétrico. |
+| `phillips_2d` | Curva de Phillips (CP y LP) | 2D | Curva ampliada por expectativas, NAIRU vertical, choque de oferta y desplazamiento. |
+| `slutsky_hicks_2d` | Descomposición Slutsky / Hicks | 2D | Efecto sustitución y renta exactos (Cobb-Douglas) con compensación de Hicks y Slutsky. |

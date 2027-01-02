@@ -1200,6 +1200,8 @@ def _find_budget_optimum_numeric(
 # ---------------------------------------------------------------------------
 
 def describe_macro(macro_id: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
+    if macro_id in _NEW_ECON_MACRO_IDS:
+        return _describe_new_econ_macro(macro_id, params)
     if macro_id not in MACROS_BY_ID:
         raise KeyError(f"Macro desconocida: {macro_id!r}")
     macro = MACROS_BY_ID[macro_id]
@@ -3009,6 +3011,712 @@ _EDGEWORTH_COMMON_PARAMS: tuple[MacroParam, ...] = (
     MacroParam("samples", "Muestras curva", 48, "int", 12, 140),
 )
 
+# BEGIN_NEW_ECON_MACROS_B
+_NEW_ECON_MACRO_IDS = frozenset({
+    "cournot_stackelberg_2d",
+    "phillips_2d",
+    "slutsky_hicks_2d",
+})
+
+
+def _resolve_new_econ_palette(params: dict[str, Any]) -> tuple[str, dict[str, str]]:
+    raw_theme = str(params.get("theme", "claro") or "claro").strip().lower()
+    theme = raw_theme if raw_theme in ARFEX_THEMES else "claro"
+    raw_overrides = params.get("arfex_colors")
+    overrides = raw_overrides if isinstance(raw_overrides, dict) else None
+    return theme, get_arfex_palette(theme, overrides)
+
+
+def _new_econ_tikz_color_defs(pal: dict[str, str]) -> list[str]:
+    mapping = (
+        ("arfexSx", "sector_x", "#6E1423"),
+        ("arfexSy", "sector_y", "#1F4E79"),
+        ("arfexCt", "contract", "#7A4B10"),
+        ("arfexLn", "lens", "#B8860B"),
+        ("arfexAc", "accent", "#8B2635"),
+        ("arfexEf", "efficient", "#1B6E4C"),
+        ("arfexBg", "bg", "#FFFFFF"),
+        ("arfexSf", "surface", "#F6F3EC"),
+        ("arfexBd", "border", "#C9C0B1"),
+        ("arfexTx", "text", "#1E1C1A"),
+    )
+    lines: list[str] = []
+    for name, key, fallback in mapping:
+        hex_code = str(pal.get(key, fallback)).strip().lstrip("#").upper()
+        if len(hex_code) != 6:
+            hex_code = fallback.lstrip("#").upper()
+        lines.append(f"  \\definecolor{{{name}}}{{HTML}}{{{hex_code}}}")
+    return lines
+
+
+def _clip_line_to_rect(
+    fn_y: Callable[[float], float],
+    xmin: float,
+    xmax: float,
+    ymin: float,
+    ymax: float,
+    samples: int = 80,
+) -> list[tuple[float, float]]:
+    pts: list[tuple[float, float]] = []
+    xs = _linspace(xmin, xmax, samples)
+    prev_x: float | None = None
+    prev_y: float | None = None
+
+    def _inside(yv: float) -> bool:
+        return ymin - 1e-12 <= yv <= ymax + 1e-12
+
+    for xv in xs:
+        yv = fn_y(xv)
+        if not math.isfinite(yv):
+            prev_x, prev_y = None, None
+            continue
+        cur_in = _inside(yv)
+        if prev_x is not None and prev_y is not None:
+            prev_in = _inside(prev_y)
+            if cur_in != prev_in and abs(yv - prev_y) > 1e-12:
+                for bound in (ymin, ymax):
+                    if (prev_y - bound) * (yv - bound) <= 0.0:
+                        t = (bound - prev_y) / (yv - prev_y)
+                        if 0.0 <= t <= 1.0:
+                            xc = prev_x + t * (xv - prev_x)
+                            pts.append((xc, bound))
+        if cur_in:
+            pts.append((xv, min(max(yv, ymin), ymax)))
+        prev_x, prev_y = xv, yv
+    return pts
+
+
+def _normalize_slutsky_method(raw: Any) -> str:
+    s = str(raw or "both").strip().lower()
+    if s in ("hicks", "h", "hicksiana", "hicksian"):
+        return "hicks"
+    if s in ("slutsky", "s", "slutskyiana", "slutskian"):
+        return "slutsky"
+    return "both"
+
+
+def _compute_cournot_stackelberg_data(params: dict[str, Any]) -> dict[str, Any]:
+    a = _safe_float(params, "a", 100.0)
+    b = _safe_float(params, "b", 1.0)
+    c1 = _safe_float(params, "c1", 20.0)
+    c2 = _safe_float(params, "c2", 20.0)
+    if a <= 0.0 or b <= 0.0:
+        raise ValueError("En Cournot/Stackelberg, a y b deben ser > 0.")
+    if c1 < 0.0 or c2 < 0.0:
+        raise ValueError("En Cournot/Stackelberg, c1 y c2 deben ser >= 0.")
+    if c1 >= a or c2 >= a:
+        raise ValueError("En Cournot/Stackelberg, los costos marginales deben ser < a.")
+
+    def r1(q2: float) -> float:
+        return max(0.0, (a - c1 - b * q2) / (2.0 * b))
+
+    def r2(q1: float) -> float:
+        return max(0.0, (a - c2 - b * q1) / (2.0 * b))
+
+    def pi1(q1: float, q2: float) -> float:
+        return (a - b * (q1 + q2) - c1) * q1
+
+    def pi2(q1: float, q2: float) -> float:
+        return (a - b * (q1 + q2) - c2) * q2
+
+    # Equilibrio de Cournot-Nash (interior o de esquina)
+    q1_int = (a - 2.0 * c1 + c2) / (3.0 * b)
+    q2_int = (a - 2.0 * c2 + c1) / (3.0 * b)
+    nash_regime = "interior"
+    if q1_int >= 0.0 and q2_int >= 0.0:
+        q1_n, q2_n = q1_int, q2_int
+    elif q1_int < 0.0:
+        q1_n, q2_n = 0.0, (a - c2) / (2.0 * b)
+        nash_regime = "monopolio_firma2"
+    else:
+        q1_n, q2_n = (a - c1) / (2.0 * b), 0.0
+        nash_regime = "monopolio_firma1"
+
+    Q_n = q1_n + q2_n
+    P_n = a - b * Q_n
+    pi1_n, pi2_n = pi1(q1_n, q2_n), pi2(q1_n, q2_n)
+
+    # Equilibrio de Stackelberg (firma 1 líder, firma 2 seguidora)
+    q1_det = (a - c2) / b
+    q1_mon = (a - c1) / (2.0 * b)
+    q1_s_int = (a + c2 - 2.0 * c1) / (2.0 * b)
+    candidates: list[tuple[float, float, str]] = []
+    if 0.0 <= q1_s_int <= q1_det:
+        candidates.append((q1_s_int, r2(q1_s_int), "interior"))
+    if q1_det >= 0.0:
+        candidates.append((q1_det, 0.0, "disuasion"))
+    if q1_mon >= q1_det:
+        candidates.append((q1_mon, 0.0, "monopolio_firma1"))
+    candidates.append((0.0, r2(0.0), "cierre_firma1"))
+
+    best_q1, best_q2, stack_regime = max(
+        candidates,
+        key=lambda item: (pi1(item[0], item[1]), 1 if item[2] == "interior" else 0),
+    )
+    q1_s, q2_s = best_q1, best_q2
+    Q_s = q1_s + q2_s
+    P_s = a - b * Q_s
+    pi1_s, pi2_s = pi1(q1_s, q2_s), pi2(q1_s, q2_s)
+
+    # Cártel / colusión (punto simétrico si c1 == c2)
+    sym_costs = abs(c1 - c2) <= 1e-6 * max(1.0, a)
+    cartel: dict[str, float] | None = None
+    if sym_costs:
+        q_c = (a - c1) / (4.0 * b)
+        p_c = a - 2.0 * b * q_c
+        cartel = {
+            "q1": q_c,
+            "q2": q_c,
+            "Q": 2.0 * q_c,
+            "P": p_c,
+            "pi1": pi1(q_c, q_c),
+            "pi2": pi2(q_c, q_c),
+        }
+
+    # Competencia perfecta de referencia (P = min(c1, c2))
+    q_comp = (a - min(c1, c2)) / b
+    q_max = max(q_comp, q1_n, q2_n, q1_s, q2_s, 1.0) * 1.08
+
+    # Interceptos de las curvas de reacción
+    r1_q2_int = (a - c1) / b  # q1=0
+    r1_q1_int = (a - c1) / (2.0 * b)  # q2=0
+    r2_q1_int = (a - c2) / b  # q2=0
+    r2_q2_int = (a - c2) / (2.0 * b)  # q1=0
+
+    def isoprofit_curve(level: float, samples: int = 90) -> list[tuple[float, float]]:
+        if level <= 1e-9:
+            return []
+        disc = (a - c1) ** 2 - 4.0 * b * level
+        if disc < 0.0:
+            return []
+        root_s = math.sqrt(max(0.0, disc))
+        q_lo = max(1e-4, ((a - c1) - root_s) / (2.0 * b))
+        q_hi = min(q_max, ((a - c1) + root_s) / (2.0 * b))
+        if q_hi <= q_lo:
+            return []
+        pts: list[tuple[float, float]] = []
+        for qv in _linspace(q_lo, q_hi, samples):
+            q2v = (a - c1 - b * qv) / b - level / (b * qv)
+            if 0.0 <= q2v <= q_max:
+                pts.append((qv, q2v))
+        return pts
+
+    theme, palette = _resolve_new_econ_palette(params)
+    return {
+        "a": a, "b": b, "c1": c1, "c2": c2,
+        "q1_n": q1_n, "q2_n": q2_n, "Q_n": Q_n, "P_n": P_n,
+        "pi1_n": pi1_n, "pi2_n": pi2_n, "nash_regime": nash_regime,
+        "q1_s": q1_s, "q2_s": q2_s, "Q_s": Q_s, "P_s": P_s,
+        "pi1_s": pi1_s, "pi2_s": pi2_s, "stack_regime": stack_regime,
+        "cartel": cartel,
+        "q_comp": q_comp,
+        "q_max": q_max,
+        "r1_line": [(r1_q1_int, 0.0), (0.0, r1_q2_int)],
+        "r2_line": [(0.0, r2_q2_int), (r2_q1_int, 0.0)],
+        "iso_nash": isoprofit_curve(pi1_n),
+        "iso_stack": isoprofit_curve(pi1_s),
+        "show_stackelberg": bool(params.get("show_stackelberg", True)),
+        "show_isoprofit": bool(params.get("show_isoprofit", True)),
+        "show_cartel": bool(params.get("show_cartel", True)),
+        "theme": theme,
+        "palette": palette,
+    }
+
+
+def _compute_phillips_data(params: dict[str, Any]) -> dict[str, Any]:
+    pi_e = _safe_float(params, "pi_e", 3.0)
+    u_n = _safe_float(params, "u_n", 5.0)
+    alpha = _safe_float(params, "alpha", 0.8)
+    shock = _safe_float(params, "shock", 0.0)
+    delta_pi_e = _safe_float(params, "delta_pi_e", 2.0)
+    u_target = _safe_float(params, "u_target", 3.5)
+    if u_n <= 0.0 or u_target <= 0.0:
+        raise ValueError("En la curva de Phillips, u_n y u_target deben ser > 0.")
+    if alpha <= 0.0:
+        raise ValueError("En la curva de Phillips, la pendiente alpha debe ser > 0.")
+
+    def srpc0(u: float) -> float:
+        return pi_e - alpha * (u - u_n) + shock
+
+    def srpc1(u: float) -> float:
+        return (pi_e + delta_pi_e) - alpha * (u - u_n) + shock
+
+    pt_a = (u_n, pi_e + shock)
+    pt_b = (u_target, srpc0(u_target))
+    pt_c = (u_n, pi_e + delta_pi_e + shock)
+    sacrifice_ratio = 1.0 / alpha
+
+    u_min = max(0.0, min(u_n, u_target) - 3.5)
+    u_max = max(u_n, u_target) + 3.5
+
+    ref_pis = [pt_a[1], pt_b[1]]
+    show_shift = bool(params.get("show_shift", True)) and abs(delta_pi_e) > 1e-6
+    if show_shift:
+        ref_pis.append(pt_c[1])
+    pi_span = max(max(ref_pis) - min(ref_pis), 4.0)
+    pad = max(2.2, 0.55 * pi_span)
+    pi_min = min(ref_pis) - pad
+    pi_max = max(ref_pis) + pad
+
+    srpc0_pts = _clip_line_to_rect(srpc0, u_min, u_max, pi_min, pi_max)
+    srpc1_pts = _clip_line_to_rect(srpc1, u_min, u_max, pi_min, pi_max) if show_shift else []
+
+    theme, palette = _resolve_new_econ_palette(params)
+    return {
+        "pi_e": pi_e, "u_n": u_n, "alpha": alpha, "shock": shock,
+        "delta_pi_e": delta_pi_e, "u_target": u_target,
+        "pt_a": pt_a, "pt_b": pt_b, "pt_c": pt_c,
+        "sacrifice_ratio": sacrifice_ratio,
+        "u_min": u_min, "u_max": u_max,
+        "pi_min": pi_min, "pi_max": pi_max,
+        "srpc0_pts": srpc0_pts,
+        "srpc1_pts": srpc1_pts,
+        "show_lrpc": bool(params.get("show_lrpc", True)),
+        "show_shift": show_shift,
+        "theme": theme,
+        "palette": palette,
+    }
+
+
+def _compute_slutsky_hicks_data(params: dict[str, Any]) -> dict[str, Any]:
+    alpha = _safe_float(params, "alpha", 0.4)
+    px0 = _safe_float(params, "px0", 4.0)
+    px1 = _safe_float(params, "px1", 1.5)
+    py = _safe_float(params, "py", 2.0)
+    income = _safe_float(params, "income", 24.0)
+    method = _normalize_slutsky_method(params.get("method", "both"))
+    if not (0.05 <= alpha <= 0.95):
+        raise ValueError("En Slutsky/Hicks, alpha debe estar en [0.05, 0.95].")
+    if px0 <= 0.0 or px1 <= 0.0 or py <= 0.0 or income <= 0.0:
+        raise ValueError("En Slutsky/Hicks, precios e ingreso deben ser > 0.")
+
+    beta = 1.0 - alpha
+
+    def util(x: float, y: float) -> float:
+        return (x ** alpha) * (y ** beta)
+
+    # Cesta inicial A y final C
+    xa, ya = alpha * income / px0, beta * income / py
+    ua = util(xa, ya)
+    xc, yc = alpha * income / px1, beta * income / py
+    uc = util(xc, yc)
+
+    # Hicks: compensación para mantener U_A a nuevos precios (px1, py)
+    m_h = income * ((px1 / px0) ** alpha)
+    xbh, ybh = alpha * m_h / px1, beta * m_h / py
+    ubh = util(xbh, ybh)
+
+    # Slutsky: compensación para poder adquirir la cesta A a nuevos precios
+    m_s = px1 * xa + py * ya
+    xbs, ybs = alpha * m_s / px1, beta * m_s / py
+    ubs = util(xbs, ybs)
+
+    et_x = xc - xa
+    es_h, er_h = xbh - xa, xc - xbh
+    es_s, er_s = xbs - xa, xc - xbs
+
+    xmax = max(income / px0, income / px1, m_h / px1, m_s / px1) * 1.06
+    ymax = max(income / py, m_h / py, m_s / py, ya, yc, ybh, ybs) * 1.12
+
+    def ic_curve(u_level: float, samples: int = 80) -> list[tuple[float, float]]:
+        x_lo = max(1e-4, (u_level / (ymax ** beta)) ** (1.0 / alpha))
+        if x_lo >= xmax:
+            return []
+        pts: list[tuple[float, float]] = []
+        for idx in range(samples):
+            t = idx / (samples - 1)
+            xv = x_lo + (xmax - x_lo) * (t ** 1.6)
+            yv = (u_level / (xv ** alpha)) ** (1.0 / beta)
+            if 0.0 <= yv <= ymax:
+                pts.append((xv, yv))
+        return pts
+
+    theme, palette = _resolve_new_econ_palette(params)
+    return {
+        "alpha": alpha, "beta": beta,
+        "px0": px0, "px1": px1, "py": py, "income": income,
+        "m_h": m_h, "m_s": m_s,
+        "A": (xa, ya), "C": (xc, yc),
+        "B_H": (xbh, ybh), "B_S": (xbs, ybs),
+        "u_a": ua, "u_c": uc, "u_bh": ubh, "u_bs": ubs,
+        "et_x": et_x, "es_h": es_h, "er_h": er_h,
+        "es_s": es_s, "er_s": er_s,
+        "xmax": xmax, "ymax": ymax,
+        "ic_a": ic_curve(ua),
+        "ic_c": ic_curve(uc),
+        "ic_bs": ic_curve(ubs),
+        "method": method,
+        "show_indifference": bool(params.get("show_indifference", True)),
+        "theme": theme,
+        "palette": palette,
+    }
+
+
+def _describe_new_econ_macro(macro_id: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
+    macro = MACROS_BY_ID[macro_id]
+    p: dict[str, Any] = {pr.key: pr.default for pr in macro.params}
+    if params:
+        p.update(params)
+    n = _get_notation(p)
+
+    if macro_id == "cournot_stackelberg_2d":
+        d = _compute_cournot_stackelberg_data(p)
+        lhs_l, lhs_h = "P(Q)", "P(Q)"
+        f_sym = "a - b(q_1 + q_2)"
+        f_num = f"{_fmt(d['a'], 2)} - {_fmt(d['b'], 2)}(q_1 + q_2)"
+        dx_l, dx_n = "R_1(q_2)", f"\\frac{{{_fmt(d['a'] - d['c1'], 2)} - {_fmt(d['b'], 2)} q_2}}{{{_fmt(2 * d['b'], 2)}}}"
+        dy_l, dy_n = "R_2(q_1)", f"\\frac{{{_fmt(d['a'] - d['c2'], 2)} - {_fmt(d['b'], 2)} q_1}}{{{_fmt(2 * d['b'], 2)}}}"
+        dx_h = f"({_fmt(d['a'] - d['c1'], 2)} - {_fmt(d['b'], 2)}·q₂) / {_fmt(2 * d['b'], 2)}"
+        dy_h = f"({_fmt(d['a'] - d['c2'], 2)} - {_fmt(d['b'], 2)}·q₁) / {_fmt(2 * d['b'], 2)}"
+        block = (
+            "\\begin{align*}\n"
+            f"  P(Q) &= {f_num} \\\\\n"
+            f"  N &: (q_1^N, q_2^N) = ({_fmt(d['q1_n'], 2)},\\, {_fmt(d['q2_n'], 2)}),\\quad P^N = {_fmt(d['P_n'], 2)},\\quad \\pi_1^N = {_fmt(d['pi1_n'], 2)},\\; \\pi_2^N = {_fmt(d['pi2_n'], 2)} \\\\\n"
+            f"  S &: (q_1^S, q_2^S) = ({_fmt(d['q1_s'], 2)},\\, {_fmt(d['q2_s'], 2)}),\\quad P^S = {_fmt(d['P_s'], 2)},\\quad \\pi_1^S = {_fmt(d['pi1_s'], 2)},\\; \\pi_2^S = {_fmt(d['pi2_s'], 2)}\n"
+            "\\end{align*}"
+        )
+        label = f"Duopolio lineal (Nash: {d['nash_regime']} · Stackelberg: {d['stack_regime']})"
+        extra_key, extra_data = "cournot", d
+
+    elif macro_id == "phillips_2d":
+        d = _compute_phillips_data(p)
+        lhs_l, lhs_h = "\\pi_t", "πₜ"
+        f_sym = "\\pi^e - \\alpha (u_t - u_n) + \\varepsilon_t"
+        f_num = f"{_fmt(d['pi_e'], 2)} - {_fmt(d['alpha'], 2)}(u_t - {_fmt(d['u_n'], 2)}) + {_fmt(d['shock'], 2)}"
+        dx_l, dx_n = "\\frac{\\partial \\pi_t}{\\partial u_t}", f"-{_fmt(d['alpha'], 2)}"
+        dy_l, dy_n = "\\text{Razón de sacrificio}", f"1/\\alpha = {_fmt(d['sacrifice_ratio'], 2)}"
+        dx_h = f"-{_fmt(d['alpha'], 2)}"
+        dy_h = f"1/α = {_fmt(d['sacrifice_ratio'], 2)}"
+        block = (
+            "\\begin{align*}\n"
+            f"  \\text{{CP}}_0 &: \\pi_t = {f_num} \\\\\n"
+            f"  A &= ({_fmt(d['pt_a'][0], 2)},\\, {_fmt(d['pt_a'][1], 2)}),\\quad B = ({_fmt(d['pt_b'][0], 2)},\\, {_fmt(d['pt_b'][1], 2)}),\\quad C = ({_fmt(d['pt_c'][0], 2)},\\, {_fmt(d['pt_c'][1], 2)}) \\\\\n"
+            f"  \\text{{LP}} &: u = u_n = {_fmt(d['u_n'], 2)}\\%,\\quad \\text{{razón de sacrificio}} = {_fmt(d['sacrifice_ratio'], 2)}\n"
+            "\\end{align*}"
+        )
+        label = f"Curva de Phillips ampliada (sacrificio ≈ {_fmt(d['sacrifice_ratio'], 2)})"
+        extra_key, extra_data = "phillips", d
+
+    else:
+        d = _compute_slutsky_hicks_data(p)
+        lhs_l, lhs_h = "U(x, y)", "U(x, y)"
+        f_sym = "x^{\\alpha} y^{1-\\alpha}"
+        f_num = f"x^{{{_fmt(d['alpha'], 2)}}} y^{{{_fmt(d['beta'], 2)}}}"
+        dx_l, dx_n = "ET_x", f"{_fmt(d['et_x'], 3)}"
+        dy_l, dy_n = "ES_H / ER_H", f"{_fmt(d['es_h'], 3)} / {_fmt(d['er_h'], 3)}"
+        dx_h = f"ET = {_fmt(d['et_x'], 3)}"
+        dy_h = f"Hicks: ES={_fmt(d['es_h'], 3)}, ER={_fmt(d['er_h'], 3)} · Slutsky: ES={_fmt(d['es_s'], 3)}, ER={_fmt(d['er_s'], 3)}"
+        block = (
+            "\\begin{align*}\n"
+            f"  U(x,y) &= {f_num},\\quad A = ({_fmt(d['A'][0], 2)}, {_fmt(d['A'][1], 2)}),\\quad C = ({_fmt(d['C'][0], 2)}, {_fmt(d['C'][1], 2)}) \\\\\n"
+            f"  \\text{{Hicks}} &: M_H = {_fmt(d['m_h'], 2)},\\; B_H = ({_fmt(d['B_H'][0], 2)}, {_fmt(d['B_H'][1], 2)}),\\; ES_H = {_fmt(d['es_h'], 3)},\\; ER_H = {_fmt(d['er_h'], 3)} \\\\\n"
+            f"  \\text{{Slutsky}} &: M_S = {_fmt(d['m_s'], 2)},\\; B_S = ({_fmt(d['B_S'][0], 2)}, {_fmt(d['B_S'][1], 2)}),\\; ES_S = {_fmt(d['es_s'], 3)},\\; ER_S = {_fmt(d['er_s'], 3)}\n"
+            "\\end{align*}"
+        )
+        label = f"Homogénea grado 1 · ET = {_fmt(d['et_x'], 3)} ({d['method']})"
+        extra_key, extra_data = "slutsky", d
+
+    return {
+        "lhs_latex": lhs_l,
+        "lhs_html": lhs_h,
+        "formula_latex": f"{lhs_l} = {f_sym}",
+        "formula_num_latex": f"{lhs_l} = {f_num}",
+        "formula_html": f"{lhs_h} = {f_sym}",
+        "formula_num_html": f"{lhs_h} = {f_num}",
+        "dx_lhs_latex": dx_l,
+        "dy_lhs_latex": dy_l,
+        "dx_latex": f"{dx_l} = {dx_n}",
+        "dy_latex": f"{dy_l} = {dy_n}",
+        "dx_num_latex": f"{dx_l} = {dx_n}",
+        "dy_num_latex": f"{dy_l} = {dy_n}",
+        "dx_html": dx_h,
+        "dy_html": dy_h,
+        "deriv_block_latex": block,
+        "is_homogeneous": (macro_id == "slutsky_hicks_2d"),
+        "homogeneity_degree": (1.0 if macro_id == "slutsky_hicks_2d" else None),
+        "homogeneity_label": label,
+        "notation": n,
+        "extra_vars": {},
+        extra_key: extra_data,
+    }
+
+
+def generate_cournot_stackelberg_2d(params: dict[str, Any]) -> str:
+    d = _compute_cournot_stackelberg_data(params)
+    info = _describe_new_econ_macro("cournot_stackelberg_2d", params)
+    qmax = d["q_max"]
+    lines = [
+        "% Oligopolio: Cournot-Nash vs. Stackelberg (ArfeX)",
+        "\\begin{tikzpicture}",
+    ]
+    lines.extend(_new_econ_tikz_color_defs(d["palette"]))
+    lines.extend([
+        "  \\begin{axis}[",
+        "    width=10.5cm, height=8.2cm,",
+        "    axis lines=left,",
+        f"    xmin=0, xmax={_fmt(qmax, 3)}, ymin=0, ymax={_fmt(qmax, 3)},",
+        "    xlabel={$q_1$ (Firma 1 / Líder)}, ylabel={$q_2$ (Firma 2 / Seguidora)},",
+        "    grid=major, grid style={arfexBd!45, dashed},",
+        "    axis background/.style={fill=arfexBg},",
+        "    tick label style={font=\\footnotesize, color=arfexTx},",
+        "    label style={font=\\small, color=arfexTx},",
+        "    legend style={at={(0.98,0.98)}, anchor=north east, font=\\scriptsize, fill=arfexBg, draw=arfexBd, fill opacity=0.92, text opacity=1},",
+        "    title={Cournot-Nash vs. Stackelberg},",
+        "  ]",
+        f"    \\addplot[arfexSx, very thick] coordinates {{{_coords_str(d['r1_line'])}}};",
+        "    \\addlegendentry{$R_1(q_2)$}",
+        f"    \\addplot[arfexSy, very thick] coordinates {{{_coords_str(d['r2_line'])}}};",
+        "    \\addlegendentry{$R_2(q_1)$}",
+    ])
+    if d["show_isoprofit"] and d["iso_nash"]:
+        lines.append(f"    \\addplot[arfexCt, dashed, thick] coordinates {{{_coords_str(d['iso_nash'])}}};")
+        lines.append("    \\addlegendentry{$\\bar{\\pi}_1^N$}")
+    if d["show_isoprofit"] and d["show_stackelberg"] and d["iso_stack"]:
+        lines.append(f"    \\addplot[arfexEf, thick] coordinates {{{_coords_str(d['iso_stack'])}}};")
+        lines.append("    \\addlegendentry{$\\bar{\\pi}_1^S$}")
+    lines.append(
+        f"    \\addplot[only marks, mark=*, mark size=2.8pt, arfexAc] coordinates {{({_fmt(d['q1_n'], 4)}, {_fmt(d['q2_n'], 4)})}};"
+    )
+    lines.append(f"    \\addlegendentry{{Nash $N$ ({_fmt(d['q1_n'], 1)}, {_fmt(d['q2_n'], 1)})}}")
+    lines.append(
+        f"    \\node[above right, font=\\scriptsize, color=arfexAc] at (axis cs:{_fmt(d['q1_n'], 4)},{_fmt(d['q2_n'], 4)}) {{$N$}};"
+    )
+    if d["show_stackelberg"]:
+        lines.append(
+            f"    \\addplot[only marks, mark=square*, mark size=2.7pt, arfexEf] coordinates {{({_fmt(d['q1_s'], 4)}, {_fmt(d['q2_s'], 4)})}};"
+        )
+        lines.append(f"    \\addlegendentry{{Stackelberg $S$ ({_fmt(d['q1_s'], 1)}, {_fmt(d['q2_s'], 1)})}}")
+        lines.append(
+            f"    \\node[below left, font=\\scriptsize, color=arfexEf] at (axis cs:{_fmt(d['q1_s'], 4)},{_fmt(d['q2_s'], 4)}) {{$S$}};"
+        )
+    if d["show_cartel"] and d["cartel"] is not None:
+        c = d["cartel"]
+        lines.append(
+            f"    \\addplot[only marks, mark=diamond*, mark size=3pt, arfexLn] coordinates {{({_fmt(c['q1'], 4)}, {_fmt(c['q2'], 4)})}};"
+        )
+        lines.append(f"    \\addlegendentry{{Cártel $M$ ({_fmt(c['q1'], 1)}, {_fmt(c['q2'], 1)})}}")
+        lines.append(
+            f"    \\node[below left, font=\\scriptsize, color=arfexLn] at (axis cs:{_fmt(c['q1'], 4)},{_fmt(c['q2'], 4)}) {{$M$}};"
+        )
+    lines.extend(["  \\end{axis}", "\\end{tikzpicture}"])
+    return _append_derivatives_block("\n".join(lines), info, bool(params.get("include_derivatives", False)))
+
+
+def generate_phillips_2d(params: dict[str, Any]) -> str:
+    d = _compute_phillips_data(params)
+    info = _describe_new_econ_macro("phillips_2d", params)
+    lines = [
+        "% Curva de Phillips ampliada por expectativas (ArfeX)",
+        "\\begin{tikzpicture}",
+    ]
+    lines.extend(_new_econ_tikz_color_defs(d["palette"]))
+    lines.extend([
+        "  \\begin{axis}[",
+        "    width=10.5cm, height=7.8cm,",
+        "    axis lines=left,",
+        f"    xmin={_fmt(d['u_min'], 3)}, xmax={_fmt(d['u_max'], 3)}, ymin={_fmt(d['pi_min'], 3)}, ymax={_fmt(d['pi_max'], 3)},",
+        "    xlabel={Tasa de desempleo $u$ (\\%)}, ylabel={Inflación $\\pi$ (\\%)},",
+        "    grid=major, grid style={arfexBd!45, dashed},",
+        "    axis background/.style={fill=arfexBg},",
+        "    tick label style={font=\\footnotesize, color=arfexTx},",
+        "    label style={font=\\small, color=arfexTx},",
+        "    legend style={at={(0.98,0.98)}, anchor=north east, font=\\scriptsize, fill=arfexBg, draw=arfexBd, fill opacity=0.92, text opacity=1},",
+        "    title={Curva de Phillips (Corto y Largo Plazo)},",
+        "  ]",
+    ])
+    if d["show_lrpc"]:
+        lines.append(
+            f"    \\addplot[arfexTx, very thick, densely dashed] coordinates {{({_fmt(d['u_n'], 4)}, {_fmt(d['pi_min'], 4)}) ({_fmt(d['u_n'], 4)}, {_fmt(d['pi_max'], 4)})}};"
+        )
+        lines.append(f"    \\addlegendentry{{LP ($u_n = {_fmt(d['u_n'], 1)}\\%$)}}")
+    if d["srpc0_pts"]:
+        lines.append(f"    \\addplot[arfexSx, very thick] coordinates {{{_coords_str(d['srpc0_pts'])}}};")
+        lines.append(f"    \\addlegendentry{{CP$_0$ ($\\pi^e = {_fmt(d['pi_e'], 1)}\\%$)}}")
+    if d["show_shift"] and d["srpc1_pts"]:
+        lines.append(f"    \\addplot[arfexSy, very thick, dashed] coordinates {{{_coords_str(d['srpc1_pts'])}}};")
+        lines.append(f"    \\addlegendentry{{CP$_1$ ($\\pi^e = {_fmt(d['pi_e'] + d['delta_pi_e'], 1)}\\%$)}}")
+
+    xa, ya = d["pt_a"]
+    xb, yb = d["pt_b"]
+    xc, yc = d["pt_c"]
+    lines.append(
+        f"    \\addplot[only marks, mark=*, mark size=2.8pt, arfexAc] coordinates {{({_fmt(xa, 4)}, {_fmt(ya, 4)})}};"
+    )
+    lines.append(f"    \\node[below right, font=\\scriptsize, color=arfexAc] at (axis cs:{_fmt(xa, 4)},{_fmt(ya, 4)}) {{$A$}};")
+    if abs(xb - xa) > 1e-4:
+        lines.append(
+            f"    \\addplot[only marks, mark=square*, mark size=2.6pt, arfexEf] coordinates {{({_fmt(xb, 4)}, {_fmt(yb, 4)})}};"
+        )
+        lines.append(f"    \\node[above left, font=\\scriptsize, color=arfexEf] at (axis cs:{_fmt(xb, 4)},{_fmt(yb, 4)}) {{$B$}};")
+        lines.append(
+            f"    \\draw[->, thick, arfexEf] (axis cs:{_fmt(xa, 4)},{_fmt(ya, 4)}) -- (axis cs:{_fmt(xb, 4)},{_fmt(yb, 4)});"
+        )
+    if d["show_shift"]:
+        lines.append(
+            f"    \\addplot[only marks, mark=diamond*, mark size=3pt, arfexSy] coordinates {{({_fmt(xc, 4)}, {_fmt(yc, 4)})}};"
+        )
+        lines.append(f"    \\node[above right, font=\\scriptsize, color=arfexSy] at (axis cs:{_fmt(xc, 4)},{_fmt(yc, 4)}) {{$C$}};")
+        lines.append(
+            f"    \\draw[->, thick, densely dotted, arfexSy] (axis cs:{_fmt(xa, 4)},{_fmt(ya, 4)}) -- (axis cs:{_fmt(xc, 4)},{_fmt(yc, 4)});"
+        )
+    lines.extend(["  \\end{axis}", "\\end{tikzpicture}"])
+    return _append_derivatives_block("\n".join(lines), info, bool(params.get("include_derivatives", False)))
+
+
+def generate_slutsky_hicks_2d(params: dict[str, Any]) -> str:
+    d = _compute_slutsky_hicks_data(params)
+    info = _describe_new_econ_macro("slutsky_hicks_2d", params)
+    method = d["method"]
+    xmax, ymax = d["xmax"], d["ymax"]
+    lines = [
+        "% Descomposición de Slutsky y Hicks (ArfeX)",
+        "\\begin{tikzpicture}",
+    ]
+    lines.extend(_new_econ_tikz_color_defs(d["palette"]))
+    lines.extend([
+        "  \\begin{axis}[",
+        "    width=10.8cm, height=8.2cm,",
+        "    axis lines=left,",
+        f"    xmin=0, xmax={_fmt(xmax, 3)}, ymin=0, ymax={_fmt(ymax, 3)},",
+        "    xlabel={Bien $x$}, ylabel={Bien $y$},",
+        "    grid=major, grid style={arfexBd!45, dashed},",
+        "    axis background/.style={fill=arfexBg},",
+        "    tick label style={font=\\footnotesize, color=arfexTx},",
+        "    label style={font=\\small, color=arfexTx},",
+        "    legend style={at={(0.98,0.98)}, anchor=north east, font=\\scriptsize, fill=arfexBg, draw=arfexBd, fill opacity=0.92, text opacity=1},",
+        "    title={Descomposición de Slutsky / Hicks},",
+        "  ]",
+        f"    \\addplot[arfexTx, thick] coordinates {{(0, {_fmt(d['income'] / d['py'], 4)}) ({_fmt(d['income'] / d['px0'], 4)}, 0)}};",
+        "    \\addlegendentry{Restr. inicial}",
+        f"    \\addplot[arfexSx, very thick] coordinates {{(0, {_fmt(d['income'] / d['py'], 4)}) ({_fmt(d['income'] / d['px1'], 4)}, 0)}};",
+        "    \\addlegendentry{Restr. final}",
+    ])
+    if method in ("hicks", "both"):
+        lines.append(
+            f"    \\addplot[arfexEf, thick, dashed] coordinates {{(0, {_fmt(d['m_h'] / d['py'], 4)}) ({_fmt(d['m_h'] / d['px1'], 4)}, 0)}};"
+        )
+        lines.append("    \\addlegendentry{Comp. Hicks}")
+    if method in ("slutsky", "both"):
+        lines.append(
+            f"    \\addplot[arfexSy, thick, densely dotted] coordinates {{(0, {_fmt(d['m_s'] / d['py'], 4)}) ({_fmt(d['m_s'] / d['px1'], 4)}, 0)}};"
+        )
+        lines.append("    \\addlegendentry{Comp. Slutsky}")
+    if d["show_indifference"]:
+        if d["ic_a"]:
+            lines.append(f"    \\addplot[arfexCt, thick] coordinates {{{_coords_str(d['ic_a'])}}};")
+            lines.append("    \\addlegendentry{$U_A$}")
+        if d["ic_c"]:
+            lines.append(f"    \\addplot[arfexLn, thick] coordinates {{{_coords_str(d['ic_c'])}}};")
+            lines.append("    \\addlegendentry{$U_C$}")
+        if method in ("slutsky", "both") and d["ic_bs"] and abs(d["px1"] - d["px0"]) > 1e-6:
+            lines.append(f"    \\addplot[arfexSy!70, thin, dashed] coordinates {{{_coords_str(d['ic_bs'])}}};")
+
+    # Puntos y guías verticales al eje x
+    points = [("A", d["A"], "arfexTx", "*", "above left")]
+    if method in ("hicks", "both"):
+        points.append(("B_H", d["B_H"], "arfexEf", "square*", "below left"))
+    if method in ("slutsky", "both"):
+        points.append(("B_S", d["B_S"], "arfexSy", "triangle*", "above right"))
+    points.append(("C", d["C"], "arfexSx", "diamond*", "above right"))
+
+    for lbl, (pxv, pyv), col, mk, pos in points:
+        lines.append(
+            f"    \\draw[densely dotted, {col}!75] (axis cs:{_fmt(pxv, 4)},0) -- (axis cs:{_fmt(pxv, 4)},{_fmt(pyv, 4)});"
+        )
+        lines.append(
+            f"    \\addplot[only marks, mark={mk}, mark size=2.8pt, {col}, forget plot] coordinates {{({_fmt(pxv, 4)}, {_fmt(pyv, 4)})}};"
+        )
+        lines.append(
+            f"    \\node[{pos}, font=\\scriptsize, color={col}] at (axis cs:{_fmt(pxv, 4)},{_fmt(pyv, 4)}) {{${lbl}$}};"
+        )
+
+    lines.extend(["  \\end{axis}", "\\end{tikzpicture}"])
+    return _append_derivatives_block("\n".join(lines), info, bool(params.get("include_derivatives", False)))
+
+
+def _sample_new_econ_macro(
+    macro_id: str,
+    p: dict[str, Any],
+    n: Notation,
+    title: str,
+    *,
+    grid_n: int = 25,
+    quiver_n: int = 9,
+) -> dict[str, Any]:
+    if macro_id == "cournot_stackelberg_2d":
+        d = _compute_cournot_stackelberg_data(p)
+        a, b, c1 = d["a"], d["b"], d["c1"]
+        qmax = d["q_max"]
+        xs = _linspace(0.02 * qmax, 0.98 * qmax, grid_n)
+        ys = _linspace(0.02 * qmax, 0.98 * qmax, grid_n)
+        Z = [[(a - b * (x + y) - c1) * x for x in xs] for y in ys]
+        qxs = _linspace(0.08 * qmax, 0.92 * qmax, quiver_n)
+        qys = _linspace(0.08 * qmax, 0.92 * qmax, quiver_n)
+        U = [[a - c1 - 2.0 * b * x - b * y for x in qxs] for y in qys]
+        V = [[-b * x for x in qxs] for _y in qys]
+        return {
+            "dimension": "2D",
+            "title": title,
+            "xlabel": _sym_to_plain(n.var_x),
+            "ylabel": _sym_to_plain(n.var_y),
+            "zlabel": _sym_to_plain(n.fn_name),
+            "xs": xs, "ys": ys, "Z": Z,
+            "qxs": qxs, "qys": qys, "U": U, "V": V,
+            "x0": d["q1_n"], "y0": d["q2_n"],
+            "cournot": d,
+        }
+
+    if macro_id == "phillips_2d":
+        d = _compute_phillips_data(p)
+        xs = _linspace(d["u_min"], d["u_max"], grid_n)
+        ys = _linspace(d["pi_min"], d["pi_max"], grid_n)
+        Z = [[y - (d["pi_e"] - d["alpha"] * (x - d["u_n"]) + d["shock"]) for x in xs] for y in ys]
+        qxs = _linspace(d["u_min"], d["u_max"], quiver_n)
+        qys = _linspace(d["pi_min"], d["pi_max"], quiver_n)
+        U = [[d["alpha"] for _x in qxs] for _y in qys]
+        V = [[1.0 for _x in qxs] for _y in qys]
+        return {
+            "dimension": "2D",
+            "title": title,
+            "xlabel": _sym_to_plain(n.var_x),
+            "ylabel": _sym_to_plain(n.var_y),
+            "zlabel": _sym_to_plain(n.fn_name),
+            "xs": xs, "ys": ys, "Z": Z,
+            "qxs": qxs, "qys": qys, "U": U, "V": V,
+            "x0": d["pt_a"][0], "y0": d["pt_a"][1],
+            "phillips": d,
+        }
+
+    d = _compute_slutsky_hicks_data(p)
+    alpha, beta = d["alpha"], d["beta"]
+    xs = _linspace(0.05 * d["xmax"], 0.98 * d["xmax"], grid_n)
+    ys = _linspace(0.05 * d["ymax"], 0.98 * d["ymax"], grid_n)
+    Z = [[_cobb_douglas_eval(x, y, 1.0, alpha, beta)[0] for x in xs] for y in ys]
+    qxs = _linspace(0.1 * d["xmax"], 0.9 * d["xmax"], quiver_n)
+    qys = _linspace(0.1 * d["ymax"], 0.9 * d["ymax"], quiver_n)
+    U, V = [], []
+    for y in qys:
+        ru, rv = [], []
+        for x in qxs:
+            _, gx, gy = _cobb_douglas_eval(x, y, 1.0, alpha, beta)
+            ru.append(gx)
+            rv.append(gy)
+        U.append(ru)
+        V.append(rv)
+    return {
+        "dimension": "2D",
+        "title": title,
+        "xlabel": _sym_to_plain(n.var_x),
+        "ylabel": _sym_to_plain(n.var_y),
+        "zlabel": _sym_to_plain(n.fn_name),
+        "xs": xs, "ys": ys, "Z": Z,
+        "qxs": qxs, "qys": qys, "U": U, "V": V,
+        "x0": d["A"][0], "y0": d["A"][1],
+        "slutsky": d,
+    }
+# END_NEW_ECON_MACROS_B
+
+
 MACROS: tuple[EconMacro, ...] = (
     EconMacro(
         macro_id="cobb_douglas_2d",
@@ -3222,6 +3930,58 @@ MACROS: tuple[EconMacro, ...] = (
         ),
         generator=generate_quasilineal_2d,
     ),
+    EconMacro(
+        macro_id="cournot_stackelberg_2d",
+        title="Oligopolio: Cournot vs. Stackelberg",
+        dimension="2D",
+        description="Funciones de reacción, isobeneficio líder, equilibrio de Nash, Stackelberg y cártel.",
+        params=(
+            MacroParam("a", "Intercepto demanda a", 100.0, "float", 5.0, 10000.0),
+            MacroParam("b", "Pendiente demanda b", 1.0, "float", 0.05, 1000.0),
+            MacroParam("c1", "Costo marginal firma 1 (c₁)", 20.0, "float", 0.0, 9999.0),
+            MacroParam("c2", "Costo marginal firma 2 (c₂)", 20.0, "float", 0.0, 9999.0),
+            MacroParam("show_stackelberg", "Mostrar equilibrio Stackelberg", True, "bool"),
+            MacroParam("show_isoprofit", "Mostrar curvas isobeneficio", True, "bool"),
+            MacroParam("show_cartel", "Mostrar cártel (si c₁=c₂)", True, "bool"),
+            MacroParam("theme", "Tema ArfeX (claro/sepia/noche)", "claro", "str"),
+        ),
+        generator=generate_cournot_stackelberg_2d,
+    ),
+    EconMacro(
+        macro_id="phillips_2d",
+        title="Curva de Phillips (CP y LP)",
+        dimension="2D",
+        description="Curva ampliada por expectativas, NAIRU vertical, choque de oferta y desplazamiento.",
+        params=(
+            MacroParam("pi_e", "Inflación esperada πᵉ (%)", 3.0, "float", -10.0, 50.0),
+            MacroParam("u_n", "Desempleo natural uₙ (%)", 5.0, "float", 0.5, 30.0),
+            MacroParam("alpha", "Pendiente α", 0.8, "float", 0.05, 10.0),
+            MacroParam("shock", "Choque de oferta ε", 0.0, "float", -20.0, 20.0),
+            MacroParam("delta_pi_e", "Desplazamiento Δπᵉ", 2.0, "float", -20.0, 20.0),
+            MacroParam("u_target", "Desempleo corto plazo uₜ (%)", 3.5, "float", 0.5, 30.0),
+            MacroParam("show_lrpc", "Mostrar curva LP (uₙ)", True, "bool"),
+            MacroParam("show_shift", "Mostrar desplazamiento CP₁", True, "bool"),
+            MacroParam("theme", "Tema ArfeX (claro/sepia/noche)", "claro", "str"),
+        ),
+        generator=generate_phillips_2d,
+    ),
+    EconMacro(
+        macro_id="slutsky_hicks_2d",
+        title="Descomposición Slutsky / Hicks",
+        dimension="2D",
+        description="Efecto sustitución y renta exactos (Cobb-Douglas) con compensación de Hicks y Slutsky.",
+        params=(
+            MacroParam("alpha", "Peso α de x (β = 1−α)", 0.4, "float", 0.05, 0.95),
+            MacroParam("px0", "Precio inicial pₓ₀", 4.0, "float", 0.05, 1000.0),
+            MacroParam("px1", "Precio nuevo pₓ₁", 1.5, "float", 0.05, 1000.0),
+            MacroParam("py", "Precio de y (pᵧ)", 2.0, "float", 0.05, 1000.0),
+            MacroParam("income", "Ingreso M", 24.0, "float", 0.5, 10000.0),
+            MacroParam("method", "Método (both/hicks/slutsky)", "both", "str", help_text="Valores: both, hicks o slutsky"),
+            MacroParam("show_indifference", "Mostrar curvas de indiferencia", True, "bool"),
+            MacroParam("theme", "Tema ArfeX (claro/sepia/noche)", "claro", "str"),
+        ),
+        generator=generate_slutsky_hicks_2d,
+    ),
 )
 
 MACROS_BY_ID: dict[str, EconMacro] = {m.macro_id: m for m in MACROS}
@@ -3267,6 +4027,8 @@ def sample_for_matplotlib(
         p.update(params)
 
     n = _get_notation(p)
+    if macro_id in _NEW_ECON_MACRO_IDS:
+        return _sample_new_econ_macro(macro_id, p, n, macro.title, grid_n=grid_n, quiver_n=quiver_n)
     if macro_id in _EDGEWORTH_FPP_IDS:
         d = _compute_edgeworth_fpp_data(p)
         xs = _linspace(0.02 * d["k_bar"], 0.98 * d["k_bar"], grid_n)
