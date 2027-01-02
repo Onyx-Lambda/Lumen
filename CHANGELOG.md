@@ -1,6 +1,6 @@
 # Changelog
 
-Todos los cambios relevantes de **ArfeX** (antes *Lumen*) se documentan en este archivo. El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto sigue [Semantic Versioning 2.0.0](VERSIONING.md).
+Todos los cambios relevantes de **ArfeX** (antes *Lumen*) se documentan en este archivo. El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto sigue [Semantic Versioning 2.0.0](guides/VERSIONING.md).
 
 ## [Unreleased]
 

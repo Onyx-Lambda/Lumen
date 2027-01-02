@@ -3,7 +3,7 @@
 **ArfeX** es una aplicación de escritorio para **Linux y Windows** que integra lectura académica, gestión de bibliografía, escritura en LaTeX/Markdown, cómputo cuantitativo/simbólico, generación visual de macros TikZ/pgfplots para economía y respaldo local de tu biblioteca. Este manual describe cómo instalar, configurar y utilizar cada módulo de la aplicación.
 
 > **Página del proyecto:** https://onyx-lambda.github.io/ArfeX/  
-> **Documentación relacionada:** [`README.md`](README.md) · [`CHANGELOG.md`](CHANGELOG.md) · [`ROADMAP.md`](ROADMAP.md) · [`VERSIONING.md`](VERSIONING.md) · [`CONTRIBUTING.md`](CONTRIBUTING.md) · [`SECURITY.md`](SECURITY.md) · [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) · [`LICENSE`](LICENSE) (GNU AGPL-3.0)
+> **Documentación relacionada:** [`README.md`](../README.md) · [`CHANGELOG.md`](../CHANGELOG.md) · [`ROADMAP.md`](../ROADMAP.md) · [`VERSIONING.md`](VERSIONING.md) · [`CONTRIBUTING.md`](../.github/CONTRIBUTING.md) · [`SECURITY.md`](../.github/SECURITY.md) · [`CODE_OF_CONDUCT.md`](../.github/CODE_OF_CONDUCT.md) · [`LICENSE`](../LICENSE) (GNU AGPL-3.0)
 
 ---
 
