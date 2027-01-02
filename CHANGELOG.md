@@ -6,8 +6,23 @@ Todos los cambios relevantes de **ArfeX** (antes *Lumen*) se documentan en este 
 
 - Seguimiento de pendientes, problemas complejos y el hito `v0.3.0` (soporte para manga): ver [`ROADMAP.md`](ROADMAP.md).
 
+## [0.2.10] - 2027-01-02
+
+### Agregado
+- **Soporte de R en el IDE cuantitativo (`quant_r.py`, `ui/r_macros_panel.py`):** motor opcional con `Rscript`, panel de **Macros R** y pruebas asociadas (`06e40c8`), más `--hidden-import` de `quant_r` y `ui.r_macros_panel` en el empaquetado de release (`64a68fd`).
+- **Carga CSV/TSV en el IDE cuantitativo** y ajustes de sincronización de tema en el panel TikZ (`07e6fda`).
+- **Plantillas econométricas IV/2SLS, Panel FE y DiD** para Python y R (`84c27a2`).
+- **3 nuevas macros TikZ/pgfplots (catálogo total de 16):** `cournot_stackelberg_2d`, `phillips_2d` y `slutsky_hicks_2d`, con integración de paleta ArfeX y vistas previas (`2d03e33`, `fe6f18b`).
+- **Resaltado de sintaxis derivado del tema activo** para LaTeX y Markdown en el editor integrado (`68aa967`).
+- **Pruebas de catálogos TikZ/IDE** y documentación de `Quant IDE` y panel TikZ (`ecfe35f`).
+
 ### Cambiado
-- El proyecto pasa a llamarse **ArfeX** (antes *Lumen*): punto de entrada (`ArfeX.py`), módulos internos, empaquetado, entradas de escritorio, documentación, activos de marca y repositorio actualizados, conservando la identidad visual y los temas existentes.
+- El proyecto pasa a llamarse **ArfeX** (antes *Lumen*): punto de entrada (`ArfeX.py`), módulos internos, empaquetado, entradas de escritorio, documentación, activos de marca y repositorio actualizados, conservando la identidad visual y los temas existentes (`a6259e4`, `34683fb`).
+- **CI (`ci.yml`):** separación de las pruebas Qt respecto a la matriz de pruebas puras (`2f8992f`).
+- **Documentación y sitio web:** actualización de `README.md`, `docs/README.md`, `docs/index.html` y capturas de pantalla a `v0.2.10` con soporte de R, 16 macros TikZ, `.arfexpkg` y cambios del editor (`d51aad4`, `30e65f4`, `c99b972`, `6945ade`, `c564064`, `562bc94`).
+
+### Eliminado
+- Se retiró la información de donaciones de `README.md` y `docs/README.md` (`b1d80ad`, `77bc908`, `c99b972`).
 
 ## [0.2.9] - 2026-12-31
 
@@ -64,8 +79,6 @@ Todos los cambios relevantes de **ArfeX** (antes *Lumen*) se documentan en este 
 ### Corregido
 - PR #2 (`2ccdcde`): unificación de BibTeX/esquema SQL, límite de workers según RAM y endurecimiento de instaladores.
 - Comandos `git clone` con sintaxis Markdown rota dentro de bloques `bash` en `manual_de_uso_de_lumen.md` y `CONTRIBUTING.md`, y alineación de `ROADMAP.md`/`README.md` con `0.2.8-beta.1`.
-
-### Corregido
 - Restaurada la actualización de `content_hash` en `_flush_index_batch()` (`workers.py`) al reindexar archivos modificados con `rehash_paths`.
 - Reubicados `page_has_images()` y `probe_text_layer()` en `pdf_engine.py` (con `import time`) y reconstruido `index_worker.py` con imports diferidos.
 - Corregidos imports y parámetro `self` en los tests de clasificación de capa de texto en `test/test_index_worker.py`.
