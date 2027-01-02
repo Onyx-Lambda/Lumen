@@ -93,6 +93,8 @@ jobs:
             --hidden-import PySide6.QtSvgWidgets \
             --hidden-import ui.tikz_panel \
             --hidden-import econ_tikz_macros \
+            --hidden-import ui.r_macros_panel \
+            --hidden-import quant_r \
             --hidden-import ui.thesis_studio \
             --hidden-import ui.sources_panel \
             --hidden-import ui.export_dialogs \
@@ -182,6 +184,8 @@ jobs:
             "--hidden-import", "PySide6.QtSvgWidgets",
             "--hidden-import", "ui.tikz_panel",
             "--hidden-import", "econ_tikz_macros",
+            "--hidden-import", "ui.r_macros_panel",
+            "--hidden-import", "quant_r",
             "--hidden-import", "ui.thesis_studio",
             "--hidden-import", "ui.sources_panel",
             "--hidden-import", "ui.export_dialogs",
