@@ -11,8 +11,8 @@ body:
     id: version
     attributes:
       label: Versión y origen
-      description: "Indica la versión (por ejemplo, 0.2.9) y si usas el binario (.tar.gz / .zip) o código fuente (con versión de Python)."
-      placeholder: "ArfeX 0.2.9 — binario Linux / código fuente Python 3.12"
+      description: "Indica la versión (por ejemplo, 0.2.10) y si usas el binario (.tar.gz / .zip) o código fuente (con versión de Python)."
+      placeholder: "ArfeX 0.2.10 — binario Linux / código fuente Python 3.12"
     validations:
       required: true
 

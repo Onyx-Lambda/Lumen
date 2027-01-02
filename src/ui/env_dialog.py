@@ -340,8 +340,7 @@ def _load_qt_classes() -> dict[str, Any]:
     from PySide6.QtWidgets import (
         QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog,
         QDialogButtonBox, QFileDialog, QFormLayout, QFrame,
-        QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPlainTextEdit,
-        QPushButton, QRadioButton, QScrollArea, QTabWidget,
+        QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton, QRadioButton, QScrollArea, QTabWidget,
         QVBoxLayout, QWidget,
     )
 

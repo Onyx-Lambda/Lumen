@@ -9,6 +9,6 @@ src = ["src", "test"]
 extend-exclude = ["docs", "assets", "fonts", "packaging", "guides"]
 
 [tool.ruff.lint]
-# Reglas iniciales de errores reales (sintaxis, asserts/format rotos y nombres indefinidos).
-# Cuando CI esté estable, se puede ampliar gradualmente (por ejemplo: "E", "F", "W", "I").
-select = ["E9", "F63", "F7", "F82"]
+# Errores reales, imports/variables sin uso y espacios finales.
+# Siguientes escalones opcionales: "I" (orden de imports) y "B" (revisar B023/B905 a mano).
+select = ["E9", "F", "W"]

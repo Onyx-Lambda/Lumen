@@ -172,7 +172,6 @@ def probe_text_layer(
     from index_worker import (  # noqa: PLC0415
         TEXT_STATUS_EMPTY,
         TEXT_STATUS_IMAGE_ONLY,
-        TEXT_STATUS_TEXT,
         classify_text_sample,
         count_useful_chars,
         sample_page_indices,

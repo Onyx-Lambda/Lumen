@@ -1,11 +1,7 @@
 """Hilos y tareas en segundo plano (indexación, render de notas y metadatos)."""
 from __future__ import annotations
 from library_exporter import (
-    ExportOptions,
-    ExportReport,
-    _ExportCancelled,
-    export_library,
-    export_library_bg,
+    export_library_bg as export_library_bg,
 )
 
 import os

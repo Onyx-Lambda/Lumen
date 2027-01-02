@@ -15,11 +15,10 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import time
 from pathlib import Path
 from typing import Callable
 
-from PySide6.QtCore import QRect, QSize, QThread, QTimer, Qt, Signal
+from PySide6.QtCore import QRect, QSize, QThread, Qt, Signal
 from PySide6.QtGui import (
     QAction,
     QColor,
@@ -29,7 +28,6 @@ from PySide6.QtGui import (
     QPixmap,
     QSyntaxHighlighter,
     QTextCharFormat,
-    QTextCursor,
     QTextFormat,
 )
 from PySide6.QtWidgets import (
@@ -146,14 +144,9 @@ from quant_python import (  # noqa: E402
     ECONOMICS_TEMPLATES,
     _ARFEX_PDF_COMPANION_HOOK,
     _DataPath,
-    _PY_PATH_WRAP_RE,
-    _PY_RUTA_DATOS_RE,
     _RUNNER_PREAMBLE,
-    _R_READ_CALL_RE,
-    _R_RUTA_DATOS_RE,
-    _format_r_string,
     _plan_data_path_edit,
-    _resolve_script_python,
+    _resolve_script_python as _resolve_script_python,
     run_quant_script,
 )
 

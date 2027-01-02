@@ -29,7 +29,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any, Callable
 
 from db_schema import ensure_core_schema
-from arfex_core import bibtex_escape as _escape_bib, make_bibkey, render_bibtex as _render_bibtex
+from arfex_core import make_bibkey, render_bibtex as _render_bibtex
 
 APP_NAME = "ArfeX"
 PACKAGE_FORMAT = "arfex-package"

@@ -98,10 +98,10 @@ Get-FileHash <archivo>.zip -Algorithm SHA256
 - **Tutorial guiado y guía de botones (`F1`):** recorrido interactivo bajo demanda en la ventana principal (compatible con todos los temas), mini-tours de primera vez con opción *Saltar* o *No volver a mostrar* en **Editor**, **IDE cuantitativo** y **Thesis Studio**, y guía buscable de controles y atajos.
 - **Navegación unificada e identidad visual:** barra superior para moverse entre **Biblioteca**, **Lector y notas**, **Proyectos (Thesis Studio)**, **Editor LaTeX**, **IDE** y **Presentación**, con barra contextual unificada y controles de lectura más a la mano. El tema activo (`Noche`, `Día` y soporte `Sepia`) y los íconos se sincronizan en toda la aplicación (incluido **ArfeX Editor**, el **IDE cuantitativo**, la vista previa LaTeX y el tutorial guiado), junto con 118 íconos SVG y las tipografías **Space Grotesk** y **Plus Jakarta Sans** empaquetadas en los releases.
 - **Lector de escritorio y diccionario sin conexión:** renderizado de páginas en segundo plano para no congelar la interfaz con PDFs pesados, desplazamiento continuo, vista de doble página, panel lateral (índice, marcadores, búsqueda interna y anotaciones), tema de lectura independiente, marcadores, subrayados, notas con renderizado de fórmulas y diccionario offline (`Ctrl+Shift+D`).
-- **Proyectos de escritura — Thesis Studio (`src/ui/thesis_studio.py`, `src/proyectos.py`):** asistente para crear y gestionar proyectos de tesis, artículos (APA/IEEE) y reportes rápidos (`reportes.py`) con estructura estandarizada (`main.tex`, `referencias.bib`, `secciones/`, `figuras/`, `tablas/`, `reportes/` y manifiesto `arfex_project.json`), creación de secciones y sincronización de bibliografía con claves congeladas.
+- **Proyectos de escritura — Thesis Studio (`src/ui/thesis_studio.py`, `src/proyectos.py`):** asistente para crear y gestionar proyectos de tesis, artículos (APA/IEEE) y reportes rápidos (`src/reportes.py`) con estructura estandarizada (`main.tex`, `referencias.bib`, `secciones/`, `figuras/`, `tablas/`, `reportes/` y manifiesto `arfex_project.json`), creación de secciones y sincronización de bibliografía con claves congeladas.
 - **Panel de fuentes y citas (`src/ui/sources_panel.py`, `src/citas.py`):** conecta tus lecturas y anotaciones con el proyecto activo; ofrece búsqueda tolerante a acentos, indicador de sincronización con `referencias.bib`, inserción de citas simples o múltiples adaptadas a `bibtex` (`\citep`/`\citet`) o `biber` (`\parencite`/`\textcite`), y bloques `quote` desde subrayados preservando fórmulas matemáticas (`$...$`).
 - **ArfeX Editor (LaTeX y Markdown):** ventana independiente con vista previa `PDF` o `MD` lado a lado, compilación con `F5` (`-file-line-error`), lista clicable de errores y avisos en español con salto directo a la línea y acceso al `.log` crudo, opción de `Auto-compilar`, selector de motor LaTeX (`Automático`, `pdflatex`, `xelatex`, `lualatex`), sincronización de tema y barra de estado (`UTF-8`, `LF`, conteo de palabras y caracteres).
-- **IDE cuantitativo (Python y R) y exportación al proyecto (`src/ui/quant_ide.py`, `src/quant_r.py`, `src/ui/r_macros_panel.py`, `src/export_proyecto.py`, `src/ui/export_dialogs.py`):** ventana independiente orientada a matemáticas y economía con editor con numeración de líneas y resaltado de sintaxis, ejecución en subproceso aislado con límite de tiempo, cálculo simbólico con **SymPy**, gráficas vectoriales (`.pdf` acompañante) y rasterizadas con **Matplotlib** (`Agg`), motor **R (`Rscript`)** con panel de **Macros R** (OLS, GLM, RLM, descriptivos, correlaciones y gráficas), botón de carga **CSV/TSV**, **10 plantillas R** y plantillas Python (incluyendo OLS, IV/2SLS, Panel FE, DiD, IS-LM y ARIMA), sincronización de tema/íconos/vista previa LaTeX y exportación directa de figuras a `figuras/` y tablas (`booktabs`) a `tablas/` con inserción automática en el Editor LaTeX.
+- **IDE cuantitativo (Python y R) y exportación al proyecto (`src/ui/quant_ide.py`, `src/quant_python.py`, `src/quant_r.py`, `src/ui/r_macros_panel.py`, `src/export_proyecto.py`, `src/ui/export_dialogs.py`):** ventana independiente orientada a matemáticas y economía con editor con numeración de líneas y resaltado de sintaxis, ejecución en subproceso aislado con límite de tiempo, cálculo simbólico con **SymPy**, gráficas vectoriales (`.pdf` acompañante) y rasterizadas con **Matplotlib** (`Agg`), motor **R (`Rscript`)** con panel de **Macros R** (OLS, GLM, RLM, descriptivos, correlaciones y gráficas), botón de carga **CSV/TSV**, **10 plantillas R** y plantillas Python (incluyendo OLS, IV/2SLS, Panel FE, DiD, IS-LM y ARIMA), sincronización de tema/íconos/vista previa LaTeX y exportación directa de figuras a `figuras/` y tablas (`booktabs`) a `tablas/` con inserción automática en el Editor LaTeX.
 - **Panel de macros TikZ para economía (`src/ui/tikz_panel.py`, `src/econ_tikz_macros.py`):** generador interactivo de **16 macros** 2D y 3D en TikZ/pgfplots sin dependencias de Qt en el núcleo puro.
   - **Catálogo 2D/3D (8 macros):** funciones `Cobb-Douglas`, `CES`, cuadrática y personalizada, con notación editable (`U(x, y)`, `Y(K, L)`, `π(q₁, q₂)` o personalizada), términos extra no homogéneos y variables exógenas (*ceteris paribus*) evaluados y derivados mediante AST seguro (sin `eval()`), más curvas de nivel por Marching Squares puro.
   - **Caja de Edgeworth y FPP (3 macros: `edgeworth_produccion_2d`, `fpp_2d`, `edgeworth_fpp_2d`):** curva de contrato exacta ($\text{TMST}^X = \text{TMST}^Y$), isocuantas, lente paretiana opcional, tangentes `TMST`/`TMT`, proyección radial, FPP de referencia, eficiencia radial y vista acoplada de ambos ejes lado a lado (sin `groupplots` ni `gnuplot`).
@@ -201,7 +201,7 @@ ARFEX_INDEX_WORKERS=4 python3 ArfeX.py
 
 ## Pruebas
 
-La suite automatizada cuenta con **238 pruebas** distribuidas en **26 módulos** bajo `test/` y se ejecuta con `pytest`:
+La suite automatizada cuenta con **264 pruebas** distribuidas en **29 módulos** bajo `test/` y se ejecuta con `pytest`:
 
 ```bash
 python3 -m pytest
@@ -226,7 +226,7 @@ python3 -m unittest discover -s test
 ```text
 ArfeX/
 ├── ArfeX.py                      # Lanzador principal (agrega src/ a sys.path)
-├── pyproject.toml                # Configuración de pytest (pythonpath = ["src"])
+├── pyproject.toml                # Configuración de pytest y ruff
 ├── requirements.txt              # Dependencias base (PySide6, PyMuPDF)
 ├── requirements-quant.txt        # Dependencias opcionales del IDE cuantitativo
 ├── README.md                     # Documentación principal del repositorio
@@ -236,6 +236,8 @@ ArfeX/
 ├── .gitignore                    # Exclusiones locales de Git
 ├── .github/
 │   ├── workflows/                # Flujos de CI/CD y compilación (Linux y Windows)
+│   ├── ISSUE_TEMPLATE/           # Plantillas de reportes de errores y sugerencias
+│   ├── PULL_REQUEST_TEMPLATE.md  # Plantilla de Pull Request
 │   ├── FUNDING.yml               # Configuración de patrocinios
 │   ├── CONTRIBUTING.md           # Guía de contribución y flujo de PRs
 │   ├── SECURITY.md               # Política de reporte de vulnerabilidades
@@ -274,6 +276,7 @@ ArfeX/
 │   ├── pdf_health.py             # Clasificación de salud y defectos de PDFs a partir de avisos de MuPDF
 │   ├── pdf_to_tex.py             # Extracción estructurada de PDF a LaTeX
 │   ├── proyectos.py              # Creación y gestión de proyectos LaTeX (Thesis Studio)
+│   ├── quant_python.py           # Núcleo puro Python, plantillas y ejecución para el IDE cuantitativo
 │   ├── quant_r.py                # Soporte puro del motor R y 10 plantillas para el IDE cuantitativo
 │   ├── render_worker.py          # Renderizado de páginas en segundo plano
 │   ├── reportes.py               # Generación pura de reportes/reseñas/fichas en LaTeX
